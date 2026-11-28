@@ -8,7 +8,7 @@ import { buildNativeIceServers, summarizeIceDescription, summarizeIceStats } fro
 
 const SETUP_TIMEOUT_MS = 10_000;
 const FIRST_VIDEO_TIMEOUT_MS = 6_000;
-const RELAY_CANDIDATE_HEADSTART_MS = 1_500;
+const RELAY_CANDIDATE_HEADSTART_MS = 750;
 
 function isRelayIceCandidate(candidate?: RTCIceCandidateInit): boolean {
   return typeof candidate?.candidate === 'string' && /\btyp\s+relay\b/i.test(candidate.candidate);
@@ -107,6 +107,13 @@ export class NativeVideoTransport {
         if (!route || this.closed) return;
         if (payload.kind === 'failed') {
           this.fail(route, 'native_sender_failure', payload.reason);
+          return;
+        }
+        if (payload.kind === 'connected') {
+          if (!route.ready) {
+            clearTimeout(route.timer);
+            route.timer = setTimeout(() => this.fail(route, 'first_video_timeout'), FIRST_VIDEO_TIMEOUT_MS);
+          }
           return;
         }
         if (payload.kind === 'ice' && payload.candidate) {

@@ -257,9 +257,17 @@ fn native_vnet() -> Arc<webrtc::util::vnet::net::Net> {
     Arc::new(Net::Ifs(repaired))
 }
 
-/// Cap STUN URLs to at most two distinct servers so multi-interface hosts do not
-/// duplicate reflexive candidates across six public endpoints while keeping all TURN servers.
+/// Cap STUN URLs so multi-interface hosts do not duplicate reflexive candidates across
+/// several public endpoints while keeping all TURN servers (which also supply reflexive
+/// bindings when present).
 fn trim_native_ice_servers(ice_servers: Vec<IceServer>) -> Vec<RTCIceServer> {
+    let has_turn = ice_servers.iter().any(|s| {
+        s.urls.iter().any(|u| {
+            let n = u.trim().to_ascii_lowercase();
+            n.starts_with("turn:") || n.starts_with("turns:")
+        })
+    });
+    let max_stun = if has_turn { 1 } else { 2 };
     let mut seen_stun = std::collections::HashSet::new();
     let mut result = Vec::with_capacity(ice_servers.len());
     for server in ice_servers {
@@ -267,7 +275,7 @@ fn trim_native_ice_servers(ice_servers: Vec<IceServer>) -> Vec<RTCIceServer> {
         for url in server.urls {
             let normalized = url.trim().to_ascii_lowercase();
             if normalized.starts_with("stun:") {
-                if seen_stun.len() < 2 && seen_stun.insert(normalized) {
+                if seen_stun.len() < max_stun && seen_stun.insert(normalized) {
                     urls.push(url);
                 }
             } else {
@@ -540,8 +548,6 @@ pub async fn create_native_video_offer(
     setting.set_network_types(vec![
         webrtc::ice::network_type::NetworkType::Udp4,
         webrtc::ice::network_type::NetworkType::Udp6,
-        webrtc::ice::network_type::NetworkType::Tcp4,
-        webrtc::ice::network_type::NetworkType::Tcp6,
     ]);
     // Windows can enumerate addresses from detached/retired adapters. Keep only
     // addresses that can actually own a local socket, including usable LAN/VPNs.
@@ -703,6 +709,15 @@ pub async fn create_native_video_offer(
             );
             if state == RTCPeerConnectionState::Connected {
                 crate::screen_sources::request_capture_keyframe(&key, &wgc_thread);
+                let _ = app.emit(
+                    "native-video-signal",
+                    SignalEvent {
+                        id: id.clone(),
+                        kind: "connected".into(),
+                        candidate: None,
+                        reason: None,
+                    },
+                );
                 if let Some(route) = diagnostic_route.upgrade() {
                     let id = id.clone();
                     tokio::spawn(async move {
@@ -1632,13 +1647,7 @@ mod tests {
         ];
         let trimmed = trim_native_ice_servers(input);
         assert_eq!(trimmed.len(), 2);
-        assert_eq!(
-            trimmed[0].urls,
-            vec![
-                "stun:stun.cloudflare.com:3478",
-                "stun:stun.l.google.com:19302",
-            ]
-        );
+        assert_eq!(trimmed[0].urls, vec!["stun:stun.cloudflare.com:3478"]);
         assert_eq!(
             trimmed[1].urls,
             vec![
@@ -1648,6 +1657,24 @@ mod tests {
         );
         assert_eq!(trimmed[1].username, "user");
         assert_eq!(trimmed[1].credential, "pass");
+
+        let stun_only = trim_native_ice_servers(vec![IceServer {
+            urls: vec![
+                "stun:stun.cloudflare.com:3478".into(),
+                "stun:stun.l.google.com:19302".into(),
+                "stun:stun1.l.google.com:19302".into(),
+            ],
+            username: String::new(),
+            credential: String::new(),
+        }]);
+        assert_eq!(stun_only.len(), 1);
+        assert_eq!(
+            stun_only[0].urls,
+            vec![
+                "stun:stun.cloudflare.com:3478",
+                "stun:stun.l.google.com:19302",
+            ]
+        );
     }
     #[test]
     fn normalize_answer_sdp_ice_unifies_conflicting_section_credentials() {
