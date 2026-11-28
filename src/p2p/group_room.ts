@@ -38,7 +38,7 @@ import {
   nextChatOrder,
 } from '../core/chat/chat_history.ts';
 import { PeerAuthenticator } from '../core/network/peer_auth.ts';
-import { selectedIcePair, selectedIceRoute, type IceStat } from '../core/network/ice_route.ts';
+import { isIceRouteRelay, selectedIcePair, selectedIceRoute, type IceStat } from '../core/network/ice_route.ts';
 import { RoomFileTransferController } from './room_file_transfer.ts';
 import {
   RoomAuthority,
@@ -3527,6 +3527,13 @@ export class GroupRoomManager {
       receive: (peerId, stream, descriptor) => this.receivePeerStream(stream, peerId, descriptor),
       ready: (peerId, mediaId) => {
         if (this.room === boundRoom) this.dispatchMediaToPeer(peerId, false, mediaId);
+      },
+      isMainRouteDirect: async (peerId) => {
+        if (this.room !== boundRoom) return false;
+        const pc = this.room?.getPeers?.()?.[peerId];
+        if (!pc || pc.connectionState !== 'connected') return false;
+        const stats = await pc.getStats().catch(() => undefined);
+        return stats ? isIceRouteRelay(stats.values() as Iterable<IceStat>) === false : false;
       },
       fallback: (peerId, mediaId) => {
         const entry = this.localMedia.get(mediaId);

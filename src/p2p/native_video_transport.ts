@@ -5,6 +5,7 @@ import { nativeSenderSource, type NativeSenderSource } from '../video/native_sen
 import { MediaCoordinator } from './media_coordinator.ts';
 import { logDiagnostic } from '../core/logger.ts';
 import { buildNativeIceServers, summarizeIceDescription, summarizeIceStats } from './ice_config.ts';
+import { isIceRouteRelay, type IceStat } from '../core/network/ice_route.ts';
 
 const SETUP_TIMEOUT_MS = 10_000;
 const FIRST_VIDEO_TIMEOUT_MS = 6_000;
@@ -71,6 +72,7 @@ interface TransportConfig {
   receive: (peer: string, stream: MediaStream, descriptor: StreamDescriptor) => void;
   fallback: (peer: string, mediaId: string) => void;
   ready?: (peer: string, mediaId: string) => void;
+  isMainRouteDirect?: (peer: string) => Promise<boolean> | boolean;
 }
 interface NativeSenderStats {
   frames: number;
@@ -442,6 +444,20 @@ export class NativeVideoTransport {
     if (stats) {
       r.iceSummary = summarizeIceStats(stats);
       r.sampledAt = performance.now();
+    }
+    if (
+      !r.relayOnly &&
+      r.pc.connectionState === 'connected' &&
+      stats &&
+      this.config.isMainRouteDirect &&
+      isIceRouteRelay(stats.values() as Iterable<IceStat>) === true
+    ) {
+      const mainDirect = await Promise.resolve(this.config.isMainRouteDirect(r.peer)).catch(() => false);
+      if (this.incoming.get(this.key(r.peer, r.descriptor.id)) !== r || r.verifiedFrames) return;
+      if (mainDirect) {
+        this.reject(r, 'native_relay_when_main_direct');
+        return;
+      }
     }
     const video = stats && [...stats.values()].find((s) => s.type === 'inbound-rtp' && s.kind === 'video');
     if (video)

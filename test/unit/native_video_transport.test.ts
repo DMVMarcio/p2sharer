@@ -3,47 +3,122 @@ import { test } from 'node:test';
 import { validNativeSignal, NativeVideoTransport } from '../../src/p2p/native_video_transport.ts';
 import { registerNativeSenderSource, nativeSenderSource } from '../../src/video/native_sender_source.ts';
 
-test('native signaling bounds SDP/candidates and ties offer to advertised media identity',()=>{
-  const offer={id:'route',mediaId:'screen',kind:'offer',sdp:'v=0',descriptor:{id:'screen',kind:'screen',label:'Screen',videoTrackId:'track',fps:60,bitrate:15000}};
-  assert.equal(validNativeSignal(offer),true);
-  assert.equal(validNativeSignal({...offer,mediaId:'other'}),false);
-  assert.equal(validNativeSignal({...offer,sdp:'a'.repeat(128*1024+1)}),false);
-  assert.equal(validNativeSignal({id:'route',mediaId:'screen',kind:'ice',candidate:{candidate:'a'.repeat(4097)}}),false);
-  assert.equal(validNativeSignal({id:'../route',mediaId:'screen',kind:'stop'}),false);
-  assert.equal(validNativeSignal({id:'route',mediaId:'screen',kind:'reject',reason:'connection_failed'}),true);
-  assert.equal(validNativeSignal({id:'route',mediaId:'screen',kind:'reject',reason:'x'.repeat(101)}),false);
+test('native signaling bounds SDP/candidates and ties offer to advertised media identity', () => {
+  const offer = {
+    id: 'route',
+    mediaId: 'screen',
+    kind: 'offer',
+    sdp: 'v=0',
+    descriptor: { id: 'screen', kind: 'screen', label: 'Screen', videoTrackId: 'track', fps: 60, bitrate: 15000 },
+  };
+  assert.equal(validNativeSignal(offer), true);
+  assert.equal(validNativeSignal({ ...offer, mediaId: 'other' }), false);
+  assert.equal(validNativeSignal({ ...offer, sdp: 'a'.repeat(128 * 1024 + 1) }), false);
+  assert.equal(
+    validNativeSignal({ id: 'route', mediaId: 'screen', kind: 'ice', candidate: { candidate: 'a'.repeat(4097) } }),
+    false,
+  );
+  assert.equal(validNativeSignal({ id: '../route', mediaId: 'screen', kind: 'stop' }), false);
+  assert.equal(
+    validNativeSignal({ id: 'route', mediaId: 'screen', kind: 'reject', reason: 'connection_failed' }),
+    true,
+  );
+  assert.equal(validNativeSignal({ id: 'route', mediaId: 'screen', kind: 'reject', reason: 'x'.repeat(101) }), false);
 });
-test('native source registration is track-specific and ended tracks cannot authorize a sender',()=>{
-  const track={id:'track',readyState:'live'} as MediaStreamTrack;
-  const other={id:'track',readyState:'live'} as MediaStreamTrack;
-  registerNativeSenderSource(track,{sessionId:'capture',feedbackToken:'generation'});
-  assert.equal(nativeSenderSource(track)?.sessionId,'capture');assert.equal(nativeSenderSource(other),undefined);
-  Object.assign(track,{readyState:'ended'});assert.equal(nativeSenderSource(track),undefined);
+test('native source registration is track-specific and ended tracks cannot authorize a sender', () => {
+  const track = { id: 'track', readyState: 'live' } as MediaStreamTrack;
+  const other = { id: 'track', readyState: 'live' } as MediaStreamTrack;
+  registerNativeSenderSource(track, { sessionId: 'capture', feedbackToken: 'generation' });
+  assert.equal(nativeSenderSource(track)?.sessionId, 'capture');
+  assert.equal(nativeSenderSource(other), undefined);
+  Object.assign(track, { readyState: 'ended' });
+  assert.equal(nativeSenderSource(track), undefined);
 });
-test('generic tracks retain normal publication without native commands or timers',()=>{
-  const native=new NativeVideoTransport({rtc:()=>({}),send:()=>assert.fail(),permitted:()=>true,receive:()=>assert.fail(),fallback:()=>assert.fail()});
-  const stream={getVideoTracks:()=>[{readyState:'live'}]} as unknown as MediaStream;
-  assert.equal(native.dispatch('peer',stream,{id:'camera',kind:'camera',label:'Camera',videoTrackId:'track',fps:30,bitrate:5000}),false);native.close();
+test('generic tracks retain normal publication without native commands or timers', () => {
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => assert.fail(),
+    permitted: () => true,
+    receive: () => assert.fail(),
+    fallback: () => assert.fail(),
+  });
+  const stream = { getVideoTracks: () => [{ readyState: 'live' }] } as unknown as MediaStream;
+  assert.equal(
+    native.dispatch('peer', stream, {
+      id: 'camera',
+      kind: 'camera',
+      label: 'Camera',
+      videoTrackId: 'track',
+      fps: 30,
+      bitrate: 5000,
+    }),
+    false,
+  );
+  native.close();
 });
-test('stopping a local source never closes a remote source with the same media ID',()=>{
-  const native=new NativeVideoTransport({rtc:()=>({}),send:()=>{},permitted:()=>true,receive:()=>{},fallback:()=>{}});
-  const internal=native as any;let closedRemote=0;
-  internal.outgoing.set('peer/screen',{id:'local-route',peer:'peer',descriptor:{id:'screen'},source:{feedbackToken:'local-token'},
-    offered:false,timer:setTimeout(()=>{},1000)});
-  internal.incoming.set('peer/screen',{id:'remote-route',peer:'peer',descriptor:{id:'screen'},
-    pc:{close:()=>closedRemote++},timer:setInterval(()=>{},1000)});
-  native.stop('screen');assert.equal(internal.outgoing.size,0);assert.equal(internal.incoming.size,1);assert.equal(closedRemote,0);
-  native.stop('screen','peer');assert.equal(internal.incoming.size,0);assert.equal(closedRemote,1);native.close();
+test('stopping a local source never closes a remote source with the same media ID', () => {
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => {},
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+  });
+  const internal = native as any;
+  let closedRemote = 0;
+  internal.outgoing.set('peer/screen', {
+    id: 'local-route',
+    peer: 'peer',
+    descriptor: { id: 'screen' },
+    source: { feedbackToken: 'local-token' },
+    offered: false,
+    timer: setTimeout(() => {}, 1000),
+  });
+  internal.incoming.set('peer/screen', {
+    id: 'remote-route',
+    peer: 'peer',
+    descriptor: { id: 'screen' },
+    pc: { close: () => closedRemote++ },
+    timer: setInterval(() => {}, 1000),
+  });
+  native.stop('screen');
+  assert.equal(internal.outgoing.size, 0);
+  assert.equal(internal.incoming.size, 1);
+  assert.equal(closedRemote, 0);
+  native.stop('screen', 'peer');
+  assert.equal(internal.incoming.size, 0);
+  assert.equal(closedRemote, 1);
+  native.close();
 });
 
 test('failed native sender route blocks redispatch until explicitly cleared, even across stops', () => {
-  const native = new NativeVideoTransport({ rtc: () => ({}), send: () => {}, permitted: () => true, receive: () => {}, fallback: () => {} });
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => {},
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+  });
   const internal = native as any;
   const track = { id: 'track', readyState: 'live', kind: 'video' } as MediaStreamTrack;
   registerNativeSenderSource(track, { sessionId: 'capture', feedbackToken: 'token' });
   const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
-  const descriptor = { id: 'screen', kind: 'screen' as const, label: 'Screen', videoTrackId: 'track', fps: 60, bitrate: 15000 };
-  const route = { id: 'route', peer: 'peer', descriptor, source: { sessionId: 'capture', feedbackToken: 'token' }, offered: false, timer: setTimeout(() => {}, 1000) };
+  const descriptor = {
+    id: 'screen',
+    kind: 'screen' as const,
+    label: 'Screen',
+    videoTrackId: 'track',
+    fps: 60,
+    bitrate: 15000,
+  };
+  const route = {
+    id: 'route',
+    peer: 'peer',
+    descriptor,
+    source: { sessionId: 'capture', feedbackToken: 'token' },
+    offered: false,
+    timer: setTimeout(() => {}, 1000),
+  };
   internal.outgoing.set('peer/screen', route);
   internal.fail(route);
   assert.equal(native.isBlocked('peer', 'screen'), true);
@@ -62,41 +137,74 @@ function receiverFixture(context: any) {
   let now = 0;
   context.mock.method(performance, 'now', () => now);
   const messages: any[] = [];
-  const native = new NativeVideoTransport({ rtc: () => ({}), send: (_peer, signal) => messages.push(signal),
-    permitted: () => true, receive: () => {}, fallback: () => {} });
-  const pc = { connectionState: 'connecting', iceConnectionState: 'connected',
-    getStats: async () => new Map(), close() { this.connectionState = 'closed'; } };
-  const route = { id: 'remote-route', peer: 'peer', descriptor: { id: 'screen' }, pc,
-    started: 0, timer: setInterval(() => {}, 60_000) };
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: (_peer, signal) => messages.push(signal),
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+  });
+  const pc = {
+    connectionState: 'connecting',
+    iceConnectionState: 'connected',
+    getStats: async () => new Map(),
+    close() {
+      this.connectionState = 'closed';
+    },
+  };
+  const route = {
+    id: 'remote-route',
+    peer: 'peer',
+    descriptor: { id: 'screen' },
+    pc,
+    started: 0,
+    timer: setInterval(() => {}, 60_000),
+  };
   const internal = native as any;
   internal.incoming.set('peer/screen', route);
   context.after(() => native.close());
-  return { native, pc, route, messages, internal, at: (time: number) => { now = time; } };
+  return {
+    native,
+    pc,
+    route,
+    messages,
+    internal,
+    at: (time: number) => {
+      now = time;
+    },
+  };
 }
 
-test('native receiver gives negotiation its own deadline and checks first video after connection', async context => {
+test('native receiver gives negotiation its own deadline and checks first video after connection', async (context) => {
   const f = receiverFixture(context);
-  f.at(4000); await f.internal.checkReceiver(f.route);
+  f.at(4000);
+  await f.internal.checkReceiver(f.route);
   assert.equal(f.messages.length, 0, 'ICE connected does not mean DTLS and media are ready');
-  f.at(9000); f.pc.connectionState = 'connected'; await f.internal.checkReceiver(f.route);
-  f.at(14500); await f.internal.checkReceiver(f.route);
+  f.at(9000);
+  f.pc.connectionState = 'connected';
+  await f.internal.checkReceiver(f.route);
+  f.at(14500);
+  await f.internal.checkReceiver(f.route);
   assert.equal(f.messages.length, 0, 'First-video grace starts at the completed connection');
-  f.at(15000); await f.internal.checkReceiver(f.route);
+  f.at(15000);
+  await f.internal.checkReceiver(f.route);
   assert.equal(f.messages[0]?.kind, 'reject');
   assert.equal(f.pc.connectionState, 'closed');
 });
 
-test('native receiver still falls back when setup never completes', async context => {
+test('native receiver still falls back when setup never completes', async (context) => {
   const f = receiverFixture(context);
-  f.at(10000); await f.internal.checkReceiver(f.route);
+  f.at(10000);
+  await f.internal.checkReceiver(f.route);
   assert.equal(f.messages[0]?.kind, 'reject');
   assert.equal(f.pc.connectionState, 'closed');
 });
 
-test('native receiver falls back for received but undecodable packets', async context => {
+test('native receiver falls back for received but undecodable packets', async (context) => {
   const f = receiverFixture(context);
   f.pc.connectionState = 'connected';
-  f.pc.getStats = async () => new Map([['video', { type: 'inbound-rtp', kind: 'video', framesReceived: 5, framesDecoded: 0 }]]);
+  f.pc.getStats = async () =>
+    new Map([['video', { type: 'inbound-rtp', kind: 'video', framesReceived: 5, framesDecoded: 0 }]]);
   await f.internal.checkReceiver(f.route);
   f.at(6000);
   await f.internal.checkReceiver(f.route);
@@ -104,10 +212,13 @@ test('native receiver falls back for received but undecodable packets', async co
   assert.equal(f.pc.connectionState, 'closed');
 });
 
-test('native receiver stops startup checks once frames decode', async context => {
+test('native receiver stops startup checks once frames decode', async (context) => {
   const f = receiverFixture(context);
   let samples = 0;
-  f.pc.getStats = async () => { samples++; return new Map([['video', { type: 'inbound-rtp', kind: 'video', framesDecoded: 1 }]]); };
+  f.pc.getStats = async () => {
+    samples++;
+    return new Map([['video', { type: 'inbound-rtp', kind: 'video', framesDecoded: 1 }]]);
+  };
   await Promise.all([f.internal.checkReceiver(f.route), f.internal.checkReceiver(f.route)]);
   const previous = samples;
   f.at(20_000);
@@ -116,10 +227,13 @@ test('native receiver stops startup checks once frames decode', async context =>
   assert.equal(f.messages[0]?.kind, 'ready');
 });
 
-test('a completed native frame check cannot resurrect a closed receiver', async context => {
+test('a completed native frame check cannot resurrect a closed receiver', async (context) => {
   const f = receiverFixture(context);
   let resolve!: (stats: Map<string, unknown>) => void;
-  f.pc.getStats = () => new Promise(r => { resolve = r; });
+  f.pc.getStats = () =>
+    new Promise((r) => {
+      resolve = r;
+    });
   const pending = f.internal.checkReceiver(f.route);
   f.native.stop('screen', 'peer');
   resolve(new Map([['video', { type: 'inbound-rtp', kind: 'video', framesDecoded: 1 }]]));
@@ -128,18 +242,40 @@ test('a completed native frame check cannot resurrect a closed receiver', async 
   assert.equal(f.internal.incoming.size, 0);
 });
 
-test('native statistics skip pending creation and ignore samples retired during IPC', async context => {
+test('native statistics skip pending creation and ignore samples retired during IPC', async (context) => {
   const pending: Array<{ resolve: (value: unknown) => void; reject: (error: unknown) => void }> = [];
   const calls: string[] = [];
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { __TAURI_INTERNALS__: {
-    invoke: (command: string) => { calls.push(command); return new Promise((resolve, reject) => pending.push({ resolve, reject })); },
-  } } });
-  context.after(() => { if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow); else delete (globalThis as any).window; });
-  const native = new NativeVideoTransport({ rtc: () => ({}), send: () => {}, permitted: () => true,
-    receive: () => {}, fallback: () => {} });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      __TAURI_INTERNALS__: {
+        invoke: (command: string) => {
+          calls.push(command);
+          return new Promise((resolve, reject) => pending.push({ resolve, reject }));
+        },
+      },
+    },
+  });
+  context.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete (globalThis as any).window;
+  });
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => {},
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+  });
   const internal = native as any;
-  const route = { id: 'route', peer: 'peer', descriptor: { id: 'screen' }, source: { feedbackToken: 'token' }, answered: false };
+  const route = {
+    id: 'route',
+    peer: 'peer',
+    descriptor: { id: 'screen' },
+    source: { feedbackToken: 'token' },
+    answered: false,
+  };
   internal.outgoing.set('peer/screen', route);
   assert.deepEqual(await native.senderStats('screen'), []);
   assert.deepEqual(calls, []);
@@ -153,35 +289,69 @@ test('native statistics skip pending creation and ignore samples retired during 
   internal.outgoing.set('peer/screen', route);
   const invalid = native.senderStats('screen');
   pending[1].reject('Native route token mismatch');
-  await assert.rejects(invalid, error => error === 'Native route token mismatch');
-  internal.outgoing.clear(); native.close();
+  await assert.rejects(invalid, (error) => error === 'Native route token mismatch');
+  internal.outgoing.clear();
+  native.close();
 });
 
-test('pending native offer replays its route and ICE history until answered, then stops', async context => {
+test('pending native offer replays its route and ICE history until answered, then stops', async (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
-  let answers = 0, ready = 0;
+  let answers = 0,
+    ready = 0;
   let acknowledge!: () => void;
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { __TAURI_INTERNALS__: {
-    invoke: (command: string) => {
-      if (command === 'answer_native_video') { answers++; return new Promise<void>(resolve => { acknowledge = resolve; }); }
-      return Promise.resolve();
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      __TAURI_INTERNALS__: {
+        invoke: (command: string) => {
+          if (command === 'answer_native_video') {
+            answers++;
+            return new Promise<void>((resolve) => {
+              acknowledge = resolve;
+            });
+          }
+          return Promise.resolve();
+        },
+      },
     },
-  } } });
-  context.after(() => { if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow); else delete (globalThis as any).window; });
+  });
+  context.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete (globalThis as any).window;
+  });
   const messages: any[] = [];
-  const native = new NativeVideoTransport({ rtc: () => ({}), send: (_peer, signal) => messages.push(signal),
-    permitted: () => true, receive: () => {}, fallback: () => {}, ready: () => ready++ });
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: (_peer, signal) => messages.push(signal),
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+    ready: () => ready++,
+  });
   const internal = native as any;
-  const route = { id: 'route', peer: 'peer', descriptor: { id: 'screen' }, source: { feedbackToken: 'token' },
-    started: performance.now(), offered: false, answered: false, candidates: [], localCandidates: [{ candidate: 'candidate:fixture' }],
-    offer: { id: 'route', mediaId: 'screen', kind: 'offer', sdp: 'v=0' }, timer: setTimeout(() => {}, 15000) };
+  const route = {
+    id: 'route',
+    peer: 'peer',
+    descriptor: { id: 'screen' },
+    source: { feedbackToken: 'token' },
+    started: performance.now(),
+    offered: false,
+    answered: false,
+    candidates: [],
+    localCandidates: [{ candidate: 'candidate:fixture' }],
+    offer: { id: 'route', mediaId: 'screen', kind: 'offer', sdp: 'v=0' },
+    timer: setTimeout(() => {}, 15000),
+  };
   internal.outgoing.set('peer/screen', route);
   context.after(() => native.close());
   internal.sendOffer(route);
   context.mock.timers.tick(1500);
-  assert.deepEqual(messages.map(message => message.kind), ['offer', 'ice', 'offer', 'ice']);
-  assert.ok(messages.every(message => message.id === 'route'));
+  assert.deepEqual(
+    messages.map((message) => message.kind),
+    ['offer', 'ice', 'offer', 'ice'],
+  );
+  assert.ok(messages.every((message) => message.id === 'route'));
   const answer = { id: 'route', mediaId: 'screen', kind: 'answer', sdp: 'v=0' };
   const answering = native.signal('peer', answer);
   await native.signal('peer', answer);
@@ -197,43 +367,92 @@ test('pending native offer replays its route and ICE history until answered, the
   assert.equal(messages.length, 4);
 });
 
-test('duplicate native offer resends the existing answer without replacing the receiver', async context => {
+test('duplicate native offer resends the existing answer without replacing the receiver', async (context) => {
   const f = receiverFixture(context);
   Object.assign(f.pc, { localDescription: { type: 'answer', sdp: 'v=0' } });
-  await f.native.signal('peer', { id: 'remote-route', mediaId: 'screen', kind: 'offer', sdp: 'v=0',
-    descriptor: { id: 'screen', kind: 'screen', label: 'Screen', videoTrackId: 'track', fps: 60, bitrate: 8000 } });
+  await f.native.signal('peer', {
+    id: 'remote-route',
+    mediaId: 'screen',
+    kind: 'offer',
+    sdp: 'v=0',
+    descriptor: { id: 'screen', kind: 'screen', label: 'Screen', videoTrackId: 'track', fps: 60, bitrate: 8000 },
+  });
   assert.equal(f.messages[0]?.kind, 'answer');
   assert.equal(f.internal.incoming.get('peer/screen'), f.route);
   assert.equal(f.pc.connectionState, 'connecting');
 });
 
-test('native negotiation probes privately and hands off only after a decoded frame', async context => {
-  const original = { MediaStream: globalThis.MediaStream, RTCPeerConnection: globalThis.RTCPeerConnection,
-    document: globalThis.document };
-  let decoded = 0, received = 0, paused = 0;
+test('native negotiation probes privately and hands off only after a decoded frame', async (context) => {
+  const original = {
+    MediaStream: globalThis.MediaStream,
+    RTCPeerConnection: globalThis.RTCPeerConnection,
+    document: globalThis.document,
+  };
+  let decoded = 0,
+    received = 0,
+    paused = 0;
   const track = { kind: 'video', readyState: 'live', id: 'video' };
-  const probes: any[] = [], messages: any[] = [];
-  class Stream { tracks: unknown[]; constructor(tracks: unknown[]) { this.tracks = tracks; } }
-  class Connection {
-    connectionState = 'connected'; iceConnectionState = 'connected'; localDescription: unknown;
-    ontrack?: (event: unknown) => void;
-    async setRemoteDescription() { this.ontrack?.({ track }); }
-    async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
-    async setLocalDescription(description: unknown) { this.localDescription = description; }
-    async getStats() { return new Map([['video', { type: 'inbound-rtp', kind: 'video', framesDecoded: decoded }]]); }
-    close() { this.connectionState = 'closed'; }
-    getReceivers() { return []; }
+  const probes: any[] = [],
+    messages: any[] = [];
+  class Stream {
+    tracks: unknown[];
+    constructor(tracks: unknown[]) {
+      this.tracks = tracks;
+    }
   }
-  Object.assign(globalThis, { MediaStream: Stream, RTCPeerConnection: Connection, document: {
-    createElement: () => { const probe = { srcObject: null, play: async () => {}, pause: () => paused++ }; probes.push(probe); return probe; },
-  } });
+  class Connection {
+    connectionState = 'connected';
+    iceConnectionState = 'connected';
+    localDescription: unknown;
+    ontrack?: (event: unknown) => void;
+    async setRemoteDescription() {
+      this.ontrack?.({ track });
+    }
+    async createAnswer() {
+      return { type: 'answer', sdp: 'v=0' };
+    }
+    async setLocalDescription(description: unknown) {
+      this.localDescription = description;
+    }
+    async getStats() {
+      return new Map([['video', { type: 'inbound-rtp', kind: 'video', framesDecoded: decoded }]]);
+    }
+    close() {
+      this.connectionState = 'closed';
+    }
+    getReceivers() {
+      return [];
+    }
+  }
+  Object.assign(globalThis, {
+    MediaStream: Stream,
+    RTCPeerConnection: Connection,
+    document: {
+      createElement: () => {
+        const probe = { srcObject: null, play: async () => {}, pause: () => paused++ };
+        probes.push(probe);
+        return probe;
+      },
+    },
+  });
   context.after(() => Object.assign(globalThis, original));
-  const native = new NativeVideoTransport({ rtc: () => ({}), permitted: () => true, send: (_peer, signal) => messages.push(signal),
-    receive: () => received++, fallback: () => {} });
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    permitted: () => true,
+    send: (_peer, signal) => messages.push(signal),
+    receive: () => received++,
+    fallback: () => {},
+  });
   context.after(() => native.close());
-  await native.signal('peer', { id: 'route', mediaId: 'screen', kind: 'offer', sdp: 'v=0',
-    descriptor: { id: 'screen', kind: 'screen', label: 'Screen', videoTrackId: 'video', fps: 60, bitrate: 8000 } });
-  const internal = native as any, route = internal.incoming.get('peer/screen');
+  await native.signal('peer', {
+    id: 'route',
+    mediaId: 'screen',
+    kind: 'offer',
+    sdp: 'v=0',
+    descriptor: { id: 'screen', kind: 'screen', label: 'Screen', videoTrackId: 'video', fps: 60, bitrate: 8000 },
+  });
+  const internal = native as any,
+    route = internal.incoming.get('peer/screen');
   assert.equal(probes.length, 1);
   assert.ok(probes[0].srcObject, 'The probe consumes the native track before decode can begin');
   await internal.checkReceiver(route);
@@ -248,7 +467,7 @@ test('native negotiation probes privately and hands off only after a decoded fra
   assert.equal(paused, 1);
 });
 
-test('forceRestart dispatches a fresh native route while respecting blocked peers and async rtc config', async context => {
+test('forceRestart dispatches a fresh native route while respecting blocked peers and async rtc config', async (context) => {
   const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const previousPc = Object.getOwnPropertyDescriptor(globalThis, 'RTCPeerConnection');
   const offerIceCounts: number[] = [];
@@ -297,7 +516,14 @@ test('forceRestart dispatches a fresh native route while respecting blocked peer
   const track = { id: 'track-1', readyState: 'live', kind: 'video' } as MediaStreamTrack;
   registerNativeSenderSource(track, { sessionId: 'capture-1', feedbackToken: 'tok-1' });
   const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
-  const desc = { id: 'screen', kind: 'screen' as const, label: 'Screen', videoTrackId: 'track-1', fps: 60, bitrate: 8000 };
+  const desc = {
+    id: 'screen',
+    kind: 'screen' as const,
+    label: 'Screen',
+    videoTrackId: 'track-1',
+    fps: 60,
+    bitrate: 8000,
+  };
 
   assert.equal(native.dispatch('peer', stream, desc), true);
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -321,7 +547,7 @@ test('forceRestart dispatches a fresh native route while respecting blocked peer
   assert.equal(native.dispatch('peer', stream, desc, true), false);
 });
 
-test('native receiver extends deadline while document is hidden and hands off after decoded frame', async context => {
+test('native receiver extends deadline while document is hidden and hands off after decoded frame', async (context) => {
   const f = receiverFixture(context);
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   let hidden = true;
@@ -337,7 +563,8 @@ test('native receiver extends deadline while document is hidden and hands off af
   });
 
   f.pc.connectionState = 'connected';
-  f.pc.getStats = async () => new Map([['video', { type: 'inbound-rtp', kind: 'video', framesReceived: 12, framesDecoded: decoded }]]);
+  f.pc.getStats = async () =>
+    new Map([['video', { type: 'inbound-rtp', kind: 'video', framesReceived: 12, framesDecoded: decoded }]]);
   await f.internal.checkReceiver(f.route);
   f.at(7000);
   await f.internal.checkReceiver(f.route);
@@ -348,4 +575,141 @@ test('native receiver extends deadline while document is hidden and hands off af
   decoded = 1;
   await f.internal.checkReceiver(f.route);
   assert.equal(f.messages[0]?.kind, 'ready');
+});
+
+test('native receiver rejects a TURN-relayed native route when the main room route is direct', async (context) => {
+  const relayStats = new Map<string, unknown>([
+    ['local', { id: 'local', type: 'local-candidate', candidateType: 'srflx' }],
+    ['remote', { id: 'remote', type: 'remote-candidate', candidateType: 'relay' }],
+    [
+      'pair',
+      {
+        id: 'pair',
+        type: 'candidate-pair',
+        selected: true,
+        nominated: true,
+        state: 'succeeded',
+        localCandidateId: 'local',
+        remoteCandidateId: 'remote',
+      },
+    ],
+    ['video', { type: 'inbound-rtp', kind: 'video', framesReceived: 10, framesDecoded: 10 }],
+  ]);
+  const directStats = new Map<string, unknown>([
+    ['local', { id: 'local', type: 'local-candidate', candidateType: 'srflx' }],
+    ['remote', { id: 'remote', type: 'remote-candidate', candidateType: 'srflx' }],
+    [
+      'pair',
+      {
+        id: 'pair',
+        type: 'candidate-pair',
+        selected: true,
+        nominated: true,
+        state: 'succeeded',
+        localCandidateId: 'local',
+        remoteCandidateId: 'remote',
+      },
+    ],
+    ['video', { type: 'inbound-rtp', kind: 'video', framesReceived: 10, framesDecoded: 10 }],
+  ]);
+
+  // 1. Native uses relay while main route is direct -> reject immediately into direct fallback.
+  let mainDirect = true;
+  const messages1: any[] = [];
+  const native1 = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: (_peer, signal) => messages1.push(signal),
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+    isMainRouteDirect: async () => mainDirect,
+  });
+  context.after(() => native1.close());
+  const pc1 = {
+    connectionState: 'connected',
+    iceConnectionState: 'connected',
+    getStats: async () => relayStats,
+    close() {
+      this.connectionState = 'closed';
+    },
+  };
+  const route1 = {
+    id: 'r1',
+    peer: 'peer',
+    descriptor: { id: 'screen' },
+    pc: pc1,
+    started: 0,
+    timer: setInterval(() => {}, 60_000),
+  };
+  (native1 as any).incoming.set('peer/screen', route1);
+  await (native1 as any).checkReceiver(route1);
+  assert.equal(messages1[0]?.kind, 'reject');
+  assert.equal(messages1[0]?.reason, 'native_relay_when_main_direct');
+  assert.equal(pc1.connectionState, 'closed');
+
+  // 2. Native uses relay when main route is NOT direct -> keep native relay route.
+  mainDirect = false;
+  const messages2: any[] = [];
+  const native2 = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: (_peer, signal) => messages2.push(signal),
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+    isMainRouteDirect: async () => mainDirect,
+  });
+  context.after(() => native2.close());
+  const pc2 = {
+    connectionState: 'connected',
+    iceConnectionState: 'connected',
+    getStats: async () => relayStats,
+    close() {
+      this.connectionState = 'closed';
+    },
+  };
+  const route2 = {
+    id: 'r2',
+    peer: 'peer',
+    descriptor: { id: 'screen' },
+    pc: pc2,
+    started: 0,
+    timer: setInterval(() => {}, 60_000),
+  };
+  (native2 as any).incoming.set('peer/screen', route2);
+  await (native2 as any).checkReceiver(route2);
+  assert.equal(messages2[0]?.kind, 'ready');
+  assert.equal(pc2.connectionState, 'connected');
+
+  // 3. Native uses direct while main route is direct -> keep native direct route.
+  mainDirect = true;
+  const messages3: any[] = [];
+  const native3 = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: (_peer, signal) => messages3.push(signal),
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+    isMainRouteDirect: async () => mainDirect,
+  });
+  context.after(() => native3.close());
+  const pc3 = {
+    connectionState: 'connected',
+    iceConnectionState: 'connected',
+    getStats: async () => directStats,
+    close() {
+      this.connectionState = 'closed';
+    },
+  };
+  const route3 = {
+    id: 'r3',
+    peer: 'peer',
+    descriptor: { id: 'screen' },
+    pc: pc3,
+    started: 0,
+    timer: setInterval(() => {}, 60_000),
+  };
+  (native3 as any).incoming.set('peer/screen', route3);
+  await (native3 as any).checkReceiver(route3);
+  assert.equal(messages3[0]?.kind, 'ready');
+  assert.equal(pc3.connectionState, 'connected');
 });
