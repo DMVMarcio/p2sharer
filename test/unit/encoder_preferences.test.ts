@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getEncoderPreference, normalizeEncoderPreference, saveEncoderPreference } from '../../src/core/media/encoder_preferences.ts';
+import {
+  detectLocalWebRtcReceiveCodecs,
+  getEncoderPreference,
+  normalizeEncoderPreference,
+  probeLocalHardwareReceiveCodecs,
+  resetHardwareReceiveCodecProbeForTests,
+  resolveEffectiveVideoCodec,
+  saveEncoderPreference,
+} from '../../src/core/media/encoder_preferences.ts';
 
 test('encoder preferences recover after GPU changes and preserve generic selection', () => {
   assert.equal(normalizeEncoderPreference(null, true), 'auto');
@@ -10,10 +18,13 @@ test('encoder preferences recover after GPU changes and preserve generic selecti
   assert.equal(normalizeEncoderPreference('amd', false), 'auto');
   const values = new Map<string, string>();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-  }});
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    },
+  });
   try {
     saveEncoderPreference('nvenc');
     assert.equal(getEncoderPreference(), 'nvenc');
@@ -27,5 +38,55 @@ test('encoder preferences recover after GPU changes and preserve generic selecti
   } finally {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
+test('hardware receive codec probe excludes software-only AV1 and resolves room common codec', async () => {
+  const prevReceiver = Object.getOwnPropertyDescriptor(globalThis, 'RTCRtpReceiver');
+  const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  resetHardwareReceiveCodecProbeForTests();
+  try {
+    // Before probing, only H.264 is advertised.
+    assert.deepEqual(detectLocalWebRtcReceiveCodecs(), ['h264']);
+
+    Object.defineProperty(globalThis, 'RTCRtpReceiver', {
+      configurable: true,
+      value: {
+        getCapabilities: () => ({
+          codecs: [{ mimeType: 'video/H264' }, { mimeType: 'video/H265' }, { mimeType: 'video/AV1' }],
+        }),
+      },
+    });
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        mediaCapabilities: {
+          decodingInfo: async (cfg: { video: { contentType: string } }) => ({
+            supported: true,
+            smooth: true,
+            // Simulate hardware HEVC (e.g. Ryzen 5 5600G) + software-only AV1 (dav1d)
+            powerEfficient: cfg.video.contentType === 'video/H265',
+          }),
+        },
+      },
+    });
+
+    const probed = await probeLocalHardwareReceiveCodecs();
+    assert.deepEqual(probed, ['h264', 'hevc']);
+    assert.deepEqual(detectLocalWebRtcReceiveCodecs(), ['h264', 'hevc']);
+
+    // Auto codec resolution across room combinations:
+    assert.equal(resolveEffectiveVideoCodec('auto', ['h264', 'hevc', 'av1'], [['h264', 'hevc', 'av1']]), 'av1');
+    assert.equal(resolveEffectiveVideoCodec('auto', ['h264', 'hevc', 'av1'], [['h264', 'hevc']]), 'hevc');
+    assert.equal(
+      resolveEffectiveVideoCodec('auto', ['h264', 'hevc', 'av1'], [['h264', 'hevc', 'av1'], ['h264']]),
+      'h264',
+    );
+  } finally {
+    resetHardwareReceiveCodecProbeForTests();
+    if (prevReceiver) Object.defineProperty(globalThis, 'RTCRtpReceiver', prevReceiver);
+    else Reflect.deleteProperty(globalThis, 'RTCRtpReceiver');
+    if (prevNavigator) Object.defineProperty(globalThis, 'navigator', prevNavigator);
+    else Reflect.deleteProperty(globalThis, 'navigator');
   }
 });

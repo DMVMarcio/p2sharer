@@ -107,7 +107,7 @@ import { PeerPayloadChannels } from './peer_payload_channels.ts';
 import { encodePeerPayload, decodePeerPayload } from '../core/network/peer_payload.ts';
 import { decodeFileBase64, encodeFileBase64 } from '../core/chat/chat_file_wire.ts';
 import { NativeVideoTransport } from './native_video_transport.ts';
-import { detectLocalWebRtcReceiveCodecs } from '../core/media/encoder_preferences.ts';
+import { detectLocalWebRtcReceiveCodecs, probeLocalHardwareReceiveCodecs } from '../core/media/encoder_preferences.ts';
 import { MediaCoordinator } from './media_coordinator.ts';
 import { withLocalInterfaceStun } from './interface_stun.ts';
 import { PeerTracker } from './peer_tracker.ts';
@@ -2865,6 +2865,11 @@ export class GroupRoomManager {
 
     // 3. Setup Presence Action (Exchange usernames, host status & broadcast stream state)
     this.presenceAction = this.room.makeAction('presence');
+    void probeLocalHardwareReceiveCodecs().then((codecs) => {
+      if (codecs.length > 1 && this.room && this.presenceAction) {
+        this.sendRoomAction(this.presenceAction, this.buildPresencePayload());
+      }
+    });
     this.presenceAction.onMessage = (
       data: {
         username: string;

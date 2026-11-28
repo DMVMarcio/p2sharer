@@ -54,19 +54,75 @@ export function saveVideoCodecPreference(value: VideoCodecPreference): void {
   if (typeof localStorage === 'undefined') return;
   localStorage.setItem(VIDEO_CODEC_KEY, normalizeVideoCodecPreference(value));
 }
-/** Detects which native video codecs this browser/WebView2 can receive over WebRTC. */
+let cachedHardwareReceiveCodecs: VideoCodecId[] | null = null;
+let hardwareReceiveProbe: Promise<VideoCodecId[]> | null = null;
+
+/**
+ * Returns the cached list of hardware-accelerated WebRTC receive codecs.
+ * Starts conservatively at ['h264'] until probeLocalHardwareReceiveCodecs()
+ * confirms powerEfficient hardware decoding for HEVC/AV1, preventing software
+ * CPU decoders (like Chromium's dav1d) from being negotiated automatically.
+ */
 export function detectLocalWebRtcReceiveCodecs(): VideoCodecId[] {
-  const result: VideoCodecId[] = ['h264'];
-  try {
-    const caps = typeof RTCRtpReceiver !== 'undefined' ? RTCRtpReceiver.getCapabilities?.('video') : null;
-    if (!caps?.codecs) return result;
-    const mimes = new Set(caps.codecs.map((c) => c.mimeType.toLowerCase()));
-    if (mimes.has('video/h265')) result.push('hevc');
-    if (mimes.has('video/av1')) result.push('av1');
-  } catch {
-    // Ignore capability probe failures; H.264 remains universal.
-  }
-  return result;
+  return cachedHardwareReceiveCodecs ? [...cachedHardwareReceiveCodecs] : ['h264'];
+}
+
+/**
+ * Probes WebRTC + MediaCapabilities once to advertise HEVC/AV1 only when
+ * hardware decoding (powerEfficient === true) is confirmed on this host.
+ */
+export function probeLocalHardwareReceiveCodecs(): Promise<VideoCodecId[]> {
+  if (cachedHardwareReceiveCodecs) return Promise.resolve([...cachedHardwareReceiveCodecs]);
+  if (hardwareReceiveProbe) return hardwareReceiveProbe.then((list) => [...list]);
+
+  hardwareReceiveProbe = (async () => {
+    const result: VideoCodecId[] = ['h264'];
+    try {
+      const caps = typeof RTCRtpReceiver !== 'undefined' ? RTCRtpReceiver.getCapabilities?.('video') : null;
+      const mimes = new Set((caps?.codecs ?? []).map((c) => c.mimeType.toLowerCase()));
+      const mc = typeof navigator !== 'undefined' ? navigator.mediaCapabilities : undefined;
+      if (!mc?.decodingInfo) {
+        cachedHardwareReceiveCodecs = result;
+        return result;
+      }
+      const candidates: Array<{ id: VideoCodecId; mime: string; contentType: string }> = [
+        { id: 'hevc', mime: 'video/h265', contentType: 'video/H265' },
+        { id: 'av1', mime: 'video/av1', contentType: 'video/AV1' },
+      ];
+      for (const candidate of candidates) {
+        if (!mimes.has(candidate.mime)) continue;
+        try {
+          const info = await mc.decodingInfo({
+            type: 'webrtc',
+            video: {
+              contentType: candidate.contentType,
+              width: 1920,
+              height: 1080,
+              bitrate: 8_000_000,
+              framerate: 60,
+            },
+          });
+          if (info.supported && info.powerEfficient) {
+            result.push(candidate.id);
+          }
+        } catch {
+          // Skip codec if MediaCapabilities rejects its probe.
+        }
+      }
+    } catch {
+      // H.264 remains the universal baseline.
+    }
+    cachedHardwareReceiveCodecs = result;
+    return result;
+  })();
+
+  return hardwareReceiveProbe.then((list) => [...list]);
+}
+
+/** Test-only helper to clear cached hardware receive codec probe state. */
+export function resetHardwareReceiveCodecProbeForTests(): void {
+  cachedHardwareReceiveCodecs = null;
+  hardwareReceiveProbe = null;
 }
 /**
  * Picks the concrete capture codec for a session.
