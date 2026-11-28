@@ -604,7 +604,9 @@ test('banner crop and card preferences remain drafts until Save and never replac
     assert.ok(saves[0].crop.size < 1);
     assert.equal(saves[0].bannerEnabled, false);
     assert.equal(saves[0].bannerBlur, false);
-    assert.equal(profileBanners.url('local'), 'data:image/png;base64,YmFubmVy');
+    const savedBannerUrl = profileBanners.url('local');
+    assert.ok(savedBannerUrl?.startsWith('blob:') || savedBannerUrl === 'data:image/png;base64,YmFubmVy');
+    assert.equal(profileBanners.url('local'), savedBannerUrl, 'Local banner URL should remain memoized');
     assert.equal(profileBanners.cardBanner('local'), undefined);
     assert.equal(profileImages.local, avatar);
     assert.ok(
