@@ -2170,5 +2170,7 @@
   "diagnostics.shortcuts.title": "Инструменты диагностики",
   "diagnostics.shortcuts.desc": "Быстрый переход к панелям диагностики сети и производительности.",
   "diagnostics.shortcuts.network": "Диагностика сети",
-  "diagnostics.shortcuts.performance": "Диагностика производительности"
+  "diagnostics.shortcuts.performance": "Диагностика производительности",
+  "settings.windowDxgiFallbackTitle": "Совместимость окон Vulkan и полноэкранного режима",
+  "settings.windowDxgiFallbackHint": "Использовать захват вывода дисплея при показе полноэкранных и безрамочных окон на видеокартах AMD, чтобы избежать чёрного экрана."
 }

@@ -1,7 +1,10 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
-import { HighlightedCodeBlock } from './code/HighlightedCodeBlock';
 import remarkGfm from 'remark-gfm';
+
+const HighlightedCodeBlock = React.lazy(() =>
+  import('./code/HighlightedCodeBlock').then((m) => ({ default: m.HighlightedCodeBlock })),
+);
 import { safeChatUrl } from '../../core/chat/chat_links';
 import { EmojiPack } from '../../core/emoji/emoji_preferences';
 import { modalManager } from '../../hooks/useModal';
@@ -13,8 +16,22 @@ import { profileImages } from '../../core/profile/profile_image';
 import { selfId } from '@trystero-p2p/core';
 
 const allowedElements = [
-  'p', 'br', 'strong', 'em', 'del', 'a', 'code', 'pre',
-  'ul', 'ol', 'li', 'blockquote', 'h1', 'h2', 'h3', 'hr',
+  'p',
+  'br',
+  'strong',
+  'em',
+  'del',
+  'a',
+  'code',
+  'pre',
+  'ul',
+  'ol',
+  'li',
+  'blockquote',
+  'h1',
+  'h2',
+  'h3',
+  'hr',
 ];
 
 function getEmojiOnlyCount(rawText: string): number {
@@ -92,7 +109,7 @@ function renderMentionsAndEmoji(content: string, pack: EmojiPack, emojiSize: num
         }}
       >
         @{mentionName}
-      </button>
+      </button>,
     );
 
     lastIndex = matchIndex + fullMatch.length;
@@ -110,9 +127,10 @@ export const ChatMessageContent: React.FC<{ text: string; pack: EmojiPack }> = (
   const isJumbo = emojiCount >= 1 && emojiCount <= 3;
   const emojiSize = isJumbo ? 34 : 20;
 
-  const withEmoji = (children: React.ReactNode) => React.Children.map(children, (child) =>
-    typeof child === 'string' ? renderMentionsAndEmoji(child, pack, emojiSize) : child
-  );
+  const withEmoji = (children: React.ReactNode) =>
+    React.Children.map(children, (child) =>
+      typeof child === 'string' ? renderMentionsAndEmoji(child, pack, emojiSize) : child,
+    );
 
   return (
     <div className={isJumbo ? 'chat-msg-jumbo' : undefined}>
@@ -131,28 +149,45 @@ export const ChatMessageContent: React.FC<{ text: string; pack: EmojiPack }> = (
           h2: ({ children }) => <h2>{withEmoji(children)}</h2>,
           h3: ({ children }) => <h3>{withEmoji(children)}</h3>,
           pre: ({ children }) => {
-            const code = React.Children.toArray(children).find(React.isValidElement) as React.ReactElement<{ children: string; className?: string }> | undefined;
+            const code = React.Children.toArray(children).find(React.isValidElement) as
+              React.ReactElement<{ children: string; className?: string }> | undefined;
             if (!code) return <pre>{children}</pre>;
-            return <HighlightedCodeBlock text={String(code.props.children).replace(/\n$/, '')}
-              language={code.props.className?.replace(/^language-/, '') ?? 'plaintext'} />;
+            const rawText = String(code.props.children).replace(/\n$/, '');
+            const language = code.props.className?.replace(/^language-/, '') ?? 'plaintext';
+            return (
+              <React.Suspense
+                fallback={
+                  <div className="code-block">
+                    <pre>
+                      <code>{rawText}</code>
+                    </pre>
+                  </div>
+                }
+              >
+                <HighlightedCodeBlock text={rawText} language={language} />
+              </React.Suspense>
+            );
           },
           code: ({ children, className }) => <code className={className}>{children}</code>,
-          a: ({ href, children }) => href ? (
-            <a
-              href={href}
-              onClick={(event) => {
-                event.preventDefault();
-                modalManager.openExternalLink(href);
-              }}
-              onAuxClick={(event) => {
-                if (event.button !== 1) return;
-                event.preventDefault();
-                modalManager.openExternalLink(href);
-              }}
-            >
-              {withEmoji(children)}
-            </a>
-          ) : <>{withEmoji(children)}</>,
+          a: ({ href, children }) =>
+            href ? (
+              <a
+                href={href}
+                onClick={(event) => {
+                  event.preventDefault();
+                  modalManager.openExternalLink(href);
+                }}
+                onAuxClick={(event) => {
+                  if (event.button !== 1) return;
+                  event.preventDefault();
+                  modalManager.openExternalLink(href);
+                }}
+              >
+                {withEmoji(children)}
+              </a>
+            ) : (
+              <>{withEmoji(children)}</>
+            ),
         }}
       >
         {text}

@@ -2170,5 +2170,7 @@
   "diagnostics.shortcuts.title": "निदान उपकरण",
   "diagnostics.shortcuts.desc": "सीधे नेटवर्क या प्रदर्शन निदान पैनल पर जाएँ।",
   "diagnostics.shortcuts.network": "नेटवर्क निदान",
-  "diagnostics.shortcuts.performance": "प्रदर्शन निदान"
+  "diagnostics.shortcuts.performance": "प्रदर्शन निदान",
+  "settings.windowDxgiFallbackTitle": "Vulkan और फुलस्क्रीन विंडो संगतता",
+  "settings.windowDxgiFallbackHint": "काली स्क्रीन से बचने के लिए AMD GPU पर फुलस्क्रीन या बॉर्डरलेस विंडो शेयर करते समय डिस्प्ले-आउटपुट कैप्चर उपयोग करें।"
 }

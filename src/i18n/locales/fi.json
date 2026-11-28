@@ -2170,5 +2170,7 @@
   "diagnostics.shortcuts.title": "Diagnostiikkatyökalut",
   "diagnostics.shortcuts.desc": "Siirry suoraan verkko- tai suorituskykydiagnostiikkaan.",
   "diagnostics.shortcuts.network": "Verkkodiagnostiikka",
-  "diagnostics.shortcuts.performance": "Suorituskykydiagnostiikka"
+  "diagnostics.shortcuts.performance": "Suorituskykydiagnostiikka",
+  "settings.windowDxgiFallbackTitle": "Vulkan- ja kokoruutuikkunoiden yhteensopivuus",
+  "settings.windowDxgiFallbackHint": "Käytä näyttölähdön kaappausta jaettaessa kokoruutu- tai reunattomia ikkunoita AMD-näytönohjaimilla mustan ruudun estämiseksi."
 }

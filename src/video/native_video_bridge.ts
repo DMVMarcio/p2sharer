@@ -4,7 +4,11 @@ import {
   registerDiagnosticBridge,
 } from '../core/media/media_diagnostics.ts';
 import { localizeError, t } from '../i18n/index.ts';
-import { getEncoderPreference, type NativeEncoderSupport } from '../core/media/encoder_preferences.ts';
+import {
+  getEncoderPreference,
+  getWindowDxgiFallbackPreference,
+  type NativeEncoderSupport,
+} from '../core/media/encoder_preferences.ts';
 import { invoke } from '@tauri-apps/api/core';
 import type { ScreenSourcesResponse, VideoCaptureBridge, VideoSourceOptions } from '../core/types.ts';
 import { BridgeLoadMeter } from './bridge_load_meter.ts';
@@ -416,6 +420,7 @@ export class NativeVideoBridge implements VideoCaptureBridge {
         quality,
         feedbackToken,
         encoderPreference,
+        windowDxgiFallback: getWindowDxgiFallbackPreference(),
       });
       logDiagnostic('INFO', 'capture.bridge', 'Native capture command completed; awaiting video', {
         sessionId: this.sessionId,

@@ -2170,5 +2170,7 @@
   "diagnostics.shortcuts.title": "Ferramentas de Diagnóstico",
   "diagnostics.shortcuts.desc": "Acesse rapidamente os painéis de diagnóstico de rede e desempenho.",
   "diagnostics.shortcuts.network": "Diagnóstico de rede",
-  "diagnostics.shortcuts.performance": "Diagnóstico de desempenho"
+  "diagnostics.shortcuts.performance": "Diagnóstico de desempenho",
+  "settings.windowDxgiFallbackTitle": "Compatibilidade de janela para Vulkan e tela cheia",
+  "settings.windowDxgiFallbackHint": "Usa captura da saída de vídeo ao compartilhar janelas em tela cheia ou sem bordas em GPUs AMD para evitar tela preta."
 }

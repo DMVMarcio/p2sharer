@@ -2170,5 +2170,7 @@
   "diagnostics.shortcuts.title": "診断ツール",
   "diagnostics.shortcuts.desc": "ネットワーク診断またはパフォーマンス診断へすぐ移動できます。",
   "diagnostics.shortcuts.network": "ネットワーク診断",
-  "diagnostics.shortcuts.performance": "パフォーマンス診断"
+  "diagnostics.shortcuts.performance": "パフォーマンス診断",
+  "settings.windowDxgiFallbackTitle": "Vulkan・フルスクリーンウィンドウ互換モード",
+  "settings.windowDxgiFallbackHint": "AMD GPUでフルスクリーンやボーダーレスウィンドウを共有する際、黒画面を防ぐためディスプレイ出力キャプチャを使用します。"
 }

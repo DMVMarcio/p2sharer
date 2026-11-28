@@ -412,6 +412,21 @@ pub fn update_capture_profile(
     load.set_profile(&feedback_token, target_fps, target_width, target_height)
 }
 
+#[cfg(windows)]
+fn window_dxgi_fallback_eligible() -> bool {
+    if std::env::var("P2SHARER_WINDOW_DXGI_ELIGIBLE").as_deref() == Ok("1") {
+        return true;
+    }
+    windows_capture::graphics_capture_api::GraphicsCaptureApi::is_border_settings_supported()
+        .unwrap_or(false)
+        && crate::video_dxgi::has_amd_desktop_gpu()
+}
+
+#[cfg(not(windows))]
+fn window_dxgi_fallback_eligible() -> bool {
+    false
+}
+
 #[tauri::command]
 pub async fn get_native_encoder_support() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -420,11 +435,17 @@ pub async fn get_native_encoder_support() -> Result<serde_json::Value, String> {
         let support = crate::video_nvenc::probe_session();
         #[cfg(not(windows))]
         let support: Result<(), String> = Err("Native NVENC requires Windows".into());
+        let window_dxgi_fallback_eligible = window_dxgi_fallback_eligible();
         crate::logger::log_msg(if support.is_ok() { "INFO" } else { "WARN" }, "capture.nvenc.probe", &format!(
-            "available={} elapsed_ms={} reason={:?}", support.is_ok(), started.elapsed().as_millis(), support.as_ref().err()));
-        serde_json::json!({ "driver_api_available": support.is_ok(),
+            "available={} elapsed_ms={} window_dxgi_fallback_eligible={} reason={:?}",
+            support.is_ok(), started.elapsed().as_millis(), window_dxgi_fallback_eligible, support.as_ref().err()));
+        serde_json::json!({
+            "driver_api_available": support.is_ok(),
             "experimental_enabled": nvenc_requested(Some("auto"), std::env::var("P2SHARER_NATIVE_NVENC").ok().as_deref()),
-            "reason": support.err(), "transport": "native_h264_rtp" })
+            "window_dxgi_fallback_eligible": window_dxgi_fallback_eligible,
+            "reason": support.err(),
+            "transport": "native_h264_rtp"
+        })
     }).await.map_err(|error| error.to_string())
 }
 
@@ -609,6 +630,7 @@ fn start_frame_delivery(
 pub struct CaptureFlags {
     lifecycle: Arc<CaptureLifecycle>,
     prefer_dxgi: Arc<AtomicBool>,
+    window_dxgi_fallback: bool,
     nvenc_sequence: Arc<std::sync::atomic::AtomicU32>,
     try_nvenc: bool,
     try_mf: bool,
@@ -1401,6 +1423,86 @@ impl ActiveCaptureControl {
 }
 
 #[cfg(windows)]
+struct WindowDxgiTarget {
+    monitor: usize,
+    crop: [i32; 4],
+    fullscreen_or_borderless: bool,
+    foreground: bool,
+}
+
+#[cfg(windows)]
+fn window_dxgi_target(hwnd_raw: usize) -> Option<WindowDxgiTarget> {
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowRect, IsIconic, IsWindow,
+    };
+
+    let hwnd = HWND(hwnd_raw as *mut std::ffi::c_void);
+    if !unsafe { IsWindow(hwnd) }.as_bool() {
+        return None;
+    }
+    let hmonitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    if hmonitor.is_invalid() {
+        return None;
+    }
+    let mut monitor_info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    if !unsafe { GetMonitorInfoW(hmonitor, &mut monitor_info) }.as_bool() {
+        return None;
+    }
+    let mon = monitor_info.rcMonitor;
+    let mon_w = (mon.right - mon.left).max(1);
+    let mon_h = (mon.bottom - mon.top).max(1);
+
+    if unsafe { IsIconic(hwnd) }.as_bool() {
+        return Some(WindowDxgiTarget {
+            monitor: hmonitor.0 as usize,
+            crop: [0, 0, mon_w, mon_h],
+            fullscreen_or_borderless: false,
+            foreground: false,
+        });
+    }
+
+    let mut rect = RECT::default();
+    let dwm_ok = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&mut rect as *mut RECT).cast(),
+            std::mem::size_of::<RECT>() as u32,
+        )
+    }
+    .is_ok();
+    if !dwm_ok && unsafe { GetWindowRect(hwnd, &mut rect) }.is_err() {
+        return None;
+    }
+
+    let left = rect.left.max(mon.left);
+    let top = rect.top.max(mon.top);
+    let right = rect.right.min(mon.right);
+    let bottom = rect.bottom.min(mon.bottom);
+    let crop_w = (right - left).max(2);
+    let crop_h = (bottom - top).max(2);
+    let crop_x = (left - mon.left).max(0);
+    let crop_y = (top - mon.top).max(0);
+    let fullscreen_or_borderless = crop_w * 100 >= mon_w * 98 && crop_h * 100 >= mon_h * 98;
+    let foreground = unsafe { GetForegroundWindow() } == hwnd;
+
+    Some(WindowDxgiTarget {
+        monitor: hmonitor.0 as usize,
+        crop: [crop_x, crop_y, crop_w, crop_h],
+        fullscreen_or_borderless,
+        foreground,
+    })
+}
+
+#[cfg(windows)]
 fn start_gpu_capture(
     source: &str,
     capture_mouse: bool,
@@ -1425,10 +1527,144 @@ fn start_gpu_capture(
                 );
             }
         }
+    } else if capture_mouse
+        && flags.window_dxgi_fallback
+        && !flags.session_id.starts_with("browser-")
+        && flags.prefer_dxgi.load(Ordering::Acquire)
+    {
+        if let Some(hwnd) = source
+            .strip_prefix("window:")
+            .and_then(|raw| raw.parse::<usize>().ok())
+        {
+            if window_dxgi_target(hwnd).is_some_and(|target| target.fullscreen_or_borderless) {
+                match start_dxgi_window_capture(hwnd, capture_mouse, flags.clone()) {
+                    Ok(control) => return Ok((control, flags.lifecycle.clone())),
+                    Err(error) => {
+                        flags.prefer_dxgi.store(false, Ordering::Release);
+                        if !flags.lifecycle.active.load(Ordering::Acquire) {
+                            flags.lifecycle = Arc::new(CaptureLifecycle::new());
+                        }
+                        flags.lifecycle.closed.store(false, Ordering::Release);
+                        crate::logger::log_msg(
+                            "WARN",
+                            "capture.dxgi.window",
+                            &format!(
+                                "session={} window DXGI fallback failed; fallback=WGC error={error}",
+                                flags.session_id
+                            ),
+                        );
+                    }
+                }
+            }
+        }
     }
     let lifecycle = flags.lifecycle.clone();
     start_wgc_capture(source, capture_mouse, flags)
         .map(|control| (ActiveCaptureControl::Wgc(control), lifecycle))
+}
+
+#[cfg(windows)]
+fn start_dxgi_window_capture(
+    hwnd: usize,
+    capture_mouse: bool,
+    flags: CaptureFlags,
+) -> Result<ActiveCaptureControl, String> {
+    let initial = window_dxgi_target(hwnd).ok_or("Target window is no longer available")?;
+    let monitor = initial.monitor;
+    let halt = Arc::new(AtomicBool::new(false));
+    let stopped = halt.clone();
+    let (ready, started) = std::sync::mpsc::sync_channel(1);
+    let lifecycle = flags.lifecycle.clone();
+    let thread = std::thread::spawn(move || {
+        let _timer = MultimediaTimerGuard::new();
+        let result = (|| -> Result<(), CaptureError> {
+            let mut capture = crate::video_dxgi::DesktopCapture::new(monitor, capture_mouse)?;
+            let mut processor = NativeWgcHandler::from_flags(flags.clone())?;
+            flags.metrics.capture_backend.store(2, Ordering::Relaxed);
+            if ready.send(Ok(())).is_err() {
+                return Ok(());
+            }
+            crate::logger::log_msg(
+                "INFO",
+                "capture.start",
+                &format!(
+                    "session={} backend=DXGI mode=window_crop hwnd={hwnd} awaiting_first_frame=true",
+                    flags.session_id
+                ),
+            );
+            while !stopped.load(Ordering::Acquire)
+                && flags.active_flag.load(Ordering::Acquire)
+                && flags.lifecycle.active.load(Ordering::Acquire)
+            {
+                let Some(target) = window_dxgi_target(hwnd) else {
+                    break;
+                };
+                if unsafe {
+                    windows::Win32::UI::WindowsAndMessaging::IsIconic(
+                        windows::Win32::Foundation::HWND(hwnd as *mut std::ffi::c_void),
+                    )
+                }
+                .as_bool()
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    continue;
+                }
+                if target.monitor != monitor {
+                    return Err(Box::new(windows_capture_api::core::Error::from_hresult(
+                        windows_capture_api::Win32::Graphics::Dxgi::DXGI_ERROR_ACCESS_LOST,
+                    )));
+                }
+                if let Some(texture) = capture.next_frame_cropped(Some(target.crop))? {
+                    let (width, height) = capture.dimensions();
+                    processor.process_texture(
+                        capture.device(),
+                        capture.context(),
+                        &texture,
+                        width,
+                        height,
+                        None,
+                    )?;
+                } else {
+                    processor.refine_idle(capture.device());
+                }
+            }
+            Ok(())
+        })();
+        if let Err(error) = result {
+            let lost = error
+                .downcast_ref::<windows_capture_api::core::Error>()
+                .is_some_and(|error| {
+                    error.code()
+                        == windows_capture_api::Win32::Graphics::Dxgi::DXGI_ERROR_ACCESS_LOST
+                });
+            if !lost {
+                flags.prefer_dxgi.store(false, Ordering::Release);
+            }
+            let message = error.to_string();
+            let _ = ready.try_send(Err(message.clone()));
+            crate::logger::log_msg(
+                "WARN",
+                "capture.dxgi.window",
+                &format!(
+                    "session={} capture stopped access_lost={lost} error={message}",
+                    flags.session_id
+                ),
+            );
+        }
+        flags.lifecycle.closed.store(true, Ordering::Release);
+    });
+    match started.recv_timeout(std::time::Duration::from_secs(3)) {
+        Ok(Ok(())) => Ok(ActiveCaptureControl::Dxgi { halt, thread }),
+        Ok(Err(error)) => {
+            let _ = thread.join();
+            Err(error)
+        }
+        _ => {
+            halt.store(true, Ordering::Release);
+            lifecycle.active.store(false, Ordering::Release);
+            Err("DXGI window fallback startup timed out".into())
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -2164,6 +2400,36 @@ fn start_capture_supervisor(source: String, capture_mouse: bool, mut flags: Capt
             };
             let now = flags.start_instant.elapsed().as_millis() as u64;
             let minimized = desktop_available && capture_window_state(&source) == Some(true);
+            if !finished
+                && desktop_available
+                && !minimized
+                && capture_mouse
+                && flags.window_dxgi_fallback
+                && !flags.session_id.starts_with("browser-")
+                && flags.prefer_dxgi.load(Ordering::Acquire)
+                && flags.metrics.capture_backend.load(Ordering::Relaxed) == 1
+            {
+                if let Some(hwnd) = source
+                    .strip_prefix("window:")
+                    .and_then(|raw| raw.parse::<usize>().ok())
+                {
+                    if window_dxgi_target(hwnd)
+                        .is_some_and(|target| target.fullscreen_or_borderless && target.foreground)
+                    {
+                        crate::logger::log_msg(
+                            "INFO",
+                            "capture.dxgi.window",
+                            &format!(
+                                "session={} window entered fullscreen/borderless on eligible AMD/Win11 host; switching WGC -> DXGI",
+                                flags.session_id
+                            ),
+                        );
+                        flags.lifecycle.active.store(false, Ordering::Release);
+                        flags.lifecycle.closed.store(true, Ordering::Release);
+                        continue;
+                    }
+                }
+            }
             match recovery.observe(
                 flags.active_flag.load(Ordering::Acquire),
                 desktop_available,
@@ -2810,6 +3076,7 @@ pub fn start_native_screen_capture(
         quality,
         None,
         None,
+        None,
     )
 }
 
@@ -2824,6 +3091,7 @@ pub fn start_capture_session(
     quality: Option<u8>,
     feedback_token: Option<String>,
     encoder_preference: Option<String>,
+    window_dxgi_fallback: Option<bool>,
 ) -> Result<bool, String> {
     if session_id.is_empty() || session_id.len() > 100 {
         return Err("Invalid capture session".into());
@@ -2930,6 +3198,10 @@ pub fn start_capture_session(
                 std::env::var("P2SHARER_CAPTURE_BACKEND").as_deref(),
                 Ok("wgc")
             ))),
+            // Only activate window DXGI fallback on eligible Windows 11 + AMD hosts
+            // when the user has not disabled the compatibility option.
+            window_dxgi_fallback: window_dxgi_fallback.unwrap_or(true)
+                && window_dxgi_fallback_eligible(),
             nvenc_sequence: Arc::new(std::sync::atomic::AtomicU32::new(0)),
             try_nvenc,
             try_mf,
@@ -3578,6 +3850,7 @@ mod tests {
             Some(90),
             None,
             Some("generic".into()),
+            None,
         )
         .unwrap();
         // Always release capture resources, including when an assertion fails.
@@ -3653,6 +3926,7 @@ mod tests {
             Some(90),
             None,
             Some("generic".into()),
+            None,
         )
         .unwrap();
         struct Cleanup;
@@ -3927,6 +4201,7 @@ mod tests {
             Some(75),
             None,
             Some("generic".into()),
+            None,
         )
         .unwrap();
         start_capture_session(
@@ -3939,6 +4214,7 @@ mod tests {
             Some(85),
             None,
             Some("generic".into()),
+            None,
         )
         .unwrap();
         let (mut first, mut second, second_active) = {

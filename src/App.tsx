@@ -4,7 +4,6 @@ import React, { Suspense, lazy, useEffect, useState, useSyncExternalStore } from
 import { AppHeader } from './components/header/AppHeader';
 import { WindowTitlebar } from './components/header/WindowTitlebar';
 import { HomeView } from './components/home/HomeView';
-import { RoomView } from './components/room/RoomView';
 import { UsernameModal } from './components/modals/UsernameModal';
 import { ConnectingOverlay } from './components/modals/room/ConnectingOverlay';
 import { ToastContainer } from './components/common/feedback/ToastContainer';
@@ -22,6 +21,7 @@ import { releaseNotes } from './services/release_notes';
 import { isTauri } from '@tauri-apps/api/core';
 import { startWebRoomNavigation, type WebRoomNavigation } from './services/web_room_navigation';
 
+const RoomView = lazy(() => import('./components/room/RoomView').then((m) => ({ default: m.RoomView })));
 const UnsavedRoomDialog = lazy(() =>
   import('./components/modals/room/UnsavedRoomDialog').then((m) => ({ default: m.UnsavedRoomDialog })),
 );
@@ -138,7 +138,15 @@ const MainApp: React.FC<{ webNavigation?: WebRoomNavigation }> = ({ webNavigatio
         />
         <main className="app-main" id="app-main">
           <ContentTransition value={isInRoom ? 'room' : 'home'} className="content-transition-fill">
-            {(view) => (view === 'room' ? <RoomView /> : <HomeView onScrollChange={setHomeScrolled} />)}
+            {(view) =>
+              view === 'room' ? (
+                <Suspense fallback={null}>
+                  <RoomView />
+                </Suspense>
+              ) : (
+                <HomeView onScrollChange={setHomeScrolled} />
+              )
+            }
           </ContentTransition>
         </main>
       </div>

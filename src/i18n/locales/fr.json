@@ -2170,5 +2170,7 @@
   "diagnostics.shortcuts.title": "Outils de diagnostic",
   "diagnostics.shortcuts.desc": "Accédez directement aux panneaux de diagnostic réseau ou performances.",
   "diagnostics.shortcuts.network": "Diagnostic réseau",
-  "diagnostics.shortcuts.performance": "Diagnostic performances"
+  "diagnostics.shortcuts.performance": "Diagnostic performances",
+  "settings.windowDxgiFallbackTitle": "Compatibilité fenêtre Vulkan et plein écran",
+  "settings.windowDxgiFallbackHint": "Utilise la capture de sortie d'affichage pour les fenêtres plein écran ou sans bordure sur GPU AMD afin d'éviter les écrans noirs."
 }

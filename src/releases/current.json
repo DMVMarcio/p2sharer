@@ -2,56 +2,56 @@
   "version": "1.8.7",
   "translations": {
     "en": [
-      "**Lighter on your RAM, especially when minimized.** Minimizing P2Sharer now trims WebView memory, idle video decoders free up right away, and menus load on demand.",
-      "**No more black screen on fullscreen Vulkan games.** Full-screen sharing on Windows 11 now reads directly from the display output, keeping focused games visible."
+      "**Lighter on your RAM and faster to open.** P2Sharer now loads rooms and heavy tools on demand, trims WebView memory when minimized, and frees idle decoders right away.",
+      "**No more black screen on fullscreen Vulkan games.** Full-screen sharing on Windows 11 reads the display output directly, and AMD PCs gain a window compatibility toggle."
     ],
     "pt-BR": [
-      "**Mais leve na RAM, sobretudo minimizado.** Minimizar o P2Sharer reduz a memória do WebView, decodificadores parados liberam buffers na hora e telas carregam sob demanda.",
-      "**Chega de tela preta em jogos Vulkan em tela cheia.** A captura de tela inteira no Windows 11 agora lê direto da saída de vídeo, mantendo o jogo visível em foco."
+      "**Mais leve na RAM e mais rápido para abrir.** O P2Sharer agora carrega salas e ferramentas pesadas sob demanda, reduz memória ao minimizar e limpa decodificadores parados.",
+      "**Chega de tela preta em jogos Vulkan.** A tela inteira no Windows 11 lê direto da saída de vídeo, e PCs AMD ganham opção de compatibilidade para captura de janela."
     ],
     "es": [
-      "**Más ligero en RAM al minimizar.** Minimizar P2Sharer reduce la memoria del WebView, los decodificadores inactivos liberan búferes y las ventanas cargan bajo demanda.",
-      "**Adiós a la pantalla negra en juegos Vulkan a pantalla completa.** Al compartir pantalla en Windows 11 ahora se captura la salida directa sin perder el juego."
+      "**Más ligero en RAM y más rápido al abrir.** P2Sharer carga salas y herramientas bajo demanda, reduce memoria al minimizar y libera decodificadores inactivos al instante.",
+      "**Adiós a la pantalla negra en juegos Vulkan.** La pantalla completa en Windows 11 captura la salida directa y los equipos AMD suman compatibilidad para ventanas."
     ],
     "fr": [
-      "**Plus léger en RAM une fois réduit.** Réduire P2Sharer allège la mémoire du WebView, les décodeurs inactifs libèrent leurs tampons et les menus chargent à la demande.",
-      "**Fini l'écran noir sur les jeux Vulkan en plein écran.** Le partage d'écran sous Windows 11 capture la sortie directe pour garder le jeu visible en plein écran."
+      "**Plus léger en RAM et plus rapide à ouvrir.** P2Sharer charge les salons et outils lourds à la demande, allège la mémoire une fois réduit et libère les décodeurs inactifs.",
+      "**Fini l'écran noir sur les jeux Vulkan.** Le plein écran sous Windows 11 lit la sortie directe, et les PC AMD gagnent une option de compatibilité pour les fenêtres."
     ],
     "de": [
-      "**Sparsamer beim RAM im Hintergrund.** Minimiertes P2Sharer gibt WebView-Speicher frei, inaktive Decoder räumen sofort auf und Menüs laden erst beim Öffnen.",
-      "**Kein schwarzer Bildschirm mehr bei Vulkan-Spielen im Vollbild.** Vollbild-Freigabe unter Windows 11 greift direkt die Anzeige ab, sodass Spiele sichtbar bleiben."
+      "**Sparsamer beim RAM und schneller gestartet.** Räume und große Tools laden erst bei Bedarf, minimiertes P2Sharer spart Speicher und inaktive Decoder räumen sofort auf.",
+      "**Kein Schwarzbild mehr bei Vulkan-Spielen.** Vollbild unter Windows 11 greift die Anzeige direkt ab, und AMD-PCs erhalten eine Kompatibilitätsoption für Fenster."
     ],
     "it": [
-      "**Più leggero sulla RAM in background.** Ridurre a icona P2Sharer libera memoria del WebView, i decoder inattivi rilasciano i buffer e i menu caricano su richiesta.",
-      "**Basta schermo nero nei giochi Vulkan a schermo intero.** La condivisione dello schermo su Windows 11 cattura l'uscita diretta, mantenendo il gioco visibile."
+      "**Più leggero sulla RAM e più rapido all'avvio.** Stanze e strumenti pesanti caricano su richiesta, ridurre a icona libera memoria e i decoder inattivi si svuotano subito.",
+      "**Basta schermo nero nei giochi Vulkan.** Lo schermo intero su Windows 11 legge l'uscita diretta e i PC AMD aggiungono un'opzione di compatibilità per le finestre."
     ],
     "zh-CN": [
-      "**更省内存，最小化时更明显。** 最小化 P2Sharer 时会自动收紧 WebView 内存，空闲解码器会立即释放缓存，弹窗和界面也改为按需加载。",
-      "**修复全屏 Vulkan 游戏共享黑屏。** Windows 11 下的全屏共享现直接从显示输出捕获，切回游戏焦点也能稳定显示画面。"
+      "**启动更快，内存更省。** 房间与重型工具改为按需加载，最小化时自动收紧 WebView 内存，空闲解码器立即释放缓存。",
+      "**修复全屏 Vulkan 游戏黑屏。** Windows 11 全屏共享现直接捕获显示输出，AMD 显卡设备新增全屏窗口兼容开关。"
     ],
     "zh-TW": [
-      "**更省記憶體，最小化時更有感。** 最小化 P2Sharer 時會自動收緊 WebView 記憶體，閒置解碼器會立即釋放緩衝，視窗與面板也改為按需載入。",
-      "**修復全螢幕 Vulkan 遊戲分享黑畫面。** Windows 11 的全螢幕分享現改為直接擷取顯示輸出，切回遊戲焦點也能穩定顯示。"
+      "**啟動更快，記憶體更省。** 房間與重型工具改為按需載入，最小化時自動收緊 WebView 記憶體，閒置解碼器立即釋放緩衝。",
+      "**修復全螢幕 Vulkan 遊戲黑畫面。** Windows 11 全螢幕分享改為直接擷取顯示輸出，AMD 顯示卡裝置新增全螢幕視窗相容開關。"
     ],
     "ja": [
-      "**メモリ消費をさらに軽く。** 最小化時にWebViewのメモリを自動で抑え、待機中の映像デコーダーを即解放し、各モーダルも必要時のみ読み込みます。",
-      "**フルスクリーンVulkanゲームの黒画面を解消。** Windows 11の画面全体共有がディスプレイ出力から直接キャプチャし、フォーカス中も映像が消えません。"
+      "**起動が速く、メモリもさらに軽く。** ルームや重い機能は必要な時だけ読み込み、最小化時のWebViewメモリ削減と待機デコーダーの即時解放を行います。",
+      "**Vulkanゲームの黒画面を解消。** Windows 11の画面全体共有はディスプレイ出力を直接取得し、AMD GPU向けにウィンドウ互換オプションも追加しました。"
     ],
     "ko": [
-      "**메모리 사용량이 더 가벼워졌어요.** 창을 최소화하면 WebView 메모리를 줄이고, 쉬는 비디오 디코더를 바로 비우며, 모달도 열 때만 불러옵니다.",
-      "**전체 화면 Vulkan 게임 검은 화면 해결.** Windows 11 전체 화면 공유가 디스플레이 출력에서 직접 캡처해 게임에 포커스해도 화면이 유지됩니다."
+      "**더 빠른 시작과 가벼운 메모리 사용.** 방과 무거운 도구는 필요할 때만 불러오고, 최소화 시 WebView 메모리를 줄이며 유휴 디코더도 바로 비웁니다.",
+      "**Vulkan 게임 검은 화면 해결.** Windows 11 전체 화면 공유가 디스플레이 출력을 직접 캡처하며, AMD PC에는 창 호환성 옵션이 추가됩니다."
     ],
     "hi": [
-      "**RAM पर और हल्का, खासकर मिनिमाइज़ होने पर।** मिनिमाइज़ करते ही WebView मेमोरी कम होती है, निष्क्रिय डिकोडर खाली होते हैं और मेन्यू खुलने पर लोड होते हैं।",
-      "**फुलस्क्रीन Vulkan गेम्स में काली स्क्रीन ठीक।** Windows 11 पर पूरी स्क्रीन शेयर करना अब सीधे डिस्प्ले आउटपुट से कैप्चर करता है, ताकि गेम दिखता रहे।"
+      "**तेज़ शुरुआत और कम RAM खपत।** रूम व भारी टूल ज़रूरत पर लोड होते हैं, मिनिमाइज़ पर WebView मेमोरी घटती है और निष्क्रिय डिकोडर तुरंत खाली होते हैं।",
+      "**Vulkan गेम्स में काली स्क्रीन ठीक।** Windows 11 फुलस्क्रीन सीधे डिस्प्ले आउटपुट से कैप्चर होता है, और AMD PC पर विंडो संगतता विकल्प जुड़ गया है।"
     ],
     "fi": [
-      "**Kevyempi muistinkäyttö taustalla.** P2Sharer vapauttaa WebView-muistia pienennettäessä, jouten olevat purkajat tyhjenevät heti ja valikot latautuvat tarvittaessa.",
-      "**Ei enää mustaa ruutua Vulkan-peleissä.** Koko näytön jako Windows 11:ssä lukee nyt suoraan näyttölähdöstä, joten peli näkyy myös keskitettynä."
+      "**Nopeampi käynnistys ja kevyempi muisti.** Huoneet ja raskaat työkalut latautuvat tarvittaessa, pienennys säästää WebView-muistia ja purkajat tyhjenevät heti.",
+      "**Ei enää mustaa ruutua Vulkan-peleissä.** Windows 11:n koko näyttö lukee suoraan näyttölähdöstä, ja AMD-koneisiin lisättiin ikkunayhteensopivuusasetus."
     ],
     "ru": [
-      "**Меньше расход ОЗУ в фоне.** При сворачивании P2Sharer освобождает память WebView, простаивающие декодеры сразу чистят буферы, а окна грузятся по запросу.",
-      "**Больше никакого чёрного экрана в Vulkan-играх.** Захват всего экрана в Windows 11 теперь идёт напрямую с вывода дисплея, и игра не пропадает в фокусе."
+      "**Быстрее запуск и меньше расход ОЗУ.** Комнаты и тяжёлые модули грузятся по запросу, при сворачивании чистится память WebView, а декодеры сразу освобождаются.",
+      "**Без чёрного экрана в Vulkan-играх.** Полный экран в Windows 11 берётся напрямую с вывода дисплея, а на ПК с AMD появилась опция совместимости окон."
     ]
   }
 }

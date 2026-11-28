@@ -2170,5 +2170,7 @@
   "diagnostics.shortcuts.title": "诊断工具",
   "diagnostics.shortcuts.desc": "快速跳转到网络或性能诊断面板。",
   "diagnostics.shortcuts.network": "网络诊断",
-  "diagnostics.shortcuts.performance": "性能诊断"
+  "diagnostics.shortcuts.performance": "性能诊断",
+  "settings.windowDxgiFallbackTitle": "Vulkan 与全屏窗口兼容模式",
+  "settings.windowDxgiFallbackHint": "在 AMD 显卡上共享全屏或无边框窗口时改用显示输出捕获，避免画面黑屏。"
 }

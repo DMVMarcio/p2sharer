@@ -2170,5 +2170,7 @@
   "diagnostics.shortcuts.title": "Diagnosewerkzeuge",
   "diagnostics.shortcuts.desc": "Springe direkt zu den Netzwerk- oder Leistungsdiagnose-Bereichen.",
   "diagnostics.shortcuts.network": "Netzwerkdiagnose",
-  "diagnostics.shortcuts.performance": "Leistungsdiagnose"
+  "diagnostics.shortcuts.performance": "Leistungsdiagnose",
+  "settings.windowDxgiFallbackTitle": "Fensterkompatibilität für Vulkan und Vollbild",
+  "settings.windowDxgiFallbackHint": "Nutzt die Anzeigeausgabe-Aufnahme für Vollbild- oder rahmenlose Fenster auf AMD-GPUs, um schwarze Bildschirme zu vermeiden."
 }
