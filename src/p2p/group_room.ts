@@ -28,7 +28,6 @@ import {
   type RemoteControlHostPacket,
 } from '../core/stream/remote_control.ts';
 import { selfId } from '@trystero-p2p/core';
-import { invoke } from '../platform/commands.ts';
 import type { AppWireEvent } from '../apps/types.ts';
 import { getRoomApp } from '../apps/registry.ts';
 import {
@@ -38,30 +37,9 @@ import {
   mergeChatHistory,
   nextChatOrder,
 } from '../core/chat/chat_history.ts';
-import {
-  CHAT_FILE_CHUNK_BYTES,
-  CHAT_FILE_IO_BATCH_BYTES,
-  CHAT_FILE_IN_FLIGHT_CHUNKS,
-  MAX_IMAGE_PREVIEW_BYTES,
-} from '../core/chat/chat_file_limits.ts';
-import {
-  decodeSignedFileChunk,
-  encodeSignedFileChunk,
-  fastFileChunkTag,
-  fileChunkSignatureData,
-  hashFileChunk,
-} from '../core/chat/chat_file_wire.ts';
 import { PeerAuthenticator } from '../core/network/peer_auth.ts';
-import { readChatFileBytes, writeChatDownloadBytes } from '../core/chat/chat_file_io.ts';
 import { selectedIcePair, selectedIceRoute, type IceStat } from '../core/network/ice_route.ts';
-import {
-  cancelDirectFile,
-  directFileAddress,
-  directFileSignature,
-  receiveDirectFile,
-  validDirectFileOffer,
-  type DirectFileOffer,
-} from '../core/chat/chat_file_direct.ts';
+import { RoomFileTransferController } from './room_file_transfer.ts';
 import {
   RoomAuthority,
   type AdminAdmission,
@@ -116,11 +94,9 @@ import { t } from '../i18n/index.ts';
 import { profileThumbnail, validRoomPreview, type RoomPreview } from '../core/room/room_preview.ts';
 import { computeSignalingRoomId, generateUserColor } from './room_identity.ts';
 import {
-  newFileTimings,
   type FilePacket,
   type FileProgress,
   type FileRequest,
-  type FileSession,
   type FileTransportDiagnostics,
   type NativeChatFile,
 } from './chat_file_transfer_types.ts';
@@ -373,12 +349,23 @@ export class GroupRoomManager {
   private remoteStreams: Map<string, MediaStream> = new Map(); // peerId -> stream
   private chatHistory: ChatMessage[] = [];
   private reservedChatOrder = 0;
-  private fileSources = new Map<string, { file: NativeChatFile; autoAcceptUntil: number }>();
-  private fileSessions = new Map<string, FileSession>();
-  private fileDirectRetryAfter = new WeakMap<RTCPeerConnection, number>();
-  private pendingFileRequests = new Map<string, FileRequest>();
-  private requestedImagePreviews = new Set<string>();
-  private revokedFileMessages = new Set<string>();
+  private fileTransfers = new RoomFileTransferController({
+    getRoomId: () => this.roomId,
+    getUsername: () => this.username,
+    isCreator: () => this.isCreator,
+    getChatHistory: () => this.chatHistory,
+    getChatAuth: () => this.chatAuth,
+    getPeerTracker: () => this.peerTracker,
+    isPeerPermitted: (peerId) => !this.authority || this.isAdmittedPeer(peerId),
+    getFileAction: () => this.fileAction,
+    getFileBulk: () => this.fileBulk,
+    getPeerConnection: (peerId) => this.room?.getPeers?.()?.[peerId] as RTCPeerConnection | undefined,
+    hasDirectConnectionSnapshot: () => Boolean(this.snapshot?.connection),
+    publishChatMessage: (msg) => this.publishChatMessage(msg),
+    onFileRequest: (request) => this.callbacks?.onFileRequest?.(request),
+    onFileRequestCancelled: (requestId) => this.callbacks?.onFileRequestCancelled?.(requestId),
+    onFileProgress: (progress) => this.callbacks?.onFileProgress?.(progress),
+  });
   private fileAction: any = null;
   private profileAction: any = null;
   private peerNicknameStyles = new Map<string, NicknameStyle>();
@@ -438,7 +425,7 @@ export class GroupRoomManager {
   private fileBulk = new FileBulkChannelManager(
     (peerId) => this.room?.getPeers?.()?.[peerId] as RTCPeerConnection | undefined,
     (peerId, packet) => {
-      void this.handleFileChunkWire(packet, peerId);
+      void this.fileTransfers.handleFileChunkWire(packet, peerId);
     },
   );
   private binaryPeers = new Set<string>();
@@ -2764,9 +2751,7 @@ export class GroupRoomManager {
       this.seenChatRevisions.add(revisionKey);
       this.chatHistory = merged;
       if (msg.deletedAt && msg.file) {
-        for (const [requestId, session] of this.fileSessions) {
-          if (session.messageId === msg.id) void this.cancelFileTransfer(requestId);
-        }
+        this.fileTransfers.cancelTransfersForMessage(msg.id);
       }
       if (this.callbacks) {
         this.callbacks.onChat(msg);
@@ -2825,7 +2810,7 @@ export class GroupRoomManager {
     });
     this.fileAction.onMessage = (packet: FilePacket, meta: { peerId: string }) => {
       if (packet instanceof Uint8Array) return;
-      void this.handleFilePacket(packet, meta.peerId);
+      void this.fileTransfers.handleFilePacket(packet, meta.peerId);
     };
 
     // 2. Setup Chat History Sync Action (P2P pull from host / peers)
@@ -4550,24 +4535,7 @@ export class GroupRoomManager {
     for (const seqKey of this.remoteControlRxSeq.keys()) {
       if (seqKey.startsWith(`${peerId}:`)) this.remoteControlRxSeq.delete(seqKey);
     }
-    for (const [requestId, session] of this.fileSessions) {
-      if (session.peerId !== peerId) continue;
-      this.fileSessions.delete(requestId);
-      void cancelDirectFile(requestId).catch(() => {});
-      if (session.preview) this.requestedImagePreviews.delete(session.messageId);
-      if (session.direction === 'receive' && !session.preview) void invoke('cancel_chat_download', { id: requestId });
-      this.emitFileProgress(
-        requestId,
-        'cancelled',
-        session.offset,
-        session.messageId,
-        session.direction,
-        session.total,
-      );
-    }
-    for (const [requestId, request] of this.pendingFileRequests) {
-      if (request.peerId === peerId) this.removePendingFileRequest(requestId);
-    }
+    this.fileTransfers.handlePeerRemoved(peerId);
     const announcedName = this.announcedPeerNames.get(peerId);
     this.peerNicknameStyles.delete(peerId);
     this.announcedPeerNames.delete(peerId);
@@ -5554,11 +5522,7 @@ export class GroupRoomManager {
       const reports = Array.from((await pc.getStats()).values()) as IceStat[];
       const route = selectedIceRoute(reports);
       const selected = selectedIcePair(reports);
-      if (
-        requestId
-          ? this.fileSessions.get(requestId)?.direct
-          : [...this.fileSessions.values()].some((session) => session.peerId === peerId && session.direct)
-      ) {
+      if (this.fileTransfers.hasDirectSession(peerId, requestId)) {
         return {
           connectionType: route.connectionType,
           rttMs: route.pingMs,
@@ -5629,831 +5593,28 @@ export class GroupRoomManager {
     return this.publishChatMessage(msg);
   }
 
-  public async offerFile(file: NativeChatFile, name: string, autoAccept: boolean): Promise<ChatMessage> {
-    if (!name || name.length > 180 || /[\\/:*?"<>|\x00-\x1f]/.test(name)) throw new Error('Invalid file name');
-    const checked = await invoke<NativeChatFile>('inspect_chat_file', { id: file.id });
-    if (checked.hash !== file.hash || checked.size !== file.size) throw new Error('Source file changed');
-    const id = crypto.randomUUID();
-    this.fileSources.set(id, { file, autoAcceptUntil: autoAccept ? Date.now() + 10 * 60_000 : 0 });
-    try {
-      const message = await this.publishChatMessage({
-        id,
-        sender: this.username,
-        text: '',
-        timestamp: Date.now(),
-        authorId: selfId,
-        revision: 0,
-        isHost: this.isCreator,
-        file: {
-          name,
-          size: file.size,
-          sha256: file.hash,
-          isImage: file.isImage && /\.(png|jpe?g|gif|webp|bmp)$/i.test(name),
-        },
-      });
-      try {
-        await invoke('remember_chat_file_source', { roomId: this.roomId, messageId: id, sourceId: file.id });
-      } catch (error) {
-        console.warn('[Files] Could not remember source for a future session:', error);
-      }
-      return message;
-    } catch (error) {
-      this.fileSources.delete(id);
-      throw error;
-    }
+  public offerFile(file: NativeChatFile, name: string, autoAccept: boolean): Promise<ChatMessage> {
+    return this.fileTransfers.offerFile(file, name, autoAccept);
   }
 
-  private async getFileSource(
-    messageId: string,
-  ): Promise<{ file: NativeChatFile; autoAcceptUntil: number } | undefined> {
-    let source = this.fileSources.get(messageId);
-    if (!source) {
-      const file = await invoke<NativeChatFile | null>('restore_chat_file_source', { roomId: this.roomId, messageId });
-      if (file) {
-        source = { file, autoAcceptUntil: 0 };
-        this.fileSources.set(messageId, source);
-      }
-    }
-    return source;
+  public getOwnImageSource(messageId: string): Promise<NativeChatFile | null> {
+    return this.fileTransfers.getOwnImageSource(messageId);
   }
 
-  public async getOwnImageSource(messageId: string): Promise<NativeChatFile | null> {
-    const message = this.chatHistory.find((item) => item.id === messageId);
-    if (!this.chatAuth || message?.authorKey !== this.chatAuth.publicKey || !message.file?.isImage) return null;
-    if (message.deletedAt || this.revokedFileMessages.has(messageId)) throw new Error('Image offer unavailable');
-    const source = await this.getFileSource(messageId);
-    if (!source) throw new Error('Local image source unavailable');
-    const checked = await invoke<NativeChatFile>('inspect_chat_file', { id: source.file.id });
-    if (checked.hash !== message.file.sha256 || checked.size !== message.file.size || checked.path !== source.file.path)
-      throw new Error('Source file changed or moved');
-    return checked;
+  public requestFile(messageId: string, saveAs: boolean): Promise<string | null> {
+    return this.fileTransfers.requestFile(messageId, saveAs);
   }
 
-  public async requestFile(messageId: string, saveAs: boolean): Promise<string | null> {
-    const message = this.chatHistory.find((item) => item.id === messageId && !item.deletedAt);
-    const authorPeerId =
-      message?.authorKey &&
-      this.peerTracker.getVerifiedPeers().find((peer) => this.chatAuth?.getKnownKey(peer.id) === message.authorKey)?.id;
-    if (
-      !message?.file ||
-      !authorPeerId ||
-      message.authorKey === this.chatAuth?.publicKey ||
-      (this.authority && !this.isAdmittedPeer(authorPeerId))
-    ) {
-      throw new Error('File author is not directly connected');
-    }
-    const requestId = crypto.randomUUID();
-    if (this.fileSessions.size >= 8) throw new Error('Too many active transfers');
-    if (
-      !(await invoke<boolean>('choose_chat_download', {
-        id: requestId,
-        name: message.file.name,
-        size: message.file.size,
-        hash: message.file.sha256,
-        saveAs,
-      }))
-    )
-      return null;
-    this.fileSessions.set(requestId, {
-      messageId,
-      peerId: authorPeerId,
-      peerName: message.sender,
-      offset: 0,
-      total: message.file.size,
-      direction: 'receive',
-      timings: newFileTimings(),
-    });
-    this.emitFileProgress(requestId, 'pending');
-    try {
-      await this.sendFilePacket(authorPeerId, { kind: 'request', requestId, messageId });
-    } catch (error) {
-      this.fileSessions.delete(requestId);
-      await invoke('cancel_chat_download', { id: requestId });
-      this.emitFileProgress(requestId, 'error', 0, messageId, 'receive', message.file.size);
-      throw error;
-    }
-    return requestId;
+  public requestFilePreview(messageId: string): Promise<void> {
+    return this.fileTransfers.requestFilePreview(messageId);
   }
 
-  public async requestFilePreview(messageId: string): Promise<void> {
-    const message = this.chatHistory.find((item) => item.id === messageId && !item.deletedAt);
-    const authorPeerId =
-      message?.authorKey &&
-      this.peerTracker.getVerifiedPeers().find((peer) => this.chatAuth?.getKnownKey(peer.id) === message.authorKey)?.id;
-    if (
-      !message?.file?.isImage ||
-      message.file.size > MAX_IMAGE_PREVIEW_BYTES ||
-      !authorPeerId ||
-      message.authorKey === this.chatAuth?.publicKey ||
-      this.requestedImagePreviews.has(messageId) ||
-      (this.authority && !this.isAdmittedPeer(authorPeerId)) ||
-      this.fileSessions.size >= 8
-    ) {
-      throw new Error('Image preview unavailable');
-    }
-    this.requestedImagePreviews.add(messageId);
-    const requestId = crypto.randomUUID();
-    this.fileSessions.set(requestId, {
-      messageId,
-      peerId: authorPeerId,
-      peerName: message.sender,
-      offset: 0,
-      total: message.file.size,
-      direction: 'receive',
-      preview: true,
-      chunks: [],
-      timings: newFileTimings(),
-    });
-    this.emitFileProgress(requestId, 'pending');
-    try {
-      await this.sendFilePacket(authorPeerId, { kind: 'request', requestId, messageId, preview: true });
-    } catch (error) {
-      this.fileSessions.delete(requestId);
-      this.requestedImagePreviews.delete(messageId);
-      this.emitFileProgress(requestId, 'error', 0, messageId, 'receive', message.file.size);
-      throw error;
-    }
+  public answerFileRequest(requestId: string, accept: boolean): Promise<void> {
+    return this.fileTransfers.answerFileRequest(requestId, accept);
   }
 
-  private removePendingFileRequest(requestId: string): void {
-    if (this.pendingFileRequests.delete(requestId)) this.callbacks?.onFileRequestCancelled?.(requestId);
-  }
-
-  public async answerFileRequest(requestId: string, accept: boolean): Promise<void> {
-    const request = this.pendingFileRequests.get(requestId);
-    if (!request) return;
-    this.removePendingFileRequest(requestId);
-    const source = this.fileSources.get(request.messageId);
-    const message = this.chatHistory.find((item) => item.id === request.messageId && !item.deletedAt);
-    if (!accept || !source || !message?.file || this.revokedFileMessages.has(request.messageId)) {
-      await this.sendFilePacket(request.peerId, { kind: 'deny', requestId, messageId: request.messageId });
-      return;
-    }
-    try {
-      const checked = await invoke<NativeChatFile>('inspect_chat_file', { id: source.file.id });
-      if (
-        checked.hash !== message.file.sha256 ||
-        checked.size !== message.file.size ||
-        checked.path !== source.file.path
-      ) {
-        throw new Error('Source file changed or moved');
-      }
-      if (this.revokedFileMessages.has(request.messageId)) throw new Error('File offer was revoked');
-      let direct: DirectFileOffer | undefined;
-      if (checked.size > 0 && !request.preview) {
-        try {
-          const pc = this.room?.getPeers?.()?.[request.peerId] as RTCPeerConnection | undefined;
-          const address =
-            pc && (this.fileDirectRetryAfter.get(pc) ?? 0) <= Date.now()
-              ? await directFileAddress(pc, 'local', undefined, Boolean(this.snapshot?.connection))
-              : null;
-          if (address && typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window)
-            direct = await invoke<DirectFileOffer>('offer_direct_chat_file', {
-              id: requestId,
-              sourceId: source.file.id,
-              address,
-              size: checked.size,
-            });
-        } catch (error) {
-          console.debug('[Files] Direct transport unavailable:', error);
-        }
-      }
-      if (checked.size > 0) this.fileBulk.ensure(request.peerId);
-      if (!this.peerTracker.isVerified(request.peerId) || this.revokedFileMessages.has(request.messageId)) {
-        await cancelDirectFile(requestId);
-        throw new Error('File request is no longer available');
-      }
-      this.fileSessions.set(requestId, {
-        messageId: request.messageId,
-        peerId: request.peerId,
-        peerName: request.peerName,
-        sourceId: source.file.id,
-        offset: 0,
-        total: checked.size,
-        direction: 'send',
-        preview: request.preview,
-        direct: Boolean(direct),
-        sentOffset: direct ? checked.size : 0,
-        timings: newFileTimings(),
-      });
-      this.emitFileProgress(requestId, 'active');
-      await this.sendFilePacket(request.peerId, {
-        kind: 'accept',
-        requestId,
-        messageId: request.messageId,
-        ...(direct ? { direct } : {}),
-      });
-      if (checked.size === 0) {
-        this.fileSessions.delete(requestId);
-        this.emitFileProgress(requestId, 'complete', 0, request.messageId, 'send', 0);
-      }
-    } catch (error) {
-      this.fileSessions.delete(requestId);
-      await cancelDirectFile(requestId).catch(() => {});
-      await this.sendFilePacket(request.peerId, { kind: 'deny', requestId, messageId: request.messageId });
-      this.callbacks?.onFileProgress?.({
-        requestId,
-        messageId: request.messageId,
-        direction: 'send',
-        bytes: 0,
-        total: message.file.size,
-        status: 'error',
-        error: String(error),
-        peerId: request.peerId,
-        previewOnly: request.preview,
-      });
-    }
-  }
-
-  public async cancelFileTransfer(requestId: string): Promise<void> {
-    const session = this.fileSessions.get(requestId);
-    if (!session) return;
-    this.fileSessions.delete(requestId);
-    await cancelDirectFile(requestId).catch(() => {});
-    if (session.preview && session.direction === 'receive') this.requestedImagePreviews.delete(session.messageId);
-    if (session.direction === 'receive' && !session.preview) await invoke('cancel_chat_download', { id: requestId });
-    try {
-      await this.sendFilePacket(session.peerId, { kind: 'cancel', requestId, messageId: session.messageId });
-    } catch {}
-    this.emitFileProgress(requestId, 'cancelled', session.offset, session.messageId, session.direction, session.total);
-  }
-
-  private emitFileProgress(
-    requestId: string,
-    status: FileProgress['status'],
-    bytes?: number,
-    messageId?: string,
-    direction?: FileProgress['direction'],
-    total?: number,
-    preview?: string,
-    previewBytes?: Uint8Array,
-    saved?: boolean,
-  ): void {
-    const session = this.fileSessions.get(requestId);
-    if (!session && (!messageId || !direction || total === undefined)) return;
-    this.callbacks?.onFileProgress?.({
-      requestId,
-      messageId: messageId ?? session!.messageId,
-      direction: direction ?? session!.direction,
-      bytes: bytes ?? session!.offset,
-      total: total ?? session!.total,
-      status,
-      preview,
-      previewBytes,
-      saved,
-      peerId: session?.peerId,
-      peerName: session?.peerName,
-      previewOnly: session?.preview,
-      nativeDirect: session ? Boolean(session.direct) : undefined,
-      timings: session && !session.direct ? { ...session.timings } : undefined,
-    });
-  }
-
-  private async sendFilePacket(peerId: string, payload: Omit<FilePacket, 'signature'>): Promise<string> {
-    if (
-      !this.fileAction ||
-      !this.chatAuth ||
-      !this.peerTracker.isVerified(peerId) ||
-      (this.authority && !this.isAdmittedPeer(peerId))
-    )
-      throw new Error('Peer unavailable');
-    const signed = [
-      payload.kind,
-      payload.requestId,
-      payload.messageId,
-      payload.offset ?? null,
-      Boolean(payload.preview),
-      directFileSignature(payload.direct),
-    ];
-    const signature = await this.chatAuth.signControl('chat-file-control-v3', signed);
-    await this.fileAction.send({ ...payload, signature }, { target: peerId });
-    return signature;
-  }
-
-  private async prepareFileChunk(
-    session: FileSession,
-    requestId: string,
-    offset: number,
-    bytes: Uint8Array,
-  ): Promise<Uint8Array> {
-    const peerId = session.peerId;
-    if (
-      !this.fileAction ||
-      !this.chatAuth ||
-      !this.peerTracker.isVerified(peerId) ||
-      (this.authority && !this.isAdmittedPeer(peerId))
-    )
-      throw new Error('Peer unavailable');
-    const prepareStart = performance.now();
-    const hash = session.sessionToken
-      ? fastFileChunkTag(bytes, session.sessionToken, offset)
-      : await hashFileChunk(bytes);
-    const unsigned = { requestId, messageId: session.messageId, offset, hash };
-    const signature =
-      session.sessionToken || (await this.chatAuth.signControl('chat-file-chunk-v2', fileChunkSignatureData(unsigned)));
-    const packet = encodeSignedFileChunk({ ...unsigned, signature }, bytes);
-    session.timings.prepareMs += performance.now() - prepareStart;
-    return packet;
-  }
-
-  private async sendNextFileChunks(requestId: string): Promise<void> {
-    const session = this.fileSessions.get(requestId);
-    if (!session || session.direction !== 'send' || !session.sourceId || session.sending) return;
-    session.sending = true;
-    try {
-      let prefetched: { offset: number; length: number; promise: Promise<Uint8Array> } | null = null;
-      while (this.fileSessions.get(requestId) === session && (session.sentOffset ?? 0) < session.total) {
-        const fastSession = Boolean(session.sessionToken || session.ackedOnce);
-        const ioBatchBytes = session.sessionToken ? 256 * CHAT_FILE_CHUNK_BYTES : CHAT_FILE_IO_BATCH_BYTES;
-        const maxWindowBytes = (fastSession ? 2048 : CHAT_FILE_IN_FLIGHT_CHUNKS) * CHAT_FILE_CHUNK_BYTES;
-        if ((session.sentOffset ?? 0) - session.offset >= maxWindowBytes) break;
-        const offset = session.sentOffset ?? 0;
-        const length = Math.min(ioBatchBytes, session.total - offset, maxWindowBytes - (offset - session.offset));
-        const readStart = performance.now();
-        const bytes: Uint8Array =
-          prefetched && prefetched.offset === offset && prefetched.length === length
-            ? await prefetched.promise
-            : await readChatFileBytes(session.sourceId, offset, length);
-        prefetched = null;
-        session.timings.readMs += performance.now() - readStart;
-        if (this.fileSessions.get(requestId) !== session) return;
-        if (bytes.length !== length) throw new Error('Source file changed or truncated');
-        const nextOffset: number = offset + length;
-        const nextFast = Boolean(session.sessionToken || session.ackedOnce);
-        const nextBatchBytes = session.sessionToken ? 256 * CHAT_FILE_CHUNK_BYTES : CHAT_FILE_IO_BATCH_BYTES;
-        const nextWindowBytes = (nextFast ? 2048 : CHAT_FILE_IN_FLIGHT_CHUNKS) * CHAT_FILE_CHUNK_BYTES;
-        const nextLength = Math.min(
-          nextBatchBytes,
-          session.total - nextOffset,
-          nextWindowBytes - (nextOffset - session.offset),
-        );
-        if (nextFast && nextLength > 0) {
-          prefetched = {
-            offset: nextOffset,
-            length: nextLength,
-            promise: readChatFileBytes(session.sourceId, nextOffset, nextLength),
-          };
-        }
-        // Prepare a bounded batch concurrently; never serialize a native round trip
-        // and two WebCrypto round trips for every small network message.
-        const preparing: Promise<Uint8Array>[] = [];
-        for (let index = 0; index < bytes.length; index += CHAT_FILE_CHUNK_BYTES) {
-          preparing.push(
-            this.prepareFileChunk(
-              session,
-              requestId,
-              offset + index,
-              bytes.subarray(index, index + CHAT_FILE_CHUNK_BYTES),
-            ),
-          );
-        }
-        const packets = await Promise.all(preparing);
-        for (let index = 0; index < packets.length; index++) {
-          if (this.fileSessions.get(requestId) !== session) return;
-          session.sentOffset = offset + Math.min((index + 1) * CHAT_FILE_CHUNK_BYTES, bytes.length);
-          const wireStart = performance.now();
-          await this.fileBulk.send(session.peerId, packets[index], () => this.fileSessions.get(requestId) === session);
-          session.timings.wireMs += performance.now() - wireStart;
-        }
-      }
-      if (prefetched) await prefetched.promise.catch(() => {});
-    } catch (error) {
-      await this.cancelFileTransfer(requestId);
-      this.emitFileProgress(requestId, 'error', session.offset, session.messageId, 'send', session.total);
-      console.warn('[Files] Failed to send chunk:', error);
-    } finally {
-      session.sending = false;
-      const fastSession = Boolean(session.sessionToken || session.ackedOnce);
-      const maxWindowBytes = (fastSession ? 2048 : CHAT_FILE_IN_FLIGHT_CHUNKS) * CHAT_FILE_CHUNK_BYTES;
-      if (
-        this.fileSessions.get(requestId) === session &&
-        (session.sentOffset ?? 0) < session.total &&
-        (session.sentOffset ?? 0) - session.offset < maxWindowBytes
-      ) {
-        void this.sendNextFileChunks(requestId);
-      }
-    }
-  }
-
-  private async handleFilePacket(packet: FilePacket, peerId: string): Promise<void> {
-    if (
-      !packet ||
-      typeof packet.requestId !== 'string' ||
-      packet.requestId.length > 80 ||
-      typeof packet.messageId !== 'string' ||
-      packet.messageId.length > 80 ||
-      !['request', 'accept', 'ready', 'deny', 'ack', 'cancel'].includes(packet.kind) ||
-      (packet.offset !== undefined && (!Number.isSafeInteger(packet.offset) || packet.offset < 0)) ||
-      'data' in packet ||
-      (packet.preview !== undefined && typeof packet.preview !== 'boolean') ||
-      (packet.direct !== undefined && (packet.kind !== 'accept' || !validDirectFileOffer(packet.direct)))
-    )
-      return;
-    const key = this.chatAuth?.getKnownKey(peerId);
-    if (
-      !key ||
-      !(await this.chatAuth!.verifyControl(
-        'chat-file-control-v3',
-        [
-          packet.kind,
-          packet.requestId,
-          packet.messageId,
-          packet.offset ?? null,
-          Boolean(packet.preview),
-          directFileSignature(packet.direct),
-        ],
-        packet.signature,
-        key,
-      ))
-    )
-      return;
-    const message = this.chatHistory.find((item) => item.id === packet.messageId);
-    if (!message?.file) return;
-    if (packet.kind === 'request') {
-      if (
-        message.authorKey === this.chatAuth?.publicKey &&
-        (message.deletedAt || this.revokedFileMessages.has(message.id))
-      ) {
-        await this.sendFilePacket(peerId, { kind: 'deny', requestId: packet.requestId, messageId: message.id });
-        return;
-      }
-      if (
-        message.authorKey !== this.chatAuth?.publicKey ||
-        this.pendingFileRequests.size >= 8 ||
-        this.fileSessions.size >= 8 ||
-        this.pendingFileRequests.has(packet.requestId) ||
-        this.fileSessions.has(packet.requestId)
-      )
-        return;
-      let source: Awaited<ReturnType<GroupRoomManager['getFileSource']>>;
-      try {
-        source = await this.getFileSource(message.id);
-      } catch {}
-      if (!source) {
-        await this.sendFilePacket(peerId, { kind: 'deny', requestId: packet.requestId, messageId: message.id });
-        return;
-      }
-      const request: FileRequest = {
-        requestId: packet.requestId,
-        messageId: message.id,
-        peerId,
-        peerName: this.peerTracker.getUsername(peerId) || 'Participante',
-        path: source.file.path,
-        name: message.file.name,
-        preview: Boolean(packet.preview && message.file.isImage && message.file.size <= MAX_IMAGE_PREVIEW_BYTES),
-      };
-      this.pendingFileRequests.set(packet.requestId, request);
-      if (Date.now() < source.autoAcceptUntil) void this.answerFileRequest(packet.requestId, true);
-      else this.callbacks?.onFileRequest?.(request);
-      return;
-    }
-    const session = this.fileSessions.get(packet.requestId);
-    if (packet.kind === 'cancel' && !session) {
-      const pending = this.pendingFileRequests.get(packet.requestId);
-      if (pending?.peerId === peerId && pending.messageId === packet.messageId) {
-        this.removePendingFileRequest(packet.requestId);
-      }
-      return;
-    }
-    if (!session || session.peerId !== peerId || session.messageId !== packet.messageId) return;
-    if (packet.kind === 'cancel' || packet.kind === 'deny') {
-      this.fileSessions.delete(packet.requestId);
-      await cancelDirectFile(packet.requestId).catch(() => {});
-      if (session.preview && session.direction === 'receive') this.requestedImagePreviews.delete(session.messageId);
-      if (session.direction === 'receive' && !session.preview)
-        await invoke('cancel_chat_download', { id: packet.requestId });
-      this.emitFileProgress(
-        packet.requestId,
-        'cancelled',
-        session.offset,
-        session.messageId,
-        session.direction,
-        session.total,
-      );
-      return;
-    }
-    if (session.direction === 'receive' && message.authorKey === this.chatAuth?.getKnownKey(peerId)) {
-      if (packet.kind === 'accept') {
-        if (session.startedTransfer) return;
-        session.startedTransfer = true;
-        if (session.total === 0) await this.finishReceivedFile(packet.requestId, session, message);
-        else {
-          this.emitFileProgress(packet.requestId, 'active');
-          try {
-            if (
-              packet.direct &&
-              !session.preview &&
-              (await this.tryReceiveDirectFile(packet.requestId, session, message, packet.direct))
-            )
-              return;
-            if (this.fileSessions.get(packet.requestId) !== session) return;
-            this.fileBulk.ensure(peerId);
-            await this.fileBulk.ready(peerId);
-            if (this.fileSessions.get(packet.requestId) === session) {
-              const sig = await this.sendFilePacket(peerId, {
-                kind: 'ready',
-                requestId: packet.requestId,
-                messageId: packet.messageId,
-              });
-              if (typeof sig === 'string' && sig.length === 128) session.sessionToken = sig;
-            }
-          } catch (error) {
-            console.warn('[Files] Bulk channel failed to open:', error);
-            await this.cancelFileTransfer(packet.requestId);
-          }
-        }
-      }
-    } else if (session.direction === 'send' && packet.kind === 'ready') {
-      try {
-        if (typeof packet.signature === 'string' && packet.signature.length === 128) {
-          session.sessionToken = packet.signature;
-        }
-        if (session.direct) {
-          const pc = this.room?.getPeers?.()?.[peerId] as RTCPeerConnection | undefined;
-          if (pc) this.fileDirectRetryAfter.set(pc, Date.now() + 5 * 60_000);
-          await cancelDirectFile(packet.requestId);
-          session.direct = false;
-          session.sentOffset = 0;
-        }
-        await this.fileBulk.ready(peerId);
-        if (this.fileSessions.get(packet.requestId) === session) await this.sendNextFileChunks(packet.requestId);
-      } catch (error) {
-        console.warn('[Files] Bulk channel failed to open:', error);
-        await this.cancelFileTransfer(packet.requestId);
-      }
-    } else if (
-      session.direction === 'send' &&
-      packet.kind === 'ack' &&
-      packet.offset !== undefined &&
-      packet.offset > session.offset &&
-      packet.offset <= (session.sentOffset ?? 0)
-    ) {
-      session.offset = packet.offset;
-      session.ackedOnce = true;
-      this.emitFileProgress(packet.requestId, 'active');
-      if (session.offset === session.total) {
-        this.fileSessions.delete(packet.requestId);
-        this.emitFileProgress(packet.requestId, 'complete', session.offset, session.messageId, 'send', session.total);
-      } else if (!session.direct) await this.sendNextFileChunks(packet.requestId);
-    }
-  }
-
-  private async tryReceiveDirectFile(
-    requestId: string,
-    session: FileSession,
-    message: ChatMessage,
-    offer: DirectFileOffer,
-  ): Promise<boolean> {
-    const address = await directFileAddress(
-      this.room?.getPeers?.()?.[session.peerId] as RTCPeerConnection | undefined,
-      'remote',
-      offer.address,
-      Boolean(this.snapshot?.connection),
-    );
-    if (!address) return false;
-    session.direct = true;
-    try {
-      const result = await receiveDirectFile(requestId, address, offer, session.total, (bytes) => {
-        if (this.fileSessions.get(requestId) !== session || bytes < session.offset || bytes > session.total) return;
-        session.offset = bytes;
-        this.emitFileProgress(requestId, 'active');
-        // Completion is acknowledged only after the existing whole-file digest check.
-        if (bytes < session.total)
-          void this.sendFilePacket(session.peerId, {
-            kind: 'ack',
-            requestId,
-            messageId: session.messageId,
-            offset: bytes,
-          }).catch(() => {});
-      });
-      if (this.fileSessions.get(requestId) !== session) return true;
-      session.offset = result.bytes;
-      if (result.error) throw new Error(result.error);
-      if (result.bytes !== session.total) throw new Error('Incomplete direct file transfer');
-      await this.finishReceivedFile(requestId, session, message);
-      await this.sendFilePacket(session.peerId, {
-        kind: 'ack',
-        requestId,
-        messageId: session.messageId,
-        offset: session.total,
-      });
-      return true;
-    } catch (error) {
-      if (this.fileSessions.get(requestId) !== session) return true;
-      if (session.offset !== 0) throw error;
-      console.debug('[Files] Direct connection failed; using WebRTC:', error);
-      session.direct = false;
-      return false;
-    }
-  }
-
-  private async handleFileChunkWire(packet: Uint8Array, peerId: string): Promise<void> {
-    const decoded = decodeSignedFileChunk(packet);
-    if (!decoded || !this.peerTracker.isVerified(peerId) || (this.authority && !this.isAdmittedPeer(peerId))) return;
-    const { header, bytes } = decoded;
-    const session = this.fileSessions.get(header.requestId);
-    const message = this.chatHistory.find((item) => item.id === header.messageId);
-    const key = this.chatAuth?.getKnownKey(peerId);
-    const maxInFlightChunks = session?.sessionToken ? 2048 : CHAT_FILE_IN_FLIGHT_CHUNKS;
-    if (
-      !session ||
-      !message?.file ||
-      !key ||
-      message.authorKey !== key ||
-      session.direction !== 'receive' ||
-      session.direct ||
-      session.peerId !== peerId ||
-      session.messageId !== header.messageId ||
-      header.offset < (session.writingUntil ?? session.offset) ||
-      header.offset >= session.total ||
-      header.offset - session.offset > maxInFlightChunks * CHAT_FILE_CHUNK_BYTES ||
-      header.offset + bytes.length > session.total ||
-      session.pendingChunks?.has(header.offset) ||
-      (session.pendingChunks?.size ?? 0) >= maxInFlightChunks + 1
-    )
-      return;
-    const verifyStart = performance.now();
-    const fastTokenMatch = Boolean(session.sessionToken) && header.signature === session.sessionToken;
-    const valid =
-      fastTokenMatch && fastFileChunkTag(bytes, session.sessionToken!, header.offset) === header.hash
-        ? true
-        : (await hashFileChunk(bytes)) === header.hash &&
-          (fastTokenMatch ||
-            (await this.chatAuth!.verifyControl(
-              'chat-file-chunk-v2',
-              fileChunkSignatureData(header),
-              header.signature,
-              key,
-            )));
-    session.timings.verifyMs += performance.now() - verifyStart;
-    if (!valid) return;
-    if (
-      this.fileSessions.get(header.requestId) !== session ||
-      header.offset < (session.writingUntil ?? session.offset) ||
-      session.pendingChunks?.has(header.offset) ||
-      (session.pendingChunks?.size ?? 0) >= maxInFlightChunks + 1
-    )
-      return;
-    session.pendingChunks ??= new Map();
-    session.pendingChunks.set(header.offset, bytes);
-    await this.processReceivedFileChunks(header.requestId, session, message);
-  }
-
-  private async processReceivedFileChunks(
-    requestId: string,
-    session: FileSession,
-    message: ChatMessage,
-  ): Promise<void> {
-    if (session.receiving) return;
-    session.receiving = true;
-    try {
-      while (this.fileSessions.get(requestId) === session) {
-        if (!session.pendingChunks?.has(session.offset)) break;
-        const maxWriteBatch = session.sessionToken ? 256 * CHAT_FILE_CHUNK_BYTES : CHAT_FILE_IO_BATCH_BYTES;
-        if (session.sessionToken && !session.preview) {
-          await new Promise<void>((resolve) => queueMicrotask(resolve));
-          if (this.fileSessions.get(requestId) !== session || !session.pendingChunks?.has(session.offset)) break;
-        }
-        const offset = session.offset;
-        const batch: Uint8Array[] = [];
-        let length = 0;
-        while (session.pendingChunks.has(offset + length)) {
-          const bytes = session.pendingChunks.get(offset + length)!;
-          if (
-            bytes.length === 0 ||
-            bytes.length > CHAT_FILE_CHUNK_BYTES ||
-            offset + length + bytes.length > session.total
-          )
-            throw new Error('Invalid file chunk');
-          if (length + bytes.length > maxWriteBatch) break;
-          session.pendingChunks.delete(offset + length);
-          batch.push(bytes);
-          length += bytes.length;
-        }
-        session.writingUntil = offset + length;
-        const writeStart = performance.now();
-        if (session.preview) {
-          session.chunks!.push(...batch);
-          session.offset += length;
-        } else {
-          const bytes = new Uint8Array(length);
-          let index = 0;
-          for (const chunk of batch) {
-            bytes.set(chunk, index);
-            index += chunk.length;
-          }
-          const written = await writeChatDownloadBytes(requestId, offset, bytes);
-          if (this.fileSessions.get(requestId) !== session) return;
-          if (written !== offset + length) throw new Error('Invalid download write offset');
-          session.offset = written;
-        }
-        session.writingUntil = undefined;
-        session.timings.writeMs += performance.now() - writeStart;
-        this.emitFileProgress(requestId, 'active');
-        if (session.offset === session.total) await this.finishReceivedFile(requestId, session, message);
-        const shouldAck =
-          !session.sessionToken ||
-          session.offset === session.total ||
-          !session.pendingChunks?.has(session.offset) ||
-          session.offset - (session.lastAckOffset ?? 0) >= maxWriteBatch;
-        if (shouldAck) {
-          session.lastAckOffset = session.offset;
-          const ackStart = performance.now();
-          await this.sendFilePacket(session.peerId, {
-            kind: 'ack',
-            requestId,
-            messageId: session.messageId,
-            offset: session.offset,
-          });
-          session.timings.ackMs += performance.now() - ackStart;
-        }
-      }
-    } catch (error) {
-      if (this.fileSessions.get(requestId) === session) {
-        await this.cancelFileTransfer(requestId);
-        this.emitFileProgress(requestId, 'error', session.offset, session.messageId, 'receive', session.total);
-        console.warn('[Files] Rejected received chunk:', error);
-      }
-    } finally {
-      session.receiving = false;
-      session.writingUntil = undefined;
-      if (this.fileSessions.get(requestId) === session && session.pendingChunks?.has(session.offset)) {
-        void this.processReceivedFileChunks(requestId, session, message);
-      }
-    }
-  }
-
-  private async finishReceivedFile(requestId: string, session: FileSession, message: ChatMessage): Promise<void> {
-    if (session.preview) {
-      const bytes = new Uint8Array(session.total);
-      let offset = 0;
-      for (const chunk of session.chunks ?? []) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
-      }
-      if (offset !== session.total) throw new Error('Incomplete image preview');
-      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (value) =>
-        value.toString(16).padStart(2, '0'),
-      ).join('');
-      if (hash !== message.file?.sha256) throw new Error('Image signature mismatch');
-      const extension = message.file.name.split('.').pop()?.toLowerCase();
-      const mime =
-        extension === 'jpg' || extension === 'jpeg'
-          ? 'image/jpeg'
-          : extension === 'png'
-            ? 'image/png'
-            : extension === 'webp'
-              ? 'image/webp'
-              : extension === 'gif'
-                ? 'image/gif'
-                : 'image/bmp';
-      const preview = URL.createObjectURL(new Blob([bytes], { type: mime }));
-      this.fileSessions.delete(requestId);
-      this.emitFileProgress(
-        requestId,
-        'complete',
-        session.total,
-        session.messageId,
-        'receive',
-        session.total,
-        preview,
-        bytes,
-      );
-      return;
-    }
-    await invoke<string>('finish_chat_download', { id: requestId });
-    this.fileSessions.delete(requestId);
-    let preview: string | undefined;
-    if (message.file?.isImage && session.total <= MAX_IMAGE_PREVIEW_BYTES) {
-      try {
-        const data = await invoke<string>('read_chat_image_preview', { id: requestId });
-        const ext = message.file.name.split('.').pop()?.toLowerCase();
-        const mime =
-          ext === 'jpg'
-            ? 'image/jpeg'
-            : ext === 'jpeg'
-              ? 'image/jpeg'
-              : ext === 'png'
-                ? 'image/png'
-                : ext === 'webp'
-                  ? 'image/webp'
-                  : ext === 'gif'
-                    ? 'image/gif'
-                    : 'image/bmp';
-        preview = `data:${mime};base64,${data}`;
-      } catch {}
-    }
-    this.emitFileProgress(
-      requestId,
-      'complete',
-      session.total,
-      session.messageId,
-      'receive',
-      session.total,
-      preview,
-      undefined,
-      true,
-    );
+  public cancelFileTransfer(requestId: string): Promise<void> {
+    return this.fileTransfers.cancelFileTransfer(requestId);
   }
 
   public async editChatMessage(id: string, text: string): Promise<boolean> {
@@ -6480,19 +5641,7 @@ export class GroupRoomManager {
     const current = this.chatHistory.find((message) => message.id === id);
     if (!current || current.authorId !== selfId || current.isSystem || current.deletedAt) return false;
     if (current.file) {
-      this.revokedFileMessages.add(id);
-      for (const [requestId, session] of this.fileSessions) {
-        if (session.messageId === id) await this.cancelFileTransfer(requestId);
-      }
-      for (const [requestId, request] of this.pendingFileRequests) {
-        if (request.messageId === id) {
-          this.removePendingFileRequest(requestId);
-          try {
-            await this.sendFilePacket(request.peerId, { kind: 'deny', requestId, messageId: id });
-          } catch {}
-        }
-      }
-      this.fileSources.delete(id);
+      await this.fileTransfers.revokeMessage(id);
     }
     await this.publishChatMessage({
       ...current,
@@ -6889,17 +6038,7 @@ export class GroupRoomManager {
     this.initialJoinComplete = false;
     this.chatHistory = [];
     this.reservedChatOrder = 0;
-    this.fileSources.clear();
-    await Promise.allSettled([...this.fileSessions.keys()].map((id) => cancelDirectFile(id)));
-    await Promise.allSettled(
-      [...this.fileSessions]
-        .filter(([, session]) => session.direction === 'receive' && !session.preview)
-        .map(([id]) => invoke('cancel_chat_download', { id })),
-    );
-    this.fileSessions.clear();
-    this.pendingFileRequests.clear();
-    this.requestedImagePreviews.clear();
-    this.revokedFileMessages.clear();
+    await this.fileTransfers.clearAll();
     this.seenChatRevisions.clear();
     this.lastStreamsHash = '';
   }
