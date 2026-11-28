@@ -28,6 +28,12 @@ initializeAppRuntime();
 if (new URLSearchParams(window.location.search).has('pointerOverlay'))
   document.documentElement.classList.add('stream-pointer-desktop');
 
+const syncWindowVisibility = () => {
+  document.documentElement.classList.toggle('window-hidden', document.hidden);
+};
+syncWindowVisibility();
+document.addEventListener('visibilitychange', syncWindowVisibility);
+
 const rootElement = document.getElementById('root');
 void initializeLanguage().then(() => {
   if (rootElement) {

@@ -2099,3 +2099,9 @@
     animation: none;
   }
 }
+
+:root.window-hidden *,
+:root.window-hidden *::before,
+:root.window-hidden *::after {
+  animation-play-state: paused !important;
+}

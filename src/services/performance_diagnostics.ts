@@ -227,6 +227,13 @@ export interface FrontendPerformanceReport {
     canvasElements: number;
     svgElements: number;
     activeCssAnimations: number;
+    activeCssAnimationNames?: Record<string, number>;
+    images?: {
+      count: number;
+      dataUrlCount: number;
+      blobUrlCount: number;
+      totalSrcKb: number;
+    };
     videos: VideoElementPerfDelta[];
   };
   jsHeap: {
@@ -265,12 +272,7 @@ export interface FrontendPerformanceReport {
 
 export type PerfSeverity = 'optimal' | 'moderate' | 'restricted' | 'blocked';
 export type PerfBottleneck =
-  | 'balanced'
-  | 'native'
-  | 'webview-renderer'
-  | 'webview-gpu'
-  | 'software-rendering'
-  | 'webrtc-software';
+  'balanced' | 'native' | 'webview-renderer' | 'webview-gpu' | 'software-rendering' | 'webrtc-software';
 
 export interface PerformanceAnalysis {
   severity: PerfSeverity;
@@ -303,8 +305,7 @@ function probeWebGlInfo(): { vendor: string | null; renderer: string | null } {
   if (typeof document === 'undefined') return { vendor: null, renderer: null };
   try {
     const canvas = document.createElement('canvas');
-    const gl = (canvas.getContext('webgl') ||
-      canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
+    const gl = (canvas.getContext('webgl') || canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
     if (!gl) return { vendor: null, renderer: null };
     const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
     const vendor = debugInfo ? String(gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) || '') || null : null;
@@ -372,27 +373,47 @@ async function captureWebRtcSnapshot(connections: RTCPeerConnection[]): Promise<
             if (!kind) return;
             const direction = s.type === 'outbound-rtp' ? 'outbound' : 'inbound';
             const key = `${direction}:${kind}:${String(s.ssrc ?? s.id ?? '')}`;
-            const codec = typeof s.codecId === 'string' ? codecs.get(s.codecId) ?? null : null;
+            const codec = typeof s.codecId === 'string' ? (codecs.get(s.codecId) ?? null) : null;
             const implementation =
               direction === 'outbound'
-                ? (typeof s.encoderImplementation === 'string' ? s.encoderImplementation : null)
-                : (typeof s.decoderImplementation === 'string' ? s.decoderImplementation : null);
+                ? typeof s.encoderImplementation === 'string'
+                  ? s.encoderImplementation
+                  : null
+                : typeof s.decoderImplementation === 'string'
+                  ? s.decoderImplementation
+                  : null;
             const powerEfficient =
               direction === 'outbound'
-                ? (typeof s.powerEfficientEncoder === 'boolean' ? s.powerEfficientEncoder : null)
-                : (typeof s.powerEfficientDecoder === 'boolean' ? s.powerEfficientDecoder : null);
+                ? typeof s.powerEfficientEncoder === 'boolean'
+                  ? s.powerEfficientEncoder
+                  : null
+                : typeof s.powerEfficientDecoder === 'boolean'
+                  ? s.powerEfficientDecoder
+                  : null;
             const bytes =
               direction === 'outbound'
-                ? (typeof s.bytesSent === 'number' ? s.bytesSent : 0)
-                : (typeof s.bytesReceived === 'number' ? s.bytesReceived : 0);
+                ? typeof s.bytesSent === 'number'
+                  ? s.bytesSent
+                  : 0
+                : typeof s.bytesReceived === 'number'
+                  ? s.bytesReceived
+                  : 0;
             const frames =
               direction === 'outbound'
-                ? (typeof s.framesEncoded === 'number' ? s.framesEncoded : 0)
-                : (typeof s.framesDecoded === 'number' ? s.framesDecoded : 0);
+                ? typeof s.framesEncoded === 'number'
+                  ? s.framesEncoded
+                  : 0
+                : typeof s.framesDecoded === 'number'
+                  ? s.framesDecoded
+                  : 0;
             const codecTimeSec =
               direction === 'outbound'
-                ? (typeof s.totalEncodeTime === 'number' ? s.totalEncodeTime : 0)
-                : (typeof s.totalDecodeTime === 'number' ? s.totalDecodeTime : 0);
+                ? typeof s.totalEncodeTime === 'number'
+                  ? s.totalEncodeTime
+                  : 0
+                : typeof s.totalDecodeTime === 'number'
+                  ? s.totalDecodeTime
+                  : 0;
             streams.set(key, {
               key,
               direction,
@@ -400,8 +421,7 @@ async function captureWebRtcSnapshot(connections: RTCPeerConnection[]): Promise<
               codec,
               implementation,
               powerEfficient,
-              qualityLimitationReason:
-                typeof s.qualityLimitationReason === 'string' ? s.qualityLimitationReason : null,
+              qualityLimitationReason: typeof s.qualityLimitationReason === 'string' ? s.qualityLimitationReason : null,
               width: typeof s.frameWidth === 'number' ? s.frameWidth : null,
               height: typeof s.frameHeight === 'number' ? s.frameHeight : null,
               fps: typeof s.framesPerSecond === 'number' ? round2(s.framesPerSecond) : null,
@@ -528,10 +548,8 @@ export function analyzePerformanceReport(
   const combinedCpu = native?.summary.combined_avg_cpu_pct ?? 0;
   const p2Cpu = native?.summary.p2sharer_avg_cpu_pct ?? 0;
   const wvCpu = native?.summary.webview2_avg_cpu_pct ?? 0;
-  const rendererCpu =
-    native?.webview2_by_role.find((r) => r.role === 'webview2-renderer')?.cpu_pct_total ?? 0;
-  const gpuCpu =
-    native?.webview2_by_role.find((r) => r.role === 'webview2-gpu')?.cpu_pct_total ?? 0;
+  const rendererCpu = native?.webview2_by_role.find((r) => r.role === 'webview2-renderer')?.cpu_pct_total ?? 0;
+  const gpuCpu = native?.webview2_by_role.find((r) => r.role === 'webview2-gpu')?.cpu_pct_total ?? 0;
 
   let severity: PerfSeverity = 'optimal';
   if (combinedCpu >= 35 || frontend.uiFrames.avgFps < 25 || frontend.eventLoop.maxLagMs > 200) {
@@ -613,9 +631,7 @@ export function analyzePerformanceReport(
   return { severity, primaryBottleneck, findings };
 }
 
-export function formatPerformanceLogs(
-  report: Omit<PerformanceDiagnosticReport, 'logs' | 'rawJson'>,
-): string[] {
+export function formatPerformanceLogs(report: Omit<PerformanceDiagnosticReport, 'logs' | 'rawJson'>): string[] {
   const lines: string[] = [];
   const { native, frontend, analysis } = report;
 
@@ -708,6 +724,20 @@ export function formatPerformanceLogs(
     `DOM: ${frontend.dom.totalNodes} nodes | videos=${frontend.dom.videoElements} canvases=${frontend.dom.canvasElements} svgs=${frontend.dom.svgElements} cssAnims=${frontend.dom.activeCssAnimations}` +
       (frontend.jsHeap ? ` | JS Heap: ${frontend.jsHeap.usedMb}/${frontend.jsHeap.totalMb} MB` : ''),
   );
+  if (frontend.dom.activeCssAnimationNames && Object.keys(frontend.dom.activeCssAnimationNames).length > 0) {
+    const animBreakdown = Object.entries(frontend.dom.activeCssAnimationNames)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([name, count]) => `${name}x${count}`)
+      .join(', ');
+    lines.push(`  Active CSS Animations: ${animBreakdown}`);
+  }
+  if (frontend.dom.images) {
+    const img = frontend.dom.images;
+    lines.push(
+      `  Images: ${img.count} (blob=${img.blobUrlCount}, data=${img.dataUrlCount}, srcSize=${img.totalSrcKb} KB)`,
+    );
+  }
   for (const v of frontend.dom.videos) {
     lines.push(
       `  <video #${v.index}>: ${v.width}x${v.height} ${v.paused ? 'paused' : 'playing'} | +${v.deltaFrames} frames, +${v.deltaDroppedFrames} dropped (${v.dropRatePct}%)`,
@@ -915,12 +945,13 @@ export async function runPerformanceDiagnostics(
     const frameCount = frameDeltas.length;
     const avgFrameMs = frameCount > 0 ? frameDeltas.reduce((a, b) => a + b, 0) / frameCount : 0;
     const p95FrameMs =
-      sortedFrames.length > 0 ? sortedFrames[Math.min(sortedFrames.length - 1, Math.floor(sortedFrames.length * 0.95))] : 0;
+      sortedFrames.length > 0
+        ? sortedFrames[Math.min(sortedFrames.length - 1, Math.floor(sortedFrames.length * 0.95))]
+        : 0;
     const maxFrameMs = sortedFrames.length > 0 ? sortedFrames[sortedFrames.length - 1] : 0;
     const avgFps = avgFrameMs > 0 ? 1000 / avgFrameMs : 0;
 
-    const avgLagMs =
-      eventLoopLags.length > 0 ? eventLoopLags.reduce((a, b) => a + b, 0) / eventLoopLags.length : 0;
+    const avgLagMs = eventLoopLags.length > 0 ? eventLoopLags.reduce((a, b) => a + b, 0) / eventLoopLags.length : 0;
     const maxLagMs = eventLoopLags.length > 0 ? Math.max(...eventLoopLags) : 0;
     const stallsOver50ms = eventLoopLags.filter((l) => l > 50).length;
 
@@ -937,10 +968,26 @@ export async function runPerformanceDiagnostics(
 
     const webgl = probeWebGlInfo();
     const hardwareAcceleration = detectHardwareAcceleration();
-    const activeCssAnimations =
+    const runningAnims =
       typeof document.getAnimations === 'function'
-        ? document.getAnimations().filter((a) => a.playState === 'running').length
-        : 0;
+        ? document.getAnimations().filter((a) => a.playState === 'running')
+        : [];
+    const activeCssAnimations = runningAnims.length;
+    const activeCssAnimationNames: Record<string, number> = {};
+    for (const anim of runningAnims) {
+      const name = (anim as CSSAnimation).animationName || 'transition';
+      activeCssAnimationNames[name] = (activeCssAnimationNames[name] ?? 0) + 1;
+    }
+    const imgEls = document.querySelectorAll('img');
+    let dataUrlCount = 0;
+    let blobUrlCount = 0;
+    let totalSrcBytes = 0;
+    imgEls.forEach((img) => {
+      const src = img.getAttribute('src') ?? '';
+      totalSrcBytes += src.length;
+      if (src.startsWith('data:')) dataUrlCount++;
+      else if (src.startsWith('blob:')) blobUrlCount++;
+    });
 
     const frontend: FrontendPerformanceReport = {
       hardwareAcceleration,
@@ -983,6 +1030,13 @@ export async function runPerformanceDiagnostics(
         canvasElements: document.querySelectorAll('canvas').length,
         svgElements: document.querySelectorAll('svg').length,
         activeCssAnimations,
+        activeCssAnimationNames,
+        images: {
+          count: imgEls.length,
+          dataUrlCount,
+          blobUrlCount,
+          totalSrcKb: round2(totalSrcBytes / 1024),
+        },
         videos,
       },
       jsHeap,
