@@ -6,7 +6,9 @@ import {
 import { localizeError, t } from '../i18n/index.ts';
 import {
   getEncoderPreference,
+  getVideoCodecPreference,
   getWindowDxgiFallbackPreference,
+  resolveEffectiveVideoCodec,
   type NativeEncoderSupport,
 } from '../core/media/encoder_preferences.ts';
 import { invoke } from '@tauri-apps/api/core';
@@ -245,6 +247,7 @@ export class NativeVideoBridge implements VideoCaptureBridge {
     resolution: { width: number; height: number } = { width: 1920, height: 1080 },
     captureMouse: boolean = true,
     quality: number = 90,
+    peerReceiveCodecs?: readonly (readonly string[] | undefined)[],
   ): Promise<MediaStream> {
     if (typeof optionsOrSourceId === 'object' && optionsOrSourceId !== null) {
       const opts = optionsOrSourceId as VideoSourceOptions;
@@ -263,6 +266,7 @@ export class NativeVideoBridge implements VideoCaptureBridge {
         opts.resolution || resolution,
         opts.cursor !== false,
         opts.quality || quality,
+        peerReceiveCodecs,
       );
     }
 
@@ -270,7 +274,7 @@ export class NativeVideoBridge implements VideoCaptureBridge {
     const sId = rawId === 'gpu_direct' || rawId === 'direct_gpu' || rawId === 'screen:direct_gpu' ? 'screen:0' : rawId;
 
     // Official native in-app capture with hardware WGC
-    return this.startNativeCapture(sId, fps, resolution, captureMouse, quality);
+    return this.startNativeCapture(sId, fps, resolution, captureMouse, quality, peerReceiveCodecs);
   }
 
   private async startNativeCapture(
@@ -279,6 +283,7 @@ export class NativeVideoBridge implements VideoCaptureBridge {
     resolution: { width: number; height: number },
     captureMouse: boolean,
     quality: number,
+    peerReceiveCodecs?: readonly (readonly string[] | undefined)[],
   ): Promise<MediaStream> {
     await this.stopCapture();
     this.captureFailure = undefined;
@@ -410,6 +415,13 @@ export class NativeVideoBridge implements VideoCaptureBridge {
           },
         );
       }
+      const requestedCodecPref = getVideoCodecPreference();
+      let effectiveVideoCodec = 'h264';
+      if (requestedCodecPref !== 'h264') {
+        const support = await invoke<NativeEncoderSupport>('get_native_encoder_support').catch(() => null);
+        const localEncodeCodecs = support?.supported_codecs ?? ['h264'];
+        effectiveVideoCodec = resolveEffectiveVideoCodec(requestedCodecPref, localEncodeCodecs, peerReceiveCodecs);
+      }
       await invoke('start_capture_session', {
         sessionId: this.sessionId,
         sourceId,
@@ -421,6 +433,7 @@ export class NativeVideoBridge implements VideoCaptureBridge {
         feedbackToken,
         encoderPreference,
         windowDxgiFallback: getWindowDxgiFallbackPreference(),
+        videoCodec: effectiveVideoCodec,
       });
       logDiagnostic('INFO', 'capture.bridge', 'Native capture command completed; awaiting video', {
         sessionId: this.sessionId,

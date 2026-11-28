@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "ネットワーク診断",
   "diagnostics.shortcuts.performance": "パフォーマンス診断",
   "settings.windowDxgiFallbackTitle": "Vulkan・フルスクリーンウィンドウ互換モード",
-  "settings.windowDxgiFallbackHint": "AMD GPUでフルスクリーンやボーダーレスウィンドウを共有する際、黒画面を防ぐためディスプレイ出力キャプチャを使用します。"
+  "settings.windowDxgiFallbackHint": "AMD GPUでフルスクリーンやボーダーレスウィンドウを共有する際、黒画面を防ぐためディスプレイ出力キャプチャを使用します。",
+  "settings.videoCodecLabel": "ビデオコーデック",
+  "settings.videoCodecAuto": "自動（ルーム共通の最適コーデック）",
+  "settings.videoCodecH264": "H.264（汎用）"
 }

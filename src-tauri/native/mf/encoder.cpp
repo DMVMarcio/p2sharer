@@ -95,6 +95,7 @@ bool check(HRESULT hr, const char* stage, char* error, size_t size) {
 struct Encoder {
     bool com = false, mf = false;
     HMODULE mfplat = nullptr, mfdll = nullptr;
+    uint32_t codec_id = 0;
     uint32_t width = 0, height = 0, fps = 0, bitrate = 0;
     DXGI_FORMAT input_format = DXGI_FORMAT_UNKNOWN;
     unsigned pending = 0;
@@ -181,6 +182,13 @@ bool media_type(IMFMediaType* type, GUID format, Encoder& e, char* error, size_t
     type->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
     return true;
 }
+const GUID kSubTypeHevc = { 0x43564548, 0x0000, 0x0010, { 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71 } };
+const GUID kSubTypeAv1  = { 0x31305641, 0x0000, 0x0010, { 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71 } };
+GUID codec_subtype(uint32_t codec_id) {
+    if (codec_id == 1) return kSubTypeHevc;
+    if (codec_id == 2) return kSubTypeAv1;
+    return MFVideoFormat_H264;
+}
 bool configure(Encoder& e, IMFActivate* activation, char* error, size_t size) {
     MF_CHECK(activation->ActivateObject(IID_PPV_ARGS(&e.transform)), "activate hardware MFT");
     ComPtr<IMFAttributes> attrs;
@@ -203,15 +211,31 @@ bool configure(Encoder& e, IMFActivate* activation, char* error, size_t size) {
     HRESULT rc_hr = rate_control(e, e.bitrate);
     ComPtr<IMFMediaType> output, input;
     MF_CHECK(MFCreateMediaType(&output), "output media type");
-    if (!media_type(output.Get(), MFVideoFormat_H264, e, error, size)) return false;
+    if (!media_type(output.Get(), codec_subtype(e.codec_id), e, error, size)) return false;
     MF_CHECK(output->SetUINT32(MF_MT_AVG_BITRATE, e.bitrate * 92 / 100), "output bitrate");
-    MF_CHECK(output->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High), "high profile");
-    if (FAILED(e.transform->SetOutputType(0, output.Get(), 0))) {
-        if (SUCCEEDED(output->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Main))
-            && SUCCEEDED(e.transform->SetOutputType(0, output.Get(), 0))) {
-        } else {
-            MF_CHECK(output->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Base), "baseline profile fallback");
-            MF_CHECK(e.transform->SetOutputType(0, output.Get(), 0), "H264 output negotiation");
+    if (e.codec_id == 0) {
+        MF_CHECK(output->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High), "high profile");
+        if (FAILED(e.transform->SetOutputType(0, output.Get(), 0))) {
+            if (SUCCEEDED(output->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Main))
+                && SUCCEEDED(e.transform->SetOutputType(0, output.Get(), 0))) {
+            } else {
+                MF_CHECK(output->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_Base), "baseline profile fallback");
+                MF_CHECK(e.transform->SetOutputType(0, output.Get(), 0), "H264 output negotiation");
+            }
+        }
+    } else if (e.codec_id == 1) {
+        // HEVC Main 8-bit 4:2:0 (profile 1); retry without explicit profile if MFT sets default.
+        output->SetUINT32(MF_MT_MPEG2_PROFILE, 1);
+        if (FAILED(e.transform->SetOutputType(0, output.Get(), 0))) {
+            output->DeleteItem(MF_MT_MPEG2_PROFILE);
+            MF_CHECK(e.transform->SetOutputType(0, output.Get(), 0), "HEVC output negotiation");
+        }
+    } else {
+        // AV1 Main 8-bit 4:2:0 (profile 0); retry without explicit profile if MFT sets default.
+        output->SetUINT32(MF_MT_MPEG2_PROFILE, 0);
+        if (FAILED(e.transform->SetOutputType(0, output.Get(), 0))) {
+            output->DeleteItem(MF_MT_MPEG2_PROFILE);
+            MF_CHECK(e.transform->SetOutputType(0, output.Get(), 0), "AV1 output negotiation");
         }
     }
     MF_CHECK(MFCreateMediaType(&input), "input media type");
@@ -250,7 +274,9 @@ bool configure(Encoder& e, IMFActivate* activation, char* error, size_t size) {
     MF_CHECK(e.transform->ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0), "start hardware stream");
     return true;
 }
-bool initialize(Encoder& e, ID3D11Device* device, uint32_t w, uint32_t h, uint32_t fps, uint32_t bitrate, char* error, size_t size) {
+bool initialize(Encoder& e, ID3D11Device* device, uint32_t codec_id, uint32_t w, uint32_t h, uint32_t fps, uint32_t bitrate, char* error, size_t size) {
+    if (codec_id > 2) return check(E_INVALIDARG, "unsupported hardware codec", error, size);
+    e.codec_id = codec_id;
     if(!e.events || !e.events->input || !e.events->output || !e.events->failed)
         return check(E_OUTOFMEMORY, "hardware event handles", error, size);
     // Windows N installations can omit the media runtime. Delay imports plus this
@@ -303,7 +329,7 @@ bool initialize(Encoder& e, ID3D11Device* device, uint32_t w, uint32_t h, uint32
     ComPtr<IMFAttributes> filter;
     MF_CHECK(MFCreateAttributes(&filter,1), "adapter filter");
     MF_CHECK(filter->SetBlob(MFT_ENUM_ADAPTER_LUID,reinterpret_cast<const UINT8*>(&desc.AdapterLuid),sizeof(LUID)), "adapter LUID");
-    MFT_REGISTER_TYPE_INFO output{MFMediaType_Video,MFVideoFormat_H264};
+    MFT_REGISTER_TYPE_INFO output{MFMediaType_Video,codec_subtype(e.codec_id)};
     IMFActivate** list=nullptr; UINT32 count=0;
     // Resolve the newer enumerator dynamically so older Windows 10 builds still start.
     using Enum2=HRESULT (WINAPI*)(GUID,UINT32,const MFT_REGISTER_TYPE_INFO*,const MFT_REGISTER_TYPE_INFO*,IMFAttributes*,IMFActivate***,UINT32*);
@@ -433,21 +459,22 @@ bool encode(Encoder& e, ID3D11Texture2D* source, uint64_t timestamp, bool key, u
     }
     compressed->Unlock();
     if(!valid) return check(E_INVALIDARG,"invalid H264 output length",error,size);
-    // Media Foundation H264 is Annex B. Reject unexpected framing instead of
-    // publishing invalid RTP or accidentally interpreting an AVCC length as a NAL.
-    if(e.bytes.size<4 || e.bytes.data[0]!=0 || e.bytes.data[1]!=0 || !(e.bytes.data[2]==1 || (e.bytes.data[2]==0&&e.bytes.data[3]==1)))
-        return check(MF_E_INVALIDMEDIATYPE,"hardware H264 output is not Annex B",error,size);
-    // Some MFTs emit SPS/PPS only in the negotiated type. Repeat them for every
+    // Media Foundation H264/HEVC is Annex B. AV1 emits raw OBU frames without start codes.
+    if (e.codec_id != 2) {
+        if(e.bytes.size<4 || e.bytes.data[0]!=0 || e.bytes.data[1]!=0 || !(e.bytes.data[2]==1 || (e.bytes.data[2]==0&&e.bytes.data[3]==1)))
+            return check(MF_E_INVALIDMEDIATYPE,"hardware bitstream output is not Annex B",error,size);
+    }
+    // Some MFTs emit parameter sets only in the negotiated type. Repeat them for every
     // recovery IDR, including viewers that join after the first encoded picture.
     if(*output_key) {
         ComPtr<IMFMediaType> type;
         if(SUCCEEDED(e.transform->GetOutputCurrentType(0,&type))) {
             UINT32 n=0;
             if(SUCCEEDED(type->GetBlobSize(MF_MT_MPEG_SEQUENCE_HEADER,&n))&&n&&n<65536) {
-                if(!e.headers.reserve(n)) return check(E_OUTOFMEMORY,"H264 recovery headers",error,size);
+                if(!e.headers.reserve(n)) return check(E_OUTOFMEMORY,"recovery headers",error,size);
                 if(SUCCEEDED(type->GetBlob(MF_MT_MPEG_SEQUENCE_HEADER,e.headers.data,n,&n)) && n>=4 &&
-                    e.headers.data[0]==0&&e.headers.data[1]==0&&(e.headers.data[2]==1||(e.headers.data[2]==0&&e.headers.data[3]==1))) {
-                    if(!e.bytes.reserve(e.bytes.size+n)) return check(E_OUTOFMEMORY,"H264 recovery frame",error,size);
+                    (e.codec_id==2 || (e.headers.data[0]==0&&e.headers.data[1]==0&&(e.headers.data[2]==1||(e.headers.data[2]==0&&e.headers.data[3]==1))))) {
+                    if(!e.bytes.reserve(e.bytes.size+n)) return check(E_OUTOFMEMORY,"recovery frame",error,size);
                     memmove(e.bytes.data+n,e.bytes.data,e.bytes.size);
                     memcpy(e.bytes.data,e.headers.data,n); e.bytes.size+=n;
                 }
@@ -457,14 +484,63 @@ bool encode(Encoder& e, ID3D11Texture2D* source, uint64_t timestamp, bool key, u
     return true;
 }
 }
-extern "C" void* p2_mf_create(void* device,uint32_t w,uint32_t h,uint32_t fps,uint32_t bitrate,char* error,size_t size) {
+extern "C" uint32_t p2_mf_probe_codecs(void* device) {
+    if (!device) return 0;
+    HMODULE mfplat = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    HMODULE mfdll = LoadLibraryExW(L"mf.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!mfplat || !mfdll) {
+        if (mfdll) FreeLibrary(mfdll);
+        if (mfplat) FreeLibrary(mfplat);
+        return 0;
+    }
+    HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    bool com = SUCCEEDED(com_hr);
+    uint32_t mask = 0;
+    if ((com || com_hr == RPC_E_CHANGED_MODE) && SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_FULL))) {
+        ComPtr<IDXGIDevice> dxgi;
+        ComPtr<IDXGIAdapter> adapter;
+        DXGI_ADAPTER_DESC desc{};
+        if (SUCCEEDED(static_cast<ID3D11Device*>(device)->QueryInterface(IID_PPV_ARGS(&dxgi)))
+            && SUCCEEDED(dxgi->GetAdapter(&adapter))
+            && SUCCEEDED(adapter->GetDesc(&desc))
+            && desc.VendorId != 0x1414) {
+            ComPtr<IMFAttributes> filter;
+            if (SUCCEEDED(MFCreateAttributes(&filter, 1))
+                && SUCCEEDED(filter->SetBlob(MFT_ENUM_ADAPTER_LUID, reinterpret_cast<const UINT8*>(&desc.AdapterLuid), sizeof(LUID)))) {
+                using Enum2 = HRESULT (WINAPI*)(GUID, UINT32, const MFT_REGISTER_TYPE_INFO*, const MFT_REGISTER_TYPE_INFO*, IMFAttributes*, IMFActivate***, UINT32*);
+                auto enum2 = reinterpret_cast<Enum2>(GetProcAddress(GetModuleHandleW(L"mfplat.dll"), "MFTEnum2"));
+                const UINT32 flags = MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_SORTANDFILTER;
+                for (uint32_t codec_id = 0; codec_id <= 2; ++codec_id) {
+                    MFT_REGISTER_TYPE_INFO output{ MFMediaType_Video, codec_subtype(codec_id) };
+                    IMFActivate** list = nullptr;
+                    UINT32 count = 0;
+                    HRESULT hr = enum2
+                        ? enum2(MFT_CATEGORY_VIDEO_ENCODER, flags, nullptr, &output, filter.Get(), &list, &count)
+                        : MFTEnumEx(MFT_CATEGORY_VIDEO_ENCODER, flags, nullptr, &output, &list, &count);
+                    if (SUCCEEDED(hr) && count > 0) mask |= (1u << codec_id);
+                    for (UINT32 i = 0; i < count; ++i) list[i]->Release();
+                    if (list) CoTaskMemFree(list);
+                }
+            }
+        }
+        MFShutdown();
+    }
+    if (com) CoUninitialize();
+    FreeLibrary(mfdll);
+    FreeLibrary(mfplat);
+    return mask;
+}
+extern "C" void* p2_mf_create_codec(void* device,uint32_t codec_id,uint32_t w,uint32_t h,uint32_t fps,uint32_t bitrate,char* error,size_t size) {
     auto e=heap_object<Encoder>();
     if(!e) { check(E_OUTOFMEMORY,"hardware encoder allocation",error,size); return nullptr; }
     if(!device||!w||!h||(w&1)||(h&1)||w>8192||h>8192||fps<15||fps>120||bitrate<100000||bitrate>50000000) {
         check(E_INVALIDARG,"hardware encoder limits",error,size); free_object(e); return nullptr;
     }
-    if(!initialize(*e,static_cast<ID3D11Device*>(device),w,h,fps,bitrate,error,size)) { free_object(e); return nullptr; }
+    if(!initialize(*e,static_cast<ID3D11Device*>(device),codec_id,w,h,fps,bitrate,error,size)) { free_object(e); return nullptr; }
     return e;
+}
+extern "C" void* p2_mf_create(void* device,uint32_t w,uint32_t h,uint32_t fps,uint32_t bitrate,char* error,size_t size) {
+    return p2_mf_create_codec(device,0,w,h,fps,bitrate,error,size);
 }
 extern "C" int p2_mf_encode(void* handle,void* texture,uint64_t timestamp,int force_key,uint32_t bitrate,
     const uint8_t** bytes,size_t* length,uint64_t* out_timestamp,int* key,char* error,size_t size) {

@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "Verkkodiagnostiikka",
   "diagnostics.shortcuts.performance": "Suorituskykydiagnostiikka",
   "settings.windowDxgiFallbackTitle": "Vulkan- ja kokoruutuikkunoiden yhteensopivuus",
-  "settings.windowDxgiFallbackHint": "Käytä näyttölähdön kaappausta jaettaessa kokoruutu- tai reunattomia ikkunoita AMD-näytönohjaimilla mustan ruudun estämiseksi."
+  "settings.windowDxgiFallbackHint": "Käytä näyttölähdön kaappausta jaettaessa kokoruutu- tai reunattomia ikkunoita AMD-näytönohjaimilla mustan ruudun estämiseksi.",
+  "settings.videoCodecLabel": "Videokoodekki",
+  "settings.videoCodecAuto": "Automaattinen (huoneen paras yhteinen)",
+  "settings.videoCodecH264": "H.264 (Yleinen)"
 }

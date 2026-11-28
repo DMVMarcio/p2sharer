@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "Diagnóstico de rede",
   "diagnostics.shortcuts.performance": "Diagnóstico de desempenho",
   "settings.windowDxgiFallbackTitle": "Compatibilidade de janela para Vulkan e tela cheia",
-  "settings.windowDxgiFallbackHint": "Usa captura da saída de vídeo ao compartilhar janelas em tela cheia ou sem bordas em GPUs AMD para evitar tela preta."
+  "settings.windowDxgiFallbackHint": "Usa captura da saída de vídeo ao compartilhar janelas em tela cheia ou sem bordas em GPUs AMD para evitar tela preta.",
+  "settings.videoCodecLabel": "Codec de Vídeo",
+  "settings.videoCodecAuto": "Automático (melhor suportado na sala)",
+  "settings.videoCodecH264": "H.264 (Universal)"
 }

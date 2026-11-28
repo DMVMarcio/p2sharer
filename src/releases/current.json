@@ -3,55 +3,68 @@
   "translations": {
     "en": [
       "**Lighter on your RAM and faster to open.** P2Sharer now loads rooms and heavy tools on demand, trims WebView memory when minimized, and frees idle decoders right away.",
-      "**No more black screen on fullscreen Vulkan games.** Full-screen sharing on Windows 11 reads the display output directly, and AMD PCs gain a window compatibility toggle."
+      "**No more black screen on fullscreen Vulkan games.** Full-screen sharing on Windows 11 reads the display output directly, and AMD PCs gain a window compatibility toggle.",
+      "**Optional H.265 (HEVC) and AV1 streaming.** Supported GPUs can now stream in HEVC or AV1 when everyone in the room can decode it, keeping H.264 as the universal fallback."
     ],
     "pt-BR": [
       "**Mais leve na RAM e mais rápido para abrir.** O P2Sharer agora carrega salas e ferramentas pesadas sob demanda, reduz memória ao minimizar e limpa decodificadores parados.",
-      "**Chega de tela preta em jogos Vulkan.** A tela inteira no Windows 11 lê direto da saída de vídeo, e PCs AMD ganham opção de compatibilidade para captura de janela."
+      "**Chega de tela preta em jogos Vulkan.** A tela inteira no Windows 11 lê direto da saída de vídeo, e PCs AMD ganham opção de compatibilidade para captura de janela.",
+      "**Suporte opcional a H.265 (HEVC) e AV1.** GPUs compatíveis já podem transmitir em HEVC ou AV1 quando todos na sala suportam, mantendo o H.264 como padrão universal."
     ],
     "es": [
       "**Más ligero en RAM y más rápido al abrir.** P2Sharer carga salas y herramientas bajo demanda, reduce memoria al minimizar y libera decodificadores inactivos al instante.",
-      "**Adiós a la pantalla negra en juegos Vulkan.** La pantalla completa en Windows 11 captura la salida directa y los equipos AMD suman compatibilidad para ventanas."
+      "**Adiós a la pantalla negra en juegos Vulkan.** La pantalla completa en Windows 11 captura la salida directa y los equipos AMD suman compatibilidad para ventanas.",
+      "**Transmisión opcional en H.265 (HEVC) y AV1.** Las GPU compatibles pueden emitir en HEVC o AV1 si todos en la sala los decodifican, con H.264 como respaldo universal."
     ],
     "fr": [
       "**Plus léger en RAM et plus rapide à ouvrir.** P2Sharer charge les salons et outils lourds à la demande, allège la mémoire une fois réduit et libère les décodeurs inactifs.",
-      "**Fini l'écran noir sur les jeux Vulkan.** Le plein écran sous Windows 11 lit la sortie directe, et les PC AMD gagnent une option de compatibilité pour les fenêtres."
+      "**Fini l'écran noir sur les jeux Vulkan.** Le plein écran sous Windows 11 lit la sortie directe, et les PC AMD gagnent une option de compatibilité pour les fenêtres.",
+      "**Diffusion H.265 (HEVC) et AV1 en option.** Les GPU compatibles peuvent diffuser en HEVC ou AV1 quand tout le salon le décode, en gardant H.264 comme secours universel."
     ],
     "de": [
       "**Sparsamer beim RAM und schneller gestartet.** Räume und große Tools laden erst bei Bedarf, minimiertes P2Sharer spart Speicher und inaktive Decoder räumen sofort auf.",
-      "**Kein Schwarzbild mehr bei Vulkan-Spielen.** Vollbild unter Windows 11 greift die Anzeige direkt ab, und AMD-PCs erhalten eine Kompatibilitätsoption für Fenster."
+      "**Kein Schwarzbild mehr bei Vulkan-Spielen.** Vollbild unter Windows 11 greift die Anzeige direkt ab, und AMD-PCs erhalten eine Kompatibilitätsoption für Fenster.",
+      "**Optionales H.265 (HEVC) und AV1.** Kompatible GPUs streamen jetzt in HEVC oder AV1, sobald alle im Raum es decodieren können — H.264 bleibt der universelle Rückfall."
     ],
     "it": [
       "**Più leggero sulla RAM e più rapido all'avvio.** Stanze e strumenti pesanti caricano su richiesta, ridurre a icona libera memoria e i decoder inattivi si svuotano subito.",
-      "**Basta schermo nero nei giochi Vulkan.** Lo schermo intero su Windows 11 legge l'uscita diretta e i PC AMD aggiungono un'opzione di compatibilità per le finestre."
+      "**Basta schermo nero nei giochi Vulkan.** Lo schermo intero su Windows 11 legge l'uscita diretta e i PC AMD aggiungono un'opzione di compatibilità per le finestre.",
+      "**Streaming H.265 (HEVC) e AV1 opzionale.** Le GPU compatibili possono trasmettere in HEVC o AV1 quando tutti nella stanza lo decodificano, restando su H.264 altrimenti."
     ],
     "zh-CN": [
       "**启动更快，内存更省。** 房间与重型工具改为按需加载，最小化时自动收紧 WebView 内存，空闲解码器立即释放缓存。",
-      "**修复全屏 Vulkan 游戏黑屏。** Windows 11 全屏共享现直接捕获显示输出，AMD 显卡设备新增全屏窗口兼容开关。"
+      "**修复全屏 Vulkan 游戏黑屏。** Windows 11 全屏共享现直接捕获显示输出，AMD 显卡设备新增全屏窗口兼容开关。",
+      "**新增 H.265 (HEVC) 与 AV1 硬件推流。** 当房内所有设备均支持解码时可自动选用更高效的 HEVC 或 AV1，并保留 H.264 通用兼容。"
     ],
     "zh-TW": [
       "**啟動更快，記憶體更省。** 房間與重型工具改為按需載入，最小化時自動收緊 WebView 記憶體，閒置解碼器立即釋放緩衝。",
-      "**修復全螢幕 Vulkan 遊戲黑畫面。** Windows 11 全螢幕分享改為直接擷取顯示輸出，AMD 顯示卡裝置新增全螢幕視窗相容開關。"
+      "**修復全螢幕 Vulkan 遊戲黑畫面。** Windows 11 全螢幕分享改為直接擷取顯示輸出，AMD 顯示卡裝置新增全螢幕視窗相容開關。",
+      "**新增 H.265 (HEVC) 與 AV1 硬體串流。** 當房內所有裝置皆支援解碼時可自動選用更省頻寬的 HEVC 或 AV1，同時保留 H.264 通用相容。"
     ],
     "ja": [
       "**起動が速く、メモリもさらに軽く。** ルームや重い機能は必要な時だけ読み込み、最小化時のWebViewメモリ削減と待機デコーダーの即時解放を行います。",
-      "**Vulkanゲームの黒画面を解消。** Windows 11の画面全体共有はディスプレイ出力を直接取得し、AMD GPU向けにウィンドウ互換オプションも追加しました。"
+      "**Vulkanゲームの黒画面を解消。** Windows 11の画面全体共有はディスプレイ出力を直接取得し、AMD GPU向けにウィンドウ互換オプションも追加しました。",
+      "**H.265 (HEVC) と AV1 配信に対応。** ルーム全員が対応している場合、対応GPUでHEVCやAV1での高効率配信を選べるようになり、H.264互換も維持します。"
     ],
     "ko": [
       "**더 빠른 시작과 가벼운 메모리 사용.** 방과 무거운 도구는 필요할 때만 불러오고, 최소화 시 WebView 메모리를 줄이며 유휴 디코더도 바로 비웁니다.",
-      "**Vulkan 게임 검은 화면 해결.** Windows 11 전체 화면 공유가 디스플레이 출력을 직접 캡처하며, AMD PC에는 창 호환성 옵션이 추가됩니다."
+      "**Vulkan 게임 검은 화면 해결.** Windows 11 전체 화면 공유가 디스플레이 출력을 직접 캡처하며, AMD PC에는 창 호환성 옵션이 추가됩니다.",
+      "**H.265 (HEVC) 및 AV1 스트리밍 지원.** 방의 모든 참여자가 디코딩을 지원하면 호환 GPU에서 HEVC나 AV1로 송출할 수 있으며 H.264 호환도 유지됩니다."
     ],
     "hi": [
       "**तेज़ शुरुआत और कम RAM खपत।** रूम व भारी टूल ज़रूरत पर लोड होते हैं, मिनिमाइज़ पर WebView मेमोरी घटती है और निष्क्रिय डिकोडर तुरंत खाली होते हैं।",
-      "**Vulkan गेम्स में काली स्क्रीन ठीक।** Windows 11 फुलस्क्रीन सीधे डिस्प्ले आउटपुट से कैप्चर होता है, और AMD PC पर विंडो संगतता विकल्प जुड़ गया है।"
+      "**Vulkan गेम्स में काली स्क्रीन ठीक।** Windows 11 फुलस्क्रीन सीधे डिस्प्ले आउटपुट से कैप्चर होता है, और AMD PC पर विंडो संगतता विकल्प जुड़ गया है।",
+      "**वैकल्पिक H.265 (HEVC) और AV1 स्ट्रीमिंग।** समर्थित GPU अब रूम के सभी सदस्यों के तैयार होने पर HEVC या AV1 में स्ट्रीम कर सकते हैं, H.264 हमेशा उपलब्ध रहेगा।"
     ],
     "fi": [
       "**Nopeampi käynnistys ja kevyempi muisti.** Huoneet ja raskaat työkalut latautuvat tarvittaessa, pienennys säästää WebView-muistia ja purkajat tyhjenevät heti.",
-      "**Ei enää mustaa ruutua Vulkan-peleissä.** Windows 11:n koko näyttö lukee suoraan näyttölähdöstä, ja AMD-koneisiin lisättiin ikkunayhteensopivuusasetus."
+      "**Ei enää mustaa ruutua Vulkan-peleissä.** Windows 11:n koko näyttö lukee suoraan näyttölähdöstä, ja AMD-koneisiin lisättiin ikkunayhteensopivuusasetus.",
+      "**Valinnainen H.265 (HEVC) ja AV1 -suoratoisto.** Tuetut näytönohjaimet voivat käyttää HEVC- tai AV1-koodekkia kaikkien tukiessa sitä, H.264 säilyy varalla."
     ],
     "ru": [
       "**Быстрее запуск и меньше расход ОЗУ.** Комнаты и тяжёлые модули грузятся по запросу, при сворачивании чистится память WebView, а декодеры сразу освобождаются.",
-      "**Без чёрного экрана в Vulkan-играх.** Полный экран в Windows 11 берётся напрямую с вывода дисплея, а на ПК с AMD появилась опция совместимости окон."
+      "**Без чёрного экрана в Vulkan-играх.** Полный экран в Windows 11 берётся напрямую с вывода дисплея, а на ПК с AMD появилась опция совместимости окон.",
+      "**Поддержка H.265 (HEVC) и AV1.** Совместимые видеокарты могут стримить в HEVC или AV1, если их поддерживают все в комнате, сохраняя H.264 как универсальную основу."
     ]
   }
 }

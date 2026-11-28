@@ -1976,7 +1976,7 @@ export class RoomService {
         stream =
           prepared?.stream ||
           (bridge
-            ? await bridge.startCapture(sourceId, fps, res, mouse, quality)
+            ? await bridge.startCapture(sourceId, fps, res, mouse, quality, manager.getPeerVideoReceiveCodecs())
             : await navigator.mediaDevices.getUserMedia({
                 audio: false,
                 video: {

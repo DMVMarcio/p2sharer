@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "Диагностика сети",
   "diagnostics.shortcuts.performance": "Диагностика производительности",
   "settings.windowDxgiFallbackTitle": "Совместимость окон Vulkan и полноэкранного режима",
-  "settings.windowDxgiFallbackHint": "Использовать захват вывода дисплея при показе полноэкранных и безрамочных окон на видеокартах AMD, чтобы избежать чёрного экрана."
+  "settings.windowDxgiFallbackHint": "Использовать захват вывода дисплея при показе полноэкранных и безрамочных окон на видеокартах AMD, чтобы избежать чёрного экрана.",
+  "settings.videoCodecLabel": "Видеокодек",
+  "settings.videoCodecAuto": "Авто (лучший общий в комнате)",
+  "settings.videoCodecH264": "H.264 (Универсальный)"
 }

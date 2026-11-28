@@ -65,6 +65,7 @@ struct CaptureSession {
     nvenc_keyframe: Arc<AtomicBool>,
     wgc_thread_id: Arc<std::sync::atomic::AtomicU32>,
     nvenc_bitrate: Arc<std::sync::atomic::AtomicU32>,
+    video_codec: Arc<std::sync::atomic::AtomicU8>,
     consumers_active: Arc<AtomicBool>,
     native_route_count: Arc<AtomicUsize>,
     source: String,
@@ -106,6 +107,7 @@ pub struct EncodedCapture {
     pub keyframe: Arc<AtomicBool>,
     pub wgc_thread_id: Arc<std::sync::atomic::AtomicU32>,
     pub bitrate: Arc<std::sync::atomic::AtomicU32>,
+    pub codec: Arc<std::sync::atomic::AtomicU8>,
     pub load: Arc<crate::video_load::CaptureLoad>,
     pub route_guard: Arc<NativeRouteGuard>,
 }
@@ -153,6 +155,7 @@ pub fn encoded_capture(id: &str, token: &str) -> Result<EncodedCapture, String> 
         keyframe: session.nvenc_keyframe.clone(),
         wgc_thread_id: session.wgc_thread_id.clone(),
         bitrate: session.nvenc_bitrate.clone(),
+        codec: session.video_codec.clone(),
         load: session.load.clone(),
         route_guard,
     })
@@ -436,13 +439,18 @@ pub async fn get_native_encoder_support() -> Result<serde_json::Value, String> {
         #[cfg(not(windows))]
         let support: Result<(), String> = Err("Native NVENC requires Windows".into());
         let window_dxgi_fallback_eligible = window_dxgi_fallback_eligible();
+        #[cfg(windows)]
+        let supported_codecs = crate::video_hardware::probe_supported_codecs();
+        #[cfg(not(windows))]
+        let supported_codecs = vec!["h264"];
         crate::logger::log_msg(if support.is_ok() { "INFO" } else { "WARN" }, "capture.nvenc.probe", &format!(
-            "available={} elapsed_ms={} window_dxgi_fallback_eligible={} reason={:?}",
-            support.is_ok(), started.elapsed().as_millis(), window_dxgi_fallback_eligible, support.as_ref().err()));
+            "available={} elapsed_ms={} window_dxgi_fallback_eligible={} codecs={:?} reason={:?}",
+            support.is_ok(), started.elapsed().as_millis(), window_dxgi_fallback_eligible, supported_codecs, support.as_ref().err()));
         serde_json::json!({
             "driver_api_available": support.is_ok(),
             "experimental_enabled": nvenc_requested(Some("auto"), std::env::var("P2SHARER_NATIVE_NVENC").ok().as_deref()),
             "window_dxgi_fallback_eligible": window_dxgi_fallback_eligible,
+            "supported_codecs": supported_codecs,
             "reason": support.err(),
             "transport": "native_h264_rtp"
         })
@@ -638,6 +646,7 @@ pub struct CaptureFlags {
     pub nvenc_enabled: Arc<AtomicBool>,
     pub nvenc_keyframe: Arc<AtomicBool>,
     nvenc_bitrate: Arc<std::sync::atomic::AtomicU32>,
+    video_codec: Arc<std::sync::atomic::AtomicU8>,
     consumers_active: Arc<AtomicBool>,
     native_route_count: Arc<AtomicUsize>,
     pub delivery: FrameDelivery,
@@ -677,6 +686,7 @@ pub struct NativeWgcHandler {
     nvenc_enabled: Arc<AtomicBool>,
     nvenc_keyframe: Arc<AtomicBool>,
     nvenc_bitrate: Arc<std::sync::atomic::AtomicU32>,
+    video_codec: Arc<std::sync::atomic::AtomicU8>,
     consumers_active: Arc<AtomicBool>,
     native_route_count: Arc<AtomicUsize>,
     consecutive_hw_timeouts: u8,
@@ -724,14 +734,17 @@ impl NativeWgcHandler {
             try_nvenc: flags.try_nvenc,
             try_mf: flags.try_mf,
             nvenc_sequence: flags.nvenc_sequence.clone(),
-            nvenc: Some(crate::video_hardware::GpuEncoder::new(
+            nvenc: Some(crate::video_hardware::GpuEncoder::with_codec(
                 flags.try_nvenc,
                 flags.try_mf,
                 flags.nvenc_sequence,
+                crate::video_nvenc::VideoCodec::from_u8(flags.video_codec.load(Ordering::Relaxed))
+                    .unwrap_or_default(),
             )),
             nvenc_enabled: flags.nvenc_enabled,
             nvenc_keyframe: flags.nvenc_keyframe,
             nvenc_bitrate: flags.nvenc_bitrate,
+            video_codec: flags.video_codec,
             consumers_active: flags.consumers_active,
             native_route_count: flags.native_route_count,
             consecutive_hw_timeouts: 0,
@@ -936,6 +949,9 @@ impl NativeWgcHandler {
                             .gpu_scaled_images
                             .fetch_add(1, Ordering::Relaxed);
                     }
+                    if bytes.len() > 6 {
+                        self.video_codec.store(bytes[6], Ordering::Release);
+                    }
                     let encode_us = encoder_started.elapsed().as_micros() as u64;
                     let frame_budget_us = self.frame_interval.as_micros() as u64;
                     if !enqueue_capture_frame(
@@ -982,10 +998,14 @@ impl NativeWgcHandler {
                     let is_timeout = error.contains("timeout") || error.contains("WAIT_TIMEOUT");
                     if is_timeout && self.consecutive_hw_timeouts < 2 {
                         self.consecutive_hw_timeouts += 1;
-                        self.nvenc = Some(crate::video_hardware::GpuEncoder::new(
+                        self.nvenc = Some(crate::video_hardware::GpuEncoder::with_codec(
                             self.try_nvenc,
                             self.try_mf,
                             self.nvenc_sequence.clone(),
+                            crate::video_nvenc::VideoCodec::from_u8(
+                                self.video_codec.load(Ordering::Relaxed),
+                            )
+                            .unwrap_or_default(),
                         ));
                         self.nvenc_keyframe.store(true, Ordering::Relaxed);
                         self.last_encoded = None;
@@ -3077,6 +3097,7 @@ pub fn start_native_screen_capture(
         None,
         None,
         None,
+        None,
     )
 }
 
@@ -3092,6 +3113,7 @@ pub fn start_capture_session(
     feedback_token: Option<String>,
     encoder_preference: Option<String>,
     window_dxgi_fallback: Option<bool>,
+    video_codec: Option<String>,
 ) -> Result<bool, String> {
     if session_id.is_empty() || session_id.len() > 100 {
         return Err("Invalid capture session".into());
@@ -3146,6 +3168,15 @@ pub fn start_capture_session(
     let nvenc_keyframe = Arc::new(AtomicBool::new(true));
     let wgc_thread_id = Arc::new(std::sync::atomic::AtomicU32::new(0));
     let nvenc_bitrate = Arc::new(std::sync::atomic::AtomicU32::new(15_000_000));
+    #[cfg(windows)]
+    let requested_codec =
+        crate::video_nvenc::VideoCodec::from_str_opt(video_codec.as_deref()) as u8;
+    #[cfg(not(windows))]
+    let requested_codec = {
+        let _ = &video_codec;
+        0u8
+    };
+    let video_codec_state = Arc::new(std::sync::atomic::AtomicU8::new(requested_codec));
     let consumers_active = Arc::new(AtomicBool::new(true));
     let native_route_count = Arc::new(AtomicUsize::new(0));
     SESSIONS
@@ -3158,6 +3189,7 @@ pub fn start_capture_session(
                 nvenc_keyframe: nvenc_keyframe.clone(),
                 wgc_thread_id: wgc_thread_id.clone(),
                 nvenc_bitrate: nvenc_bitrate.clone(),
+                video_codec: video_codec_state.clone(),
                 consumers_active: consumers_active.clone(),
                 native_route_count: native_route_count.clone(),
                 source: source_id.clone(),
@@ -3209,6 +3241,7 @@ pub fn start_capture_session(
             nvenc_enabled: nvenc_enabled.clone(),
             nvenc_keyframe: nvenc_keyframe.clone(),
             nvenc_bitrate: nvenc_bitrate.clone(),
+            video_codec: video_codec_state.clone(),
             consumers_active: consumers_active.clone(),
             native_route_count: native_route_count.clone(),
             delivery: delivery.clone(),
@@ -3851,6 +3884,7 @@ mod tests {
             None,
             Some("generic".into()),
             None,
+            None,
         )
         .unwrap();
         // Always release capture resources, including when an assertion fails.
@@ -3926,6 +3960,7 @@ mod tests {
             Some(90),
             None,
             Some("generic".into()),
+            None,
             None,
         )
         .unwrap();
@@ -4080,6 +4115,7 @@ mod tests {
                     nvenc_keyframe: Arc::new(AtomicBool::new(true)),
                     wgc_thread_id: Arc::new(std::sync::atomic::AtomicU32::new(0)),
                     nvenc_bitrate: Arc::new(std::sync::atomic::AtomicU32::new(15_000_000)),
+                    video_codec: Arc::new(std::sync::atomic::AtomicU8::new(0)),
                     consumers_active: Arc::new(AtomicBool::new(true)),
                     native_route_count: Arc::new(AtomicUsize::new(0)),
                     metrics: Arc::new(CaptureMetrics::default()),
@@ -4202,6 +4238,7 @@ mod tests {
             None,
             Some("generic".into()),
             None,
+            None,
         )
         .unwrap();
         start_capture_session(
@@ -4214,6 +4251,7 @@ mod tests {
             Some(85),
             None,
             Some("generic".into()),
+            None,
             None,
         )
         .unwrap();

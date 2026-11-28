@@ -1,6 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 
+export type NativeVideoCodec = 'h264' | 'hevc' | 'av1';
+
 export interface NativeEncodedPacket {
+  codec: NativeVideoCodec;
   key: boolean;
   width: number;
   height: number;
@@ -16,9 +19,11 @@ export function parseNativeEncodedPacket(buffer: ArrayBuffer): NativeEncodedPack
     throw new Error('Invalid native encoded video packet');
   }
   const view = new DataView(buffer);
-  if (view.getUint8(4) !== 1 || view.getUint8(5) > 1 || view.getUint16(6, true) !== 0) {
+  const codecByte = view.getUint8(6);
+  if (view.getUint8(4) !== 1 || view.getUint8(5) > 1 || codecByte > 2 || view.getUint8(7) !== 0) {
     throw new Error('Unsupported native encoded video packet');
   }
+  const codec: NativeVideoCodec = codecByte === 1 ? 'hevc' : codecByte === 2 ? 'av1' : 'h264';
   const width = view.getUint32(8, true),
     height = view.getUint32(12, true);
   const timestamp = Number(view.getBigUint64(20, true));
@@ -26,6 +31,7 @@ export function parseNativeEncodedPacket(buffer: ArrayBuffer): NativeEncodedPack
     throw new Error('Invalid native encoded video dimensions or timestamp');
   }
   return {
+    codec,
     key: Boolean(view.getUint8(5)),
     width,
     height,
@@ -187,7 +193,12 @@ export class NativeEncodedDecoder {
       this.requestKey();
       return null;
     }
-    const codecString = detectAvcCodecString(packet.data) ?? this.configuredCodec ?? 'avc1.640033';
+    const codecString =
+      packet.codec === 'hevc'
+        ? 'hvc1.1.6.L153.B0'
+        : packet.codec === 'av1'
+          ? 'av01.0.13M.08'
+          : (detectAvcCodecString(packet.data) ?? this.configuredCodec ?? 'avc1.640033');
     if (!this.decoder || (packet.key && (this.waitingForKey || this.configuredCodec !== codecString))) {
       if (typeof VideoDecoder === 'undefined') throw new Error('WebCodecs decoder unavailable');
       this.discardPending();
@@ -216,10 +227,14 @@ export class NativeEncodedDecoder {
         },
         error: (error) => this.rejectPending(error),
       });
-      // Hardware decoding produced 83 ms delivery stalls on the measured WebView2 host.
-      // Encoding still uses NVENC; prefer low-delay software decoding for this local bridge.
+      // H.264 local bridge prefers software decoding to avoid 83 ms WebView2 HW stalls;
+      // HEVC and AV1 use hardware decoding (with browser fallback if unavailable).
       this.configuredCodec = codecString;
-      this.decoder.configure({ codec: codecString, optimizeForLatency: true, hardwareAcceleration: 'prefer-software' });
+      this.decoder.configure({
+        codec: codecString,
+        optimizeForLatency: true,
+        hardwareAcceleration: packet.codec === 'h264' ? 'prefer-software' : 'prefer-hardware',
+      });
     }
     this.waitingForKey = false;
     return new Promise<VideoFrame | null>((resolve, reject) => {

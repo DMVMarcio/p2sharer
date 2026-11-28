@@ -418,49 +418,113 @@ pub async fn create_native_video_offer(
             parameter: "fir".into(),
         },
     ];
-    for (payload_type, fmtp) in [
-        (
-            102u8,
-            "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640033",
-        ),
-        (
-            103u8,
-            "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d0033",
-        ),
-        (
-            104u8,
-            "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
-        ),
-        (
-            105u8,
-            "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f",
-        ),
-    ] {
-        engine
-            .register_codec(
-                RTCRtpCodecParameters {
-                    capability: RTCRtpCodecCapability {
-                        mime_type: "video/H264".into(),
-                        clock_rate: 90_000,
-                        sdp_fmtp_line: fmtp.into(),
-                        rtcp_feedback: rtcp_feedback.clone(),
+    let route_codec = capture.codec.load(Ordering::Acquire);
+    let (codec_capability, default_pt) = match route_codec {
+        1 => {
+            engine
+                .register_codec(
+                    RTCRtpCodecParameters {
+                        capability: RTCRtpCodecCapability {
+                            mime_type: "video/H265".into(),
+                            clock_rate: 90_000,
+                            sdp_fmtp_line: "profile-id=1;tier-flag=0;level-id=153;tx-mode=SRST"
+                                .into(),
+                            rtcp_feedback: rtcp_feedback.clone(),
+                            ..Default::default()
+                        },
+                        payload_type: 106,
                         ..Default::default()
                     },
-                    payload_type,
+                    RTPCodecType::Video,
+                )
+                .map_err(|e| e.to_string())?;
+            (
+                RTCRtpCodecCapability {
+                    mime_type: "video/H265".into(),
+                    clock_rate: 90_000,
+                    rtcp_feedback,
                     ..Default::default()
                 },
-                RTPCodecType::Video,
+                106u8,
             )
-            .map_err(|e| e.to_string())?;
-    }
-    // Leave sdp_fmtp_line empty on TrackLocalStaticRTP so webrtc-rs binds to whichever
-    // H.264 profile the remote receiver accepts and rewrites packet payload_type automatically.
-    let codec = RTCRtpCodecCapability {
-        mime_type: "video/H264".into(),
-        clock_rate: 90_000,
-        rtcp_feedback,
-        ..Default::default()
+        }
+        2 => {
+            engine
+                .register_codec(
+                    RTCRtpCodecParameters {
+                        capability: RTCRtpCodecCapability {
+                            mime_type: "video/AV1".into(),
+                            clock_rate: 90_000,
+                            sdp_fmtp_line: "profile=0;level-idx=13;tier=0".into(),
+                            rtcp_feedback: rtcp_feedback.clone(),
+                            ..Default::default()
+                        },
+                        payload_type: 107,
+                        ..Default::default()
+                    },
+                    RTPCodecType::Video,
+                )
+                .map_err(|e| e.to_string())?;
+            (
+                RTCRtpCodecCapability {
+                    mime_type: "video/AV1".into(),
+                    clock_rate: 90_000,
+                    rtcp_feedback,
+                    ..Default::default()
+                },
+                107u8,
+            )
+        }
+        _ => {
+            for (payload_type, fmtp) in [
+                (
+                    102u8,
+                    "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640033",
+                ),
+                (
+                    103u8,
+                    "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d0033",
+                ),
+                (
+                    104u8,
+                    "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+                ),
+                (
+                    105u8,
+                    "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f",
+                ),
+            ] {
+                engine
+                    .register_codec(
+                        RTCRtpCodecParameters {
+                            capability: RTCRtpCodecCapability {
+                                mime_type: "video/H264".into(),
+                                clock_rate: 90_000,
+                                sdp_fmtp_line: fmtp.into(),
+                                rtcp_feedback: rtcp_feedback.clone(),
+                                ..Default::default()
+                            },
+                            payload_type,
+                            ..Default::default()
+                        },
+                        RTPCodecType::Video,
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            // Leave sdp_fmtp_line empty on TrackLocalStaticRTP so webrtc-rs binds to whichever
+            // H.264 profile the remote receiver accepts and rewrites packet payload_type automatically.
+            (
+                RTCRtpCodecCapability {
+                    mime_type: "video/H264".into(),
+                    clock_rate: 90_000,
+                    rtcp_feedback,
+                    ..Default::default()
+                },
+                102u8,
+            )
+        }
     };
+    let codec = codec_capability;
     engine
         .register_header_extension(
             RTCRtpHeaderExtensionCapability {
@@ -759,7 +823,7 @@ pub async fn create_native_video_offer(
         let _route_guard = capture.route_guard.clone();
         let mut rx = capture.frames;
         let mut gate = FrameGate::default();
-        let mut payloader = H264Payloader::default();
+        let mut h264_payloader = H264Payloader::default();
         let mut seed = [0u8; 6];
         let _ = getrandom::getrandom(&mut seed);
         let mut sequence = u16::from_le_bytes(seed[..2].try_into().unwrap());
@@ -789,6 +853,10 @@ pub async fn create_native_video_offer(
             let Some(frame) = EncodedFrame::parse(&packet) else {
                 break;
             };
+            if frame.codec != route_codec {
+                gate.wait_key = true;
+                continue;
+            }
             if pc.connection_state() != RTCPeerConnectionState::Connected {
                 gate.wait_key = true;
                 continue;
@@ -840,11 +908,21 @@ pub async fn create_native_video_offer(
                 gate.wait_key = true;
                 continue;
             };
-            let Ok(payloads) = payloader.payload(1188, &Bytes::copy_from_slice(frame.payload))
-            else {
+            let payloads = match route_codec {
+                1 => payload_hevc(1188, frame.payload),
+                2 => payload_av1(1188, frame.payload, frame.key),
+                _ => match h264_payloader.payload(1188, &Bytes::copy_from_slice(frame.payload)) {
+                    Ok(p) => p,
+                    Err(_) => {
+                        gate.wait_key = true;
+                        continue;
+                    }
+                },
+            };
+            if payloads.is_empty() {
                 gate.wait_key = true;
                 continue;
-            };
+            }
             let count = payloads.len();
             let send_started = Instant::now();
             let deadline = tokio::time::Instant::now()
@@ -867,7 +945,7 @@ pub async fn create_native_video_offer(
                 let packet = Packet {
                     header: Header {
                         version: 2,
-                        payload_type: 102,
+                        payload_type: default_pt,
                         marker: index + 1 == count,
                         sequence_number: sequence,
                         timestamp,
@@ -1110,6 +1188,7 @@ fn rtp_timestamp(origin: u32, first: u64, timestamp: u64) -> Option<u32> {
     )
 }
 struct EncodedFrame<'a> {
+    codec: u8,
     sequence: u32,
     timestamp: u64,
     key: bool,
@@ -1123,7 +1202,7 @@ impl<'a> EncodedFrame<'a> {
             || p.len() > 16 * 1024 * 1024 + 28
             || &p[..5] != b"P2NV\x01"
             || p[5] > 1
-            || p[6] != 0
+            || p[6] > 2
             || p[7] != 0
         {
             return None;
@@ -1134,6 +1213,7 @@ impl<'a> EncodedFrame<'a> {
             return None;
         }
         Some(Self {
+            codec: p[6],
             sequence: u32::from_le_bytes(p[16..20].try_into().ok()?),
             timestamp: u64::from_le_bytes(p[20..28].try_into().ok()?),
             key: p[5] == 1,
@@ -1142,6 +1222,191 @@ impl<'a> EncodedFrame<'a> {
             payload: &p[28..],
         })
     }
+}
+
+/// RFC 7798 HEVC (H.265) RTP payloader: Single NAL unit packets and FU (type 49) fragmentation.
+fn payload_hevc(mtu: usize, annex_b: &[u8]) -> Vec<Bytes> {
+    if mtu < 4 || annex_b.is_empty() {
+        return Vec::new();
+    }
+    let mut nals: Vec<&[u8]> = Vec::new();
+    let mut i = 0;
+    let mut nal_start: Option<usize> = None;
+    while i < annex_b.len() {
+        let sc_len = if i + 3 < annex_b.len()
+            && annex_b[i] == 0
+            && annex_b[i + 1] == 0
+            && annex_b[i + 2] == 0
+            && annex_b[i + 3] == 1
+        {
+            4
+        } else if i + 2 < annex_b.len()
+            && annex_b[i] == 0
+            && annex_b[i + 1] == 0
+            && annex_b[i + 2] == 1
+        {
+            3
+        } else {
+            0
+        };
+        if sc_len > 0 {
+            if let Some(start) = nal_start {
+                if i > start {
+                    nals.push(&annex_b[start..i]);
+                }
+            }
+            i += sc_len;
+            nal_start = Some(i);
+        } else {
+            i += 1;
+        }
+    }
+    if let Some(start) = nal_start {
+        if annex_b.len() > start {
+            nals.push(&annex_b[start..]);
+        }
+    }
+
+    let mut packets = Vec::new();
+    for nal in nals {
+        if nal.len() < 2 {
+            continue;
+        }
+        if nal.len() <= mtu {
+            packets.push(Bytes::copy_from_slice(nal));
+            continue;
+        }
+        let nal_type = (nal[0] >> 1) & 0x3F;
+        // FU PayloadHdr preserves F, LayerId and TID while setting Type = 49 (FU).
+        let fu_hdr0 = (nal[0] & 0x81) | (49 << 1);
+        let fu_hdr1 = nal[1];
+        let max_frag = mtu - 3;
+        let body = &nal[2..];
+        let mut offset = 0;
+        while offset < body.len() {
+            let end = (offset + max_frag).min(body.len());
+            let mut fu_indicator = nal_type;
+            if offset == 0 {
+                fu_indicator |= 0x80; // S bit
+            }
+            if end == body.len() {
+                fu_indicator |= 0x40; // E bit
+            }
+            let mut buf = Vec::with_capacity(3 + (end - offset));
+            buf.push(fu_hdr0);
+            buf.push(fu_hdr1);
+            buf.push(fu_indicator);
+            buf.extend_from_slice(&body[offset..end]);
+            packets.push(Bytes::from(buf));
+            offset = end;
+        }
+    }
+    packets
+}
+
+fn read_leb128(data: &[u8]) -> Option<(usize, usize)> {
+    let mut value = 0usize;
+    for (idx, &byte) in data.iter().take(8).enumerate() {
+        value |= ((byte & 0x7F) as usize) << (idx * 7);
+        if byte & 0x80 == 0 {
+            return Some((value, idx + 1));
+        }
+    }
+    None
+}
+
+/// AOMedia AV1 RTP payloader: strips Temporal Delimiter OBUs (type 2), strips
+/// obu_size_field (replaced by RTP OBU element framing), and fragments OBUs across MTU.
+fn payload_av1(mtu: usize, obu_stream: &[u8], is_keyframe: bool) -> Vec<Bytes> {
+    if mtu < 4 || obu_stream.is_empty() {
+        return Vec::new();
+    }
+    // Extract OBUs as (header_without_size_flag, payload_bytes).
+    let mut obus: Vec<Vec<u8>> = Vec::new();
+    let mut pos = 0;
+    while pos < obu_stream.len() {
+        let header = obu_stream[pos];
+        let obu_type = (header >> 3) & 0x0F;
+        let has_extension = (header & 0x04) != 0;
+        let has_size = (header & 0x02) != 0;
+        let mut cur = pos + 1;
+        let ext_byte = if has_extension {
+            if cur >= obu_stream.len() {
+                break;
+            }
+            let b = obu_stream[cur];
+            cur += 1;
+            Some(b)
+        } else {
+            None
+        };
+        let (payload_len, size_bytes) = if has_size {
+            let Some((len, used)) = read_leb128(&obu_stream[cur..]) else {
+                break;
+            };
+            (len, used)
+        } else {
+            (obu_stream.len().saturating_sub(cur), 0)
+        };
+        cur += size_bytes;
+        if cur + payload_len > obu_stream.len() {
+            break;
+        }
+        let body = &obu_stream[cur..cur + payload_len];
+        pos = cur + payload_len;
+        // AV1 RTP spec forbids Temporal Delimiter (type 2) and Tile List (type 8) OBUs.
+        if obu_type == 2 || obu_type == 8 {
+            continue;
+        }
+        let mut element = Vec::with_capacity(1 + usize::from(ext_byte.is_some()) + payload_len);
+        element.push(header & !0x02); // Clear obu_has_size_field per AV1 RTP spec
+        if let Some(ext) = ext_byte {
+            element.push(ext);
+        }
+        element.extend_from_slice(body);
+        obus.push(element);
+    }
+
+    let mut packets = Vec::new();
+    let mut first_packet = true;
+    let max_body = mtu - 1; // 1 byte aggregation header
+    for obu in obus {
+        if obu.len() <= max_body {
+            // Single complete OBU in packet: Z=0, Y=0, W=1 (0x10), N=first_packet && keyframe
+            let mut aggr = 0x10u8;
+            if first_packet && is_keyframe {
+                aggr |= 0x08;
+            }
+            first_packet = false;
+            let mut buf = Vec::with_capacity(1 + obu.len());
+            buf.push(aggr);
+            buf.extend_from_slice(&obu);
+            packets.push(Bytes::from(buf));
+            continue;
+        }
+        let mut offset = 0;
+        while offset < obu.len() {
+            let end = (offset + max_body).min(obu.len());
+            // W=1 (single OBU element in packet, no LEB128 length prefix needed)
+            let mut aggr = 0x10u8;
+            if offset > 0 {
+                aggr |= 0x80; // Z = continuation from previous packet
+            }
+            if end < obu.len() {
+                aggr |= 0x40; // Y = continues in next packet
+            }
+            if first_packet && is_keyframe && offset == 0 {
+                aggr |= 0x08; // N = new coded video sequence
+            }
+            first_packet = false;
+            let mut buf = Vec::with_capacity(1 + (end - offset));
+            buf.push(aggr);
+            buf.extend_from_slice(&obu[offset..end]);
+            packets.push(Bytes::from(buf));
+            offset = end;
+        }
+    }
+    packets
 }
 /// A bounded keyframe burst must not make its dependent pictures request another
 /// key immediately. With 20% payload headroom, retire that serialization allowance
@@ -1286,6 +1551,7 @@ mod tests {
     fn dependency_gate_requires_keys_after_gaps_resize_and_restart() {
         let mut g = FrameGate::default();
         let mut f = EncodedFrame {
+            codec: 0,
             sequence: u32::MAX,
             timestamp: 0,
             key: false,
@@ -1455,5 +1721,67 @@ pub(crate) fn diagnostic_snapshot() -> serde_json::Value {
                 "receiver_reports": route.diagnostics.reports.load(Ordering::Relaxed)})
         }).collect::<Vec<_>>() }),
         Err(_) => serde_json::json!({"route_lock_busy": true}),
+    }
+}
+
+#[cfg(test)]
+mod codec_payloader_tests {
+    use super::*;
+
+    #[test]
+    fn hevc_payloader_handles_single_and_fragmented_nals() {
+        // 4-byte start code + VPS (type 32 -> 0x40, 0x01) + large IDR slice (type 19 -> 0x26, 0x01)
+        let mut annex_b = vec![0, 0, 0, 1, 0x40, 0x01, 0xAA, 0xBB];
+        annex_b.extend_from_slice(&[0, 0, 1, 0x26, 0x01]);
+        annex_b.extend(std::iter::repeat_n(0x55u8, 25));
+        let packets = payload_hevc(12, &annex_b);
+        assert_eq!(packets.len(), 4);
+        assert_eq!(&packets[0][..], &[0x40, 0x01, 0xAA, 0xBB]);
+        // First FU packet: type=49 ((49<<1)=0x62), S=1, E=0, fuType=19
+        assert_eq!((packets[1][0] >> 1) & 0x3F, 49);
+        assert_eq!(packets[1][2], 0x80 | 19);
+        // Middle FU packet: S=0, E=0, fuType=19
+        assert_eq!(packets[2][2], 19);
+        // Final FU packet: S=0, E=1, fuType=19
+        assert_eq!(packets[3][2], 0x40 | 19);
+    }
+
+    #[test]
+    fn av1_payloader_strips_temporal_delimiter_and_fragments_obus() {
+        // Temporal Delimiter OBU (type 2, has_size=1, len=0): [0x12, 0x00]
+        // Sequence Header OBU (type 1, has_size=1, len=4): [0x0A, 0x04, 1, 2, 3, 4]
+        // Frame OBU (type 6, has_size=1, len=14): [0x32, 0x0E, ...]
+        let mut stream = vec![0x12, 0x00, 0x0A, 0x04, 1, 2, 3, 4, 0x32, 0x0E];
+        stream.extend(std::iter::repeat_n(0x77u8, 14));
+        let packets = payload_av1(10, &stream, true);
+        // 1 packet for SeqHdr (5 bytes <= 9) + 2 fragmented packets for Frame OBU (15 bytes -> 9 + 6)
+        assert_eq!(packets.len(), 3);
+        // First packet has W=1 (0x10) and N=1 (0x08), and OBU size bit cleared (0x0A -> 0x08)
+        assert_eq!(packets[0][0], 0x18);
+        assert_eq!(packets[0][1], 0x08);
+        // Second packet: start of fragmented Frame OBU -> Z=0, Y=1 (0x40), W=1 (0x10)
+        assert_eq!(packets[1][0], 0x50);
+        // Third packet: end of fragmented Frame OBU -> Z=1 (0x80), Y=0, W=1 (0x10)
+        assert_eq!(packets[2][0], 0x90);
+    }
+
+    #[test]
+    fn encoded_frame_parse_accepts_h264_hevc_av1_and_rejects_unknown_codec() {
+        let mut p = crate::video_nvenc::packet_with_codec(
+            &[0, 0, 0, 1, 0x40],
+            1920,
+            1080,
+            7,
+            1000,
+            true,
+            crate::video_nvenc::VideoCodec::Hevc,
+        );
+        let parsed = EncodedFrame::parse(&p).expect("HEVC packet must parse");
+        assert_eq!(parsed.codec, 1);
+        assert!(parsed.key);
+        p[6] = 2;
+        assert_eq!(EncodedFrame::parse(&p).unwrap().codec, 2);
+        p[6] = 3;
+        assert!(EncodedFrame::parse(&p).is_none());
     }
 }

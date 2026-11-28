@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "Diagnostic réseau",
   "diagnostics.shortcuts.performance": "Diagnostic performances",
   "settings.windowDxgiFallbackTitle": "Compatibilité fenêtre Vulkan et plein écran",
-  "settings.windowDxgiFallbackHint": "Utilise la capture de sortie d'affichage pour les fenêtres plein écran ou sans bordure sur GPU AMD afin d'éviter les écrans noirs."
+  "settings.windowDxgiFallbackHint": "Utilise la capture de sortie d'affichage pour les fenêtres plein écran ou sans bordure sur GPU AMD afin d'éviter les écrans noirs.",
+  "settings.videoCodecLabel": "Codec vidéo",
+  "settings.videoCodecAuto": "Automatique (meilleur pris en charge)",
+  "settings.videoCodecH264": "H.264 (Universel)"
 }

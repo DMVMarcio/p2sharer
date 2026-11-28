@@ -107,6 +107,7 @@ import { PeerPayloadChannels } from './peer_payload_channels.ts';
 import { encodePeerPayload, decodePeerPayload } from '../core/network/peer_payload.ts';
 import { decodeFileBase64, encodeFileBase64 } from '../core/chat/chat_file_wire.ts';
 import { NativeVideoTransport } from './native_video_transport.ts';
+import { detectLocalWebRtcReceiveCodecs } from '../core/media/encoder_preferences.ts';
 import { MediaCoordinator } from './media_coordinator.ts';
 import { withLocalInterfaceStun } from './interface_stun.ts';
 import { PeerTracker } from './peer_tracker.ts';
@@ -381,6 +382,7 @@ export class GroupRoomManager {
   private fileAction: any = null;
   private profileAction: any = null;
   private peerNicknameStyles = new Map<string, NicknameStyle>();
+  private peerVideoCodecs = new Map<string, string[]>();
   private profileTransfer: ProfileTransfer | null = null;
   private bannerAction: any = null;
   private bannerTransfer: ProfileTransfer | null = null;
@@ -413,7 +415,12 @@ export class GroupRoomManager {
       watching: [...this.localWatching],
       watchRevision: this.watchRevision,
       platform: getLocalPlatform(),
+      videoCodecs: detectLocalWebRtcReceiveCodecs(),
     };
+  }
+
+  public getPeerVideoReceiveCodecs(): (readonly string[] | undefined)[] {
+    return [...this.admittedTargets()].map((id) => this.peerVideoCodecs.get(id));
   }
 
   public refreshProfile(): void {
@@ -2868,6 +2875,7 @@ export class GroupRoomManager {
         watching?: unknown;
         watchRevision?: unknown;
         platform?: unknown;
+        videoCodecs?: unknown;
       },
       meta: { peerId: string },
     ) => {
@@ -2882,6 +2890,12 @@ export class GroupRoomManager {
       )
         return;
       this.peerNicknameStyles.set(peerId, normalizeNicknameStyle(data.nicknameStyle));
+      if (Array.isArray(data.videoCodecs)) {
+        const sanitized = data.videoCodecs
+          .filter((c: unknown): c is string => c === 'h264' || c === 'hevc' || c === 'av1')
+          .slice(0, 4);
+        if (sanitized.length > 0) this.peerVideoCodecs.set(peerId, sanitized);
+      }
       this.peerTracker.touchPeer(peerId);
 
       const platform: AppPlatform =
@@ -4519,6 +4533,7 @@ export class GroupRoomManager {
     this.remoteWatchRevisions.delete(peerId);
     this.nativeVideo?.stop(undefined, peerId);
     this.nativeVideo?.clearBlocked(undefined, peerId);
+    this.peerVideoCodecs.delete(peerId);
     for (const entry of this.localMedia.values()) {
       this.setSenderConsumer(entry.descriptor.id, peerId, 'off');
     }

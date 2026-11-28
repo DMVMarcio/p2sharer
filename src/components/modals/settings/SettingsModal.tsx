@@ -10,12 +10,16 @@ import { getLanguage, setLanguage, t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
 import {
   getEncoderPreference,
+  getVideoCodecPreference,
   getWindowDxgiFallbackPreference,
   normalizeEncoderPreference,
+  normalizeVideoCodecPreference,
   saveEncoderPreference,
+  saveVideoCodecPreference,
   saveWindowDxgiFallbackPreference,
   type EncoderPreference,
   type NativeEncoderSupport,
+  type VideoCodecPreference,
 } from '../../../core/media/encoder_preferences';
 import { streamDrawingLimit, STREAM_DRAWING_MAX } from '../../../core/stream/stream_pointer';
 import { formatFrameRate } from '../../../core/media/media_streams';
@@ -245,6 +249,7 @@ export const SettingsModal: React.FC = () => {
   const streamOptionRefs = useRef<Partial<Record<'pointing' | 'advanced', HTMLButtonElement>>>({});
   const [encoder, setEncoder] = useState<EncoderPreference>(() => getEncoderPreference());
   const [encoderSupport, setEncoderSupport] = useState<NativeEncoderSupport | null>(null);
+  const [videoCodec, setVideoCodec] = useState<VideoCodecPreference>(() => getVideoCodecPreference());
   const [windowDxgiFallback, setWindowDxgiFallback] = useState(getWindowDxgiFallbackPreference);
   const [encoderProbeDone, setEncoderProbeDone] = useState(false);
   const [defaultCursor, setDefaultCursor] = useState(() => localStorage.getItem('p2sharer_default_cursor') !== 'false');
@@ -279,6 +284,7 @@ export const SettingsModal: React.FC = () => {
         getEncoderPreference(support.driver_api_available);
         setEncoderSupport(support);
         setEncoder((value) => normalizeEncoderPreference(value, support.driver_api_available));
+        setVideoCodec((value) => normalizeVideoCodecPreference(value, support.supported_codecs));
       })
       .catch(() => {
         if (mounted) {
@@ -378,6 +384,7 @@ export const SettingsModal: React.FC = () => {
     roomService.refreshStreamPointerPermissions();
 
     saveEncoderPreference(encoder);
+    saveVideoCodecPreference(videoCodec);
     saveWindowDxgiFallbackPreference(windowDxgiFallback);
 
     // Save Stream defaults
@@ -1400,6 +1407,31 @@ export const SettingsModal: React.FC = () => {
                             ]}
                           />
                         </div>
+                        {(encoderSupport?.supported_codecs?.includes('hevc') ||
+                          encoderSupport?.supported_codecs?.includes('av1')) && (
+                          <div className="settings-row">
+                            <label className="settings-label" htmlFor="settings-video-codec">
+                              {t('settings.videoCodecLabel')}
+                            </label>
+                            <Select
+                              id="settings-video-codec"
+                              className="select-input-sm"
+                              value={videoCodec}
+                              disabled={!isTauri() || !encoderProbeDone}
+                              onValueChange={(value) => setVideoCodec(value as VideoCodecPreference)}
+                              options={[
+                                { value: 'auto', label: t('settings.videoCodecAuto') },
+                                { value: 'h264', label: t('settings.videoCodecH264') },
+                                ...(encoderSupport?.supported_codecs?.includes('hevc')
+                                  ? [{ value: 'hevc', label: 'H.265 / HEVC' }]
+                                  : []),
+                                ...(encoderSupport?.supported_codecs?.includes('av1')
+                                  ? [{ value: 'av1', label: 'AV1' }]
+                                  : []),
+                              ]}
+                            />
+                          </div>
+                        )}
                         <label className="settings-switch-row" htmlFor="settings-check-cursor">
                           <div className="settings-switch-label-group">
                             <span className="settings-switch-title">{t('message.dc0fc785c2e0')}</span>

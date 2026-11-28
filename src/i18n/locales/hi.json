@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "नेटवर्क निदान",
   "diagnostics.shortcuts.performance": "प्रदर्शन निदान",
   "settings.windowDxgiFallbackTitle": "Vulkan और फुलस्क्रीन विंडो संगतता",
-  "settings.windowDxgiFallbackHint": "काली स्क्रीन से बचने के लिए AMD GPU पर फुलस्क्रीन या बॉर्डरलेस विंडो शेयर करते समय डिस्प्ले-आउटपुट कैप्चर उपयोग करें।"
+  "settings.windowDxgiFallbackHint": "काली स्क्रीन से बचने के लिए AMD GPU पर फुलस्क्रीन या बॉर्डरलेस विंडो शेयर करते समय डिस्प्ले-आउटपुट कैप्चर उपयोग करें।",
+  "settings.videoCodecLabel": "वीडियो कोडेक",
+  "settings.videoCodecAuto": "ऑटो (रूम द्वारा समर्थित सर्वश्रेष्ठ)",
+  "settings.videoCodecH264": "H.264 (यूनिवर्सल)"
 }

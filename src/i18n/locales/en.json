@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "Network diagnostics",
   "diagnostics.shortcuts.performance": "Performance diagnostics",
   "settings.windowDxgiFallbackTitle": "Vulkan & fullscreen window compatibility",
-  "settings.windowDxgiFallbackHint": "Use display-output capture when sharing fullscreen or borderless windows on AMD graphics to prevent black screens."
+  "settings.windowDxgiFallbackHint": "Use display-output capture when sharing fullscreen or borderless windows on AMD graphics to prevent black screens.",
+  "settings.videoCodecLabel": "Video Codec",
+  "settings.videoCodecAuto": "Auto (best supported by room)",
+  "settings.videoCodecH264": "H.264 (Universal)"
 }

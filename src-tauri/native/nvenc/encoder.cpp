@@ -18,6 +18,7 @@ struct Encoder {
     NV_ENC_INPUT_PTR mapped;
     NV_ENC_OUTPUT_PTR bitstream;
     uint32_t width, height;
+    uint32_t codec;
     NV_ENC_CONFIG config;
     NV_ENC_INITIALIZE_PARAMS init;
     uint8_t* bytes;
@@ -49,22 +50,56 @@ void rate_control(NV_ENC_CONFIG& config, uint32_t bitrate, uint32_t fps) {
     config.rcParams.vbvInitialDelay = config.rcParams.vbvBufferSize;
     config.rcParams.lowDelayKeyFrameScale = 1;
 }
-void configure_h264_quality(NV_ENC_CONFIG& config, bool high_quality) {
-    auto& h264 = config.encodeCodecConfig.h264Config;
-    config.profileGUID = high_quality ? NV_ENC_H264_PROFILE_HIGH_GUID : NV_ENC_H264_PROFILE_BASELINE_GUID;
-    h264.entropyCodingMode = high_quality
-        ? NV_ENC_H264_ENTROPY_CODING_MODE_CABAC
-        : NV_ENC_H264_ENTROPY_CODING_MODE_CAVLC;
+GUID codec_guid(uint32_t codec) {
+    if (codec == 1) return NV_ENC_CODEC_HEVC_GUID;
+    if (codec == 2) return NV_ENC_CODEC_AV1_GUID;
+    return NV_ENC_CODEC_H264_GUID;
+}
+bool same_guid(const GUID& a, const GUID& b) {
+    return a.Data1 == b.Data1 && a.Data2 == b.Data2 && a.Data3 == b.Data3
+        && memcmp(a.Data4, b.Data4, sizeof(a.Data4)) == 0;
+}
+void configure_codec_quality(NV_ENC_CONFIG& config, uint32_t codec, bool high_quality) {
     // Spatial AQ protects dark/flat backgrounds adjacent to crisp text from ringing halos.
     config.rcParams.enableAQ = high_quality ? 1 : 0;
     config.rcParams.aqStrength = high_quality ? 6 : 0;
     config.rcParams.enableMaxQP = high_quality ? 1 : 0;
     if (high_quality) {
-        config.rcParams.maxQP.qpInterP = 34;
-        config.rcParams.maxQP.qpIntra = 32;
-        config.rcParams.maxQP.qpInterB = 36;
+        config.rcParams.maxQP.qpInterP = codec == 2 ? 170 : 34;
+        config.rcParams.maxQP.qpIntra = codec == 2 ? 160 : 32;
+        config.rcParams.maxQP.qpInterB = codec == 2 ? 180 : 36;
     }
     config.rcParams.multiPass = high_quality ? NV_ENC_TWO_PASS_FULL_RESOLUTION : NV_ENC_MULTI_PASS_DISABLED;
+    if (codec == 1) {
+        auto& hevc = config.encodeCodecConfig.hevcConfig;
+        config.profileGUID = NV_ENC_HEVC_PROFILE_MAIN_GUID;
+        hevc.idrPeriod = config.gopLength;
+        hevc.repeatSPSPPS = 1;
+        hevc.level = NV_ENC_LEVEL_HEVC_51;
+        hevc.chromaFormatIDC = 1;
+        hevc.pixelBitDepthMinus8 = 0;
+        hevc.hevcVUIParameters = {};
+        return;
+    }
+    if (codec == 2) {
+        auto& av1 = config.encodeCodecConfig.av1Config;
+        config.profileGUID = NV_ENC_AV1_PROFILE_MAIN_GUID;
+        av1.idrPeriod = config.gopLength;
+        av1.repeatSeqHdr = 1;
+        av1.level = NV_ENC_LEVEL_AV1_51;
+        av1.chromaFormatIDC = 1;
+        av1.inputPixelBitDepthMinus8 = 0;
+        av1.pixelBitDepthMinus8 = 0;
+        return;
+    }
+    auto& h264 = config.encodeCodecConfig.h264Config;
+    config.profileGUID = high_quality ? NV_ENC_H264_PROFILE_HIGH_GUID : NV_ENC_H264_PROFILE_BASELINE_GUID;
+    h264.entropyCodingMode = high_quality
+        ? NV_ENC_H264_ENTROPY_CODING_MODE_CABAC
+        : NV_ENC_H264_ENTROPY_CODING_MODE_CAVLC;
+    h264.idrPeriod = config.gopLength;
+    h264.repeatSPSPPS = 1;
+    h264.level = NV_ENC_LEVEL_H264_51;
     // Match NVENC's native ABGR->NV12 conversion without overriding VUI colorimetry.
     h264.h264VUIParameters = {};
 }
@@ -130,20 +165,26 @@ void cleanup(Encoder* encoder) {
     if (encoder->bytes) HeapFree(GetProcessHeap(), 0, encoder->bytes);
     if (encoder->dll) FreeLibrary(encoder->dll);
 }
-bool initialize(Encoder* encoder, ID3D11Device* device, uint32_t w, uint32_t h,
+bool initialize(Encoder* encoder, ID3D11Device* device, uint32_t codec, uint32_t w, uint32_t h,
     uint32_t fps, uint32_t bitrate, char* error, size_t size) {
+    if (codec > 2) { error_text(error, size, "NVENC codec unsupported"); return false; }
     if (!load(encoder, error, size)) return false;
-    encoder->width = w; encoder->height = h;
+    if (codec == 2 && encoder->legacy_v11) {
+        error_text(error, size, "NVENC AV1 requires driver API v12+");
+        return false;
+    }
+    encoder->width = w; encoder->height = h; encoder->codec = codec;
+    const GUID encode_guid = codec_guid(codec);
     auto& api = encoder->api; auto& session = encoder->session;
     NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS open{};
     open.version = struct_version(encoder->api_version, 1);
     open.device = device; open.deviceType = NV_ENC_DEVICE_TYPE_DIRECTX; open.apiVersion = encoder->api_version;
     NV_CHECK(api.nvEncOpenEncodeSessionEx(&open, &session), "Open D3D11 session");
     uint32_t count = 0;
-    NV_CHECK(api.nvEncGetInputFormatCount(session, NV_ENC_CODEC_H264_GUID, &count), "Query H264 formats");
+    NV_CHECK(api.nvEncGetInputFormatCount(session, encode_guid, &count), "Query codec formats");
     NV_ENC_BUFFER_FORMAT formats[64]{};
     if (!count || count > 64) { error_text(error, size, "NVENC input format count invalid"); return false; }
-    NV_CHECK(api.nvEncGetInputFormats(session, NV_ENC_CODEC_H264_GUID, formats, 64, &count), "Query RGBA input");
+    NV_CHECK(api.nvEncGetInputFormats(session, encode_guid, formats, 64, &count), "Query RGBA input");
     if (count > 64) { error_text(error, size, "NVENC format result invalid"); return false; }
     bool rgba = false;
     for (uint32_t i = 0; i < count; i++) if (formats[i] == NV_ENC_BUFFER_FORMAT_ABGR) rgba = true;
@@ -154,18 +195,18 @@ bool initialize(Encoder* encoder, ID3D11Device* device, uint32_t w, uint32_t h,
     GUID chosen_preset = NV_ENC_PRESET_P4_GUID;
     bool use_tuning = true;
     NVENCSTATUS preset_status = api.nvEncGetEncodePresetConfigEx
-        ? api.nvEncGetEncodePresetConfigEx(session, NV_ENC_CODEC_H264_GUID, chosen_preset,
+        ? api.nvEncGetEncodePresetConfigEx(session, encode_guid, chosen_preset,
             NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY, &preset)
         : NV_ENC_ERR_UNSUPPORTED_PARAM;
     if (preset_status != NV_ENC_SUCCESS) {
         chosen_preset = NV_ENC_PRESET_P1_GUID;
         preset_status = api.nvEncGetEncodePresetConfigEx
-            ? api.nvEncGetEncodePresetConfigEx(session, NV_ENC_CODEC_H264_GUID, chosen_preset,
+            ? api.nvEncGetEncodePresetConfigEx(session, encode_guid, chosen_preset,
                 NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY, &preset)
             : NV_ENC_ERR_UNSUPPORTED_PARAM;
         if (preset_status != NV_ENC_SUCCESS) {
             use_tuning = false;
-            NV_CHECK(api.nvEncGetEncodePresetConfig(session, NV_ENC_CODEC_H264_GUID, chosen_preset, &preset),
+            NV_CHECK(api.nvEncGetEncodePresetConfig(session, encode_guid, chosen_preset, &preset),
                 "Query low-latency preset");
         }
     }
@@ -176,30 +217,27 @@ bool initialize(Encoder* encoder, ID3D11Device* device, uint32_t w, uint32_t h,
     config.gopLength = NVENC_INFINITE_GOPLENGTH; config.frameIntervalP = 1;
     rate_control(config, bitrate, fps);
     config.rcParams.enableLookahead = 0;
-    config.encodeCodecConfig.h264Config.idrPeriod = config.gopLength;
-    config.encodeCodecConfig.h264Config.repeatSPSPPS = 1;
-    config.encodeCodecConfig.h264Config.level = NV_ENC_LEVEL_H264_51;
-    configure_h264_quality(config, true);
+    configure_codec_quality(config, codec, true);
     NV_ENC_INITIALIZE_PARAMS init{}; init.version = init_ver;
-    init.encodeGUID = NV_ENC_CODEC_H264_GUID; init.presetGUID = chosen_preset;
+    init.encodeGUID = encode_guid; init.presetGUID = chosen_preset;
     init.encodeWidth = w; init.encodeHeight = h; init.darWidth = w; init.darHeight = h;
     init.frameRateNum = fps; init.frameRateDen = 1; init.enablePTD = 1;
     init.encodeConfig = &config;
     init.tuningInfo = use_tuning ? NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY : NV_ENC_TUNING_INFO_UNDEFINED;
     NVENCSTATUS init_status = api.nvEncInitializeEncoder(session, &init);
     if (init_status != NV_ENC_SUCCESS) {
-        // Retry with conservative High/Baseline parameters on P1 if an older driver rejects P4/two-pass.
+        // Retry with conservative parameters on P1 if an older driver rejects P4/two-pass.
         if (chosen_preset != NV_ENC_PRESET_P1_GUID) {
             chosen_preset = NV_ENC_PRESET_P1_GUID;
             init.presetGUID = chosen_preset;
             preset_status = (use_tuning && api.nvEncGetEncodePresetConfigEx)
-                ? api.nvEncGetEncodePresetConfigEx(session, NV_ENC_CODEC_H264_GUID, chosen_preset,
+                ? api.nvEncGetEncodePresetConfigEx(session, encode_guid, chosen_preset,
                     NV_ENC_TUNING_INFO_ULTRA_LOW_LATENCY, &preset)
                 : NV_ENC_ERR_UNSUPPORTED_PARAM;
             if (preset_status != NV_ENC_SUCCESS) {
                 use_tuning = false;
                 init.tuningInfo = NV_ENC_TUNING_INFO_UNDEFINED;
-                api.nvEncGetEncodePresetConfig(session, NV_ENC_CODEC_H264_GUID, chosen_preset, &preset);
+                api.nvEncGetEncodePresetConfig(session, encode_guid, chosen_preset, &preset);
             }
         }
         config = preset.presetCfg;
@@ -208,13 +246,10 @@ bool initialize(Encoder* encoder, ID3D11Device* device, uint32_t w, uint32_t h,
         rate_control(config, bitrate, fps);
         config.rcParams.enableLookahead = 0;
         config.rcParams.lowDelayKeyFrameScale = 0;
-        config.encodeCodecConfig.h264Config.idrPeriod = config.gopLength;
-        config.encodeCodecConfig.h264Config.repeatSPSPPS = 1;
-        config.encodeCodecConfig.h264Config.level = NV_ENC_LEVEL_H264_51;
-        configure_h264_quality(config, false);
+        configure_codec_quality(config, codec, false);
         init_status = api.nvEncInitializeEncoder(session, &init);
     }
-    NV_CHECK(init_status, "Initialize H264 encoder");
+    NV_CHECK(init_status, "Initialize hardware encoder");
     encoder->config = config; encoder->init = init; encoder->init.encodeConfig = &encoder->config;
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = w; desc.Height = h; desc.MipLevels = 1; desc.ArraySize = 1;
@@ -254,7 +289,7 @@ bool encode(Encoder* encoder, ID3D11Texture2D* source, uint64_t timestamp, bool 
     NV_CHECK(api.nvEncEncodePicture(session, &picture), "Encode GPU image");
     NV_ENC_LOCK_BITSTREAM lock{}; lock.version = struct_version(encoder->api_version, 1, !encoder->legacy_v11); lock.outputBitstream = encoder->bitstream;
     NV_CHECK(api.nvEncLockBitstream(session, &lock), "Read H264 output");
-    *key = lock.pictureType == NV_ENC_PIC_TYPE_IDR ? 1 : 0;
+    *key = (lock.pictureType == NV_ENC_PIC_TYPE_IDR || (encoder->codec == 2 && lock.pictureType == NV_ENC_PIC_TYPE_I)) ? 1 : 0;
     bool valid = lock.bitstreamSizeInBytes > 0 && lock.bitstreamSizeInBytes <= 16 * 1024 * 1024;
     if (valid && lock.bitstreamSizeInBytes > encoder->capacity) {
         auto bytes = static_cast<uint8_t*>(HeapAlloc(GetProcessHeap(), 0, lock.bitstreamSizeInBytes));
@@ -276,14 +311,47 @@ bool encode(Encoder* encoder, ID3D11Texture2D* source, uint64_t timestamp, bool 
 extern "C" int p2_nvenc_probe(char* error, size_t size) noexcept {
     Encoder encoder{}; bool result = load(&encoder, error, size); cleanup(&encoder); return result ? 1 : 0;
 }
-extern "C" void* p2_nvenc_create(void* device, uint32_t width, uint32_t height, uint32_t fps, uint32_t bitrate,
+extern "C" uint32_t p2_nvenc_probe_codecs(void* device) noexcept {
+    if (!device) return 0;
+    Encoder encoder{};
+    char err[64]{};
+    if (!load(&encoder, err, sizeof(err))) { cleanup(&encoder); return 0; }
+    NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS open{};
+    open.version = struct_version(encoder.api_version, 1);
+    open.device = device;
+    open.deviceType = NV_ENC_DEVICE_TYPE_DIRECTX;
+    open.apiVersion = encoder.api_version;
+    uint32_t mask = 0;
+    if (encoder.api.nvEncOpenEncodeSessionEx(&open, &encoder.session) == NV_ENC_SUCCESS) {
+        uint32_t count = 0;
+        if (encoder.api.nvEncGetEncodeGUIDCount(encoder.session, &count) == NV_ENC_SUCCESS && count > 0) {
+            if (count > 32) count = 32;
+            GUID guids[32]{};
+            uint32_t written = 0;
+            if (encoder.api.nvEncGetEncodeGUIDs(encoder.session, guids, count, &written) == NV_ENC_SUCCESS) {
+                for (uint32_t i = 0; i < written; ++i) {
+                    if (same_guid(guids[i], NV_ENC_CODEC_H264_GUID)) mask |= 1u;
+                    else if (same_guid(guids[i], NV_ENC_CODEC_HEVC_GUID)) mask |= 2u;
+                    else if (!encoder.legacy_v11 && same_guid(guids[i], NV_ENC_CODEC_AV1_GUID)) mask |= 4u;
+                }
+            }
+        }
+    }
+    cleanup(&encoder);
+    return mask;
+}
+extern "C" void* p2_nvenc_create_codec(void* device, uint32_t codec, uint32_t width, uint32_t height, uint32_t fps, uint32_t bitrate,
     char* error, size_t size) noexcept {
     auto encoder = static_cast<Encoder*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(Encoder)));
     if (!encoder) { error_text(error, size, "NVENC session allocation failed"); return nullptr; }
-    if (!initialize(encoder, static_cast<ID3D11Device*>(device), width, height, fps, bitrate, error, size)) {
+    if (!initialize(encoder, static_cast<ID3D11Device*>(device), codec, width, height, fps, bitrate, error, size)) {
         cleanup(encoder); HeapFree(GetProcessHeap(), 0, encoder); return nullptr;
     }
     return encoder;
+}
+extern "C" void* p2_nvenc_create(void* device, uint32_t width, uint32_t height, uint32_t fps, uint32_t bitrate,
+    char* error, size_t size) noexcept {
+    return p2_nvenc_create_codec(device, 0, width, height, fps, bitrate, error, size);
 }
 extern "C" int p2_nvenc_encode(void* handle, void* texture, uint64_t timestamp, int force_key,
     const uint8_t** bytes, size_t* len, int* key, char* error, size_t size) noexcept {

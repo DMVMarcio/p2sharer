@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "网络诊断",
   "diagnostics.shortcuts.performance": "性能诊断",
   "settings.windowDxgiFallbackTitle": "Vulkan 与全屏窗口兼容模式",
-  "settings.windowDxgiFallbackHint": "在 AMD 显卡上共享全屏或无边框窗口时改用显示输出捕获，避免画面黑屏。"
+  "settings.windowDxgiFallbackHint": "在 AMD 显卡上共享全屏或无边框窗口时改用显示输出捕获，避免画面黑屏。",
+  "settings.videoCodecLabel": "视频编码格式",
+  "settings.videoCodecAuto": "自动（优先房间共同支持的最高格式）",
+  "settings.videoCodecH264": "H.264（通用）"
 }

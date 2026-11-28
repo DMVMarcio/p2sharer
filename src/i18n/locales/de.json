@@ -2172,5 +2172,8 @@
   "diagnostics.shortcuts.network": "Netzwerkdiagnose",
   "diagnostics.shortcuts.performance": "Leistungsdiagnose",
   "settings.windowDxgiFallbackTitle": "Fensterkompatibilität für Vulkan und Vollbild",
-  "settings.windowDxgiFallbackHint": "Nutzt die Anzeigeausgabe-Aufnahme für Vollbild- oder rahmenlose Fenster auf AMD-GPUs, um schwarze Bildschirme zu vermeiden."
+  "settings.windowDxgiFallbackHint": "Nutzt die Anzeigeausgabe-Aufnahme für Vollbild- oder rahmenlose Fenster auf AMD-GPUs, um schwarze Bildschirme zu vermeiden.",
+  "settings.videoCodecLabel": "Videocodec",
+  "settings.videoCodecAuto": "Automatisch (bester gemeinsamer Codec)",
+  "settings.videoCodecH264": "H.264 (Universell)"
 }
