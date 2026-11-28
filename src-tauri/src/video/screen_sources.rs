@@ -2923,14 +2923,20 @@ pub fn start_capture_session(
     {
         let mut flags = CaptureFlags {
             lifecycle: Arc::new(CaptureLifecycle::new()),
-            prefer_dxgi: Arc::new(AtomicBool::new(match std::env::var("P2SHARER_CAPTURE_BACKEND").as_deref() {
-                Ok("wgc") => false, Ok("dxgi") => true,
-                _ => !windows_capture::graphics_capture_api::GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false),
-            })),
+            // Prefer DXGI Desktop Duplication for monitor capture with cursor across
+            // Windows 10 and 11 so fullscreen/Vulkan Direct Flip (MPO) games are
+            // captured without black frames; unsupported setups fall back to WGC.
+            prefer_dxgi: Arc::new(AtomicBool::new(!matches!(
+                std::env::var("P2SHARER_CAPTURE_BACKEND").as_deref(),
+                Ok("wgc")
+            ))),
             nvenc_sequence: Arc::new(std::sync::atomic::AtomicU32::new(0)),
-            try_nvenc, try_mf,
+            try_nvenc,
+            try_mf,
             session_id: session_id.clone(),
-            nvenc_enabled: nvenc_enabled.clone(), nvenc_keyframe: nvenc_keyframe.clone(), nvenc_bitrate: nvenc_bitrate.clone(),
+            nvenc_enabled: nvenc_enabled.clone(),
+            nvenc_keyframe: nvenc_keyframe.clone(),
+            nvenc_bitrate: nvenc_bitrate.clone(),
             consumers_active: consumers_active.clone(),
             native_route_count: native_route_count.clone(),
             delivery: delivery.clone(),

@@ -70,15 +70,15 @@ When capture devices output 5.1, 7.1, or other multi-channel audio:
 settings for either windows or monitors, including supervisor restarts. Windows 10
 desktop build 19045 supports WGC but lacks `IsBorderRequired` (introduced in build
 20348). Requesting `WithoutBorder` on that system aborts WGC initialization and
-unnecessarily selects xcap/JPEG, losing GPU scaling and native encoding. Unsupported
-properties retain OS defaults. `start_gpu_capture` prefers DXGI Desktop Duplication
-for monitor sharing on systems without the optional border property. It matches
-the selected HMONITOR to its DXGI output and creates the device on that output's
-adapter. `video_dxgi.rs` converts BGRA to RGBA, restores display rotation and draws
-color, masked-color and monochrome cursors on the GPU. Only pointer bitmaps cross
-the CPU. The shared texture processor retains scaling, native encoders, pacing,
+unnecessarily selects xcap/JPEG, losing GPU scaling and native encoding. Unsupported properties retain OS defaults. `start_gpu_capture` prefers DXGI Desktop
+Duplication for monitor sharing with cursor enabled across Windows 10 and 11 (avoiding
+both the Windows 10 WGC capture border and Windows 11 Vulkan Direct Flip / MPO black
+frames). It matches the selected HMONITOR to its DXGI output and creates the device on
+that output's adapter. `video_dxgi.rs` converts BGRA to RGBA, restores display rotation
+and draws color, masked-color and monochrome cursors on the GPU. Only pointer bitmaps
+cross the CPU. The shared texture processor retains scaling, native encoders, pacing,
 load feedback and JPEG fallback. Windows, hidden-cursor sessions and unsupported
-duplication use WGC; those Windows 10 sessions may still show the OS capture border.
+duplication fall back to WGC; those Windows 10 sessions may still show the OS capture border.
 `P2SHARER_CAPTURE_BACKEND=wgc|dxgi` selects a diagnostic preference, without bypassing
 compatibility fallback. Access loss uses the existing desktop recovery supervisor;
 other duplication failures retire the producer and retry through WGC. Generic mode
