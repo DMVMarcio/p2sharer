@@ -21,20 +21,16 @@ import {
   type NativeEncoderSupport,
   type VideoCodecPreference,
 } from '../../../core/media/encoder_preferences';
-import { streamDrawingLimit, STREAM_DRAWING_MAX } from '../../../core/stream/stream_pointer';
-import { formatFrameRate } from '../../../core/media/media_streams';
+import { streamDrawingLimit } from '../../../core/stream/stream_pointer';
 import { Select } from '../../common/inputs/Select';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { invoke } from '../../../platform/commands.ts';
 import { useModal, modalManager } from '../../../hooks/useModal';
-import { useAppTheme, ACCENT_COLORS } from '../../../hooks/useAppTheme';
-import { ColorPalette } from '../../common/inputs/ColorPalette';
-import { BACKGROUND_PRESETS } from '../../../core/appearance/background_color';
+import { useAppTheme } from '../../../hooks/useAppTheme';
 import { roomService } from '../../../services/room_service';
 import { INITIAL_TRANSMISSION_DEFAULTS, stateStore } from '../../../core/state_store';
-import { soundEffects, SOUND_EVENTS, type SoundEvent } from '../../../ui/sound_effects';
+import { soundEffects } from '../../../ui/sound_effects';
 import { showToast } from '../../../hooks/useToast';
-import { ThemeMode } from '../../../core/types';
 import { EMOJI_PACKS, EmojiPack, getEmojiPack, saveEmojiPack } from '../../../core/emoji/emoji_preferences';
 import {
   getTransferSpeedUnit,
@@ -42,9 +38,6 @@ import {
   type TransferSpeedUnit,
 } from '../../../core/network/transfer_speed';
 import { EmojiGlyph } from '../../common/emoji/EmojiGlyph';
-import { RendezvousServerEditor } from '../../common/diagnostics/RendezvousServerEditor';
-import { NetworkDiagnosticsPanel } from '../../common/diagnostics/NetworkDiagnosticsPanel';
-import { PerformanceDiagnosticsPanel } from '../../common/diagnostics/PerformanceDiagnosticsPanel';
 import {
   loadRendezvousPreferences,
   saveRendezvousPreferences,
@@ -54,12 +47,16 @@ import { clearTurnFallbackCache, isValidTurnUrl, parseTurnUrls } from '../../../
 import { appUpdates } from '../../../services/app_updates';
 import { automaticUpdateChecks, betaUpdateChecks } from '../../../core/app_updates';
 import { ApplicationSettings } from './ApplicationSettings';
+import { AppearanceSettingsPane } from './AppearanceSettingsPane';
+import { AudioSettingsPane } from './AudioSettingsPane';
+import { StreamSettingsPane } from './StreamSettingsPane';
+import { RemoteControlSettingsPane } from './RemoteControlSettingsPane';
+import { NetworkSettingsPane } from './NetworkSettingsPane';
+import { DiagnosticsSettingsPane } from './DiagnosticsSettingsPane';
 import { useAppUpdates } from '../../../hooks/useAppUpdates';
 import { Keyboard, Mic, MonitorCog, ShieldCheck } from 'lucide-react';
 import { StatusNotice } from '../../common/feedback/StatusNotice';
 import { useRoom } from '../../../hooks/useRoom';
-import { VigemDriverBanner } from '../../common/VigemDriverBanner';
-import { RemoteControlPermissionBadges } from '../../common/RemoteControlPermissionBadges';
 import { loadRemoteControlHostDefaults, saveRemoteControlHostDefaults } from '../../../core/stream/remote_control';
 import { loadInputBindings, saveInputBindings } from '../../../core/ui/input_bindings';
 import { KeybindingsSettingsPane } from './KeybindingsSettingsPane';
@@ -69,48 +66,6 @@ import {
   saveVoicePreferences,
   type VoicePreferences,
 } from '../../../core/media/voice_preferences';
-
-const SOUND_LABELS: Record<SoundEvent, string> = {
-  get appStart() {
-    return t('sound.appStart');
-  },
-  get appStop() {
-    return t('sound.appStop');
-  },
-  get message() {
-    return t('message.c53540ce0e08');
-  },
-  get userJoin() {
-    return t('message.61593d3f4699');
-  },
-  get userLeave() {
-    return t('message.49d982c54975');
-  },
-  get screenShareStart() {
-    return t('message.ea5c1b034cf4');
-  },
-  get screenShareStop() {
-    return t('message.89eca8829730');
-  },
-  get watchStreamStart() {
-    return t('message.06e5a94f9aec');
-  },
-  get watchStreamStop() {
-    return t('message.470b862fbd07');
-  },
-  get voiceMute() {
-    return t('sound.voiceMute');
-  },
-  get voiceUnmute() {
-    return t('sound.voiceUnmute');
-  },
-  get voiceDeafen() {
-    return t('sound.voiceDeafen');
-  },
-  get voiceUndeafen() {
-    return t('sound.voiceUndeafen');
-  },
-};
 
 type SettingsTabId =
   | 'profile'
@@ -245,8 +200,6 @@ export const SettingsModal: React.FC = () => {
   const [drawingLimit, setDrawingLimit] = useState(() => stateStore.participantDrawingLimit);
   const [participantDrawings, setParticipantDrawings] = useState(() => stateStore.allowParticipantDrawings);
   const [participantPings, setParticipantPings] = useState(() => stateStore.allowParticipantPings);
-  const [streamOptionsTab, setStreamOptionsTab] = useState<'pointing' | 'advanced'>('advanced');
-  const streamOptionRefs = useRef<Partial<Record<'pointing' | 'advanced', HTMLButtonElement>>>({});
   const [encoder, setEncoder] = useState<EncoderPreference>(() => getEncoderPreference());
   const [encoderSupport, setEncoderSupport] = useState<NativeEncoderSupport | null>(null);
   const [videoCodec, setVideoCodec] = useState<VideoCodecPreference>(() => getVideoCodecPreference());
@@ -449,7 +402,6 @@ export const SettingsModal: React.FC = () => {
   };
 
   const panePresence = useContentPresence(activeTab);
-  const optionsPresence = useContentPresence(streamOptionsTab);
   const dialogRef = useModalDialogBehavior(closeModal, saving || profileBusy || isClosing, false);
 
   return (
@@ -820,247 +772,31 @@ export const SettingsModal: React.FC = () => {
 
             {/* TAB 2: APARÊNCIA */}
             {panePresence.value === 'appearance' && (
-              <div className="settings-tab-pane active" id="settings-pane-appearance">
-                <div className="settings-pane-header">
-                  <h3 className="settings-pane-title">{t('message.36ad11f3f98f')}</h3>
-                  <p className="settings-pane-desc">{t('message.024e4aad422c')}</p>
-                </div>
-
-                <div className="settings-row">
-                  <label className="settings-label">{t('message.fe873b85b31b')}</label>
-                  <div className="theme-mode-pills">
-                    {(['dark', 'light', 'system'] as ThemeMode[]).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className={`pill-btn ${themeMode === mode ? 'active' : ''}`}
-                        onClick={() => setThemeMode(mode)}
-                      >
-                        {mode === 'dark' && (
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                          >
-                            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                          </svg>
-                        )}
-                        {mode === 'light' && (
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                          >
-                            <circle cx="12" cy="12" r="4" />
-                            <path d="M12 2v2" />
-                            <path d="M12 20v2" />
-                            <path d="m4.93 4.93 1.41 1.41" />
-                            <path d="m17.66 17.66 1.41 1.41" />
-                            <path d="M2 12h2" />
-                            <path d="M20 12h2" />
-                            <path d="m6.34 17.66-1.41 1.41" />
-                            <path d="m19.07 4.93-1.41 1.41" />
-                          </svg>
-                        )}
-                        {mode === 'system' && (
-                          <svg
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                          >
-                            <rect width="20" height="14" x="2" y="3" rx="2" />
-                            <line x1="8" x2="16" y1="21" y2="21" />
-                            <line x1="12" x2="12" y1="17" y2="21" />
-                          </svg>
-                        )}
-                        <span>
-                          {mode === 'dark'
-                            ? t('message.fde8bb83362a')
-                            : mode === 'light'
-                              ? t('message.2f3e8dcc2464')
-                              : t('message.f150afd3c599')}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="settings-row background-settings">
-                  <span className="settings-label">{t('appearance.background')}</span>
-                  <p className="settings-pane-desc">{t('appearance.backgroundDescription')}</p>
-                  <ColorPalette
-                    id="background-colors-palette"
-                    variant="tile"
-                    label={t('appearance.background')}
-                    value={backgroundColor}
-                    onChange={setBackgroundColor}
-                    presets={BACKGROUND_PRESETS.map((preset) => ({
-                      value: preset.id,
-                      label: t(`appearance.backgrounds.${preset.id}`),
-                      color:
-                        preset[
-                          themeMode === 'light' ||
-                          (themeMode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches)
-                            ? 'light'
-                            : 'dark'
-                        ],
-                    }))}
-                  />
-                </div>
-
-                <div className="settings-row">
-                  <label className="settings-label">{t('message.d0bc3fef4a6e')}</label>
-                  <ColorPalette
-                    id="accent-colors-palette"
-                    label={t('message.d0bc3fef4a6e')}
-                    value={accentColor}
-                    onChange={setAccentColor}
-                    presets={ACCENT_COLORS.map((item) => ({ value: item.id, color: item.color, label: item.label }))}
-                  />
-                </div>
-
-                <div className="settings-row">
-                  <label className="settings-switch-row" htmlFor="settings-animations-enabled">
-                    <div className="settings-switch-label-group">
-                      <span className="settings-switch-title">{t('appearance.animations.title')}</span>
-                      <span className="settings-switch-subtitle">{t('appearance.animations.description')}</span>
-                    </div>
-                    <div className="modern-switch">
-                      <input
-                        autoComplete="off"
-                        type="checkbox"
-                        id="settings-animations-enabled"
-                        checked={animationsEnabled}
-                        disabled={saving || profileBusy}
-                        onChange={(event) => setAnimationsEnabled(event.target.checked)}
-                      />
-                      <span className="switch-slider" />
-                    </div>
-                  </label>
-                  <label className="settings-switch-row" htmlFor="settings-visual-effects-enabled">
-                    <div className="settings-switch-label-group">
-                      <span className="settings-switch-title">{t('appearance.visualEffects.title')}</span>
-                      <span className="settings-switch-subtitle">{t('appearance.visualEffects.description')}</span>
-                    </div>
-                    <div className="modern-switch">
-                      <input
-                        autoComplete="off"
-                        type="checkbox"
-                        id="settings-visual-effects-enabled"
-                        checked={visualEffectsEnabled}
-                        disabled={saving || profileBusy}
-                        onChange={(event) => setVisualEffectsEnabled(event.target.checked)}
-                      />
-                      <span className="switch-slider" />
-                    </div>
-                  </label>
-                </div>
-              </div>
+              <AppearanceSettingsPane
+                themeMode={themeMode}
+                onThemeModeChange={setThemeMode}
+                backgroundColor={backgroundColor}
+                onBackgroundColorChange={setBackgroundColor}
+                accentColor={accentColor}
+                onAccentColorChange={setAccentColor}
+                animationsEnabled={animationsEnabled}
+                onAnimationsEnabledChange={setAnimationsEnabled}
+                visualEffectsEnabled={visualEffectsEnabled}
+                onVisualEffectsEnabledChange={setVisualEffectsEnabled}
+                disabled={saving || profileBusy}
+              />
             )}
 
             {/* Sound settings */}
             {panePresence.value === 'audio' && (
-              <div className="settings-tab-pane active" id="settings-pane-audio">
-                <div className="settings-pane-header">
-                  <h3 className="settings-pane-title">{t('message.a11f1b879793')}</h3>
-                  <p className="settings-pane-desc">{t('message.280e594ece53')}</p>
-                </div>
-
-                <div className="settings-row">
-                  <label className="settings-switch-row" htmlFor="settings-check-sfx-enabled">
-                    <div className="settings-switch-label-group">
-                      <span className="settings-switch-title">{t('message.6df7357b9eee')}</span>
-                      <span className="settings-switch-subtitle">{t('message.b10e15979020')}</span>
-                    </div>
-                    <div className="modern-switch">
-                      <input
-                        autoComplete="off"
-                        type="checkbox"
-                        id="settings-check-sfx-enabled"
-                        checked={sfxEnabled}
-                        onChange={(e) => setSfxEnabled(e.target.checked)}
-                      />
-                      <span className="switch-slider"></span>
-                    </div>
-                  </label>
-                </div>
-
-                <div className="settings-row" id="settings-sfx-volume-row">
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: '6px',
-                    }}
-                  >
-                    <label className="settings-label" htmlFor="settings-slider-sfx-volume" style={{ marginBottom: 0 }}>
-                      {t('common.volumeLabel')}
-                    </label>
-                    <span
-                      id="settings-sfx-volume-label"
-                      style={{
-                        fontSize: '13px',
-                        fontWeight: 700,
-                        fontFamily: 'var(--font-mono)',
-                        color: 'var(--accent-color)',
-                      }}
-                    >
-                      {sfxVolume}%
-                    </span>
-                  </div>
-                  <div className="settings-slider-container">
-                    <input
-                      autoComplete="off"
-                      type="range"
-                      id="settings-slider-sfx-volume"
-                      min="0"
-                      max="100"
-                      value={sfxVolume}
-                      className="settings-slider-input"
-                      onChange={(e) => setSfxVolume(parseInt(e.target.value, 10))}
-                    />
-                  </div>
-                </div>
-
-                <div className="settings-sound-events">
-                  {SOUND_EVENTS.map((event) => (
-                    <div className="settings-sound-event" key={event}>
-                      <label className="settings-switch-row" htmlFor={`settings-sound-${event}`}>
-                        <span className="settings-switch-title">{SOUND_LABELS[event]}</span>
-                        <div className="modern-switch">
-                          <input
-                            autoComplete="off"
-                            type="checkbox"
-                            id={`settings-sound-${event}`}
-                            checked={soundEvents[event]}
-                            disabled={!sfxEnabled}
-                            onChange={(e) => setSoundEvents((current) => ({ ...current, [event]: e.target.checked }))}
-                          />
-                          <span className="switch-slider" />
-                        </div>
-                      </label>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline"
-                        aria-label={t('message.a93982492cdc', { v0: SOUND_LABELS[event] })}
-                        onClick={() => soundEffects.preview(event, sfxVolume / 100)}
-                      >
-                        {t('message.76a30e43448f')}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <AudioSettingsPane
+                sfxEnabled={sfxEnabled}
+                onSfxEnabledChange={setSfxEnabled}
+                sfxVolume={sfxVolume}
+                onSfxVolumeChange={setSfxVolume}
+                soundEvents={soundEvents}
+                onSoundEventChange={(event, enabled) => setSoundEvents((current) => ({ ...current, [event]: enabled }))}
+              />
             )}
 
             {/* TAB 4: COMUNICAÇÃO */}
@@ -1074,463 +810,49 @@ export const SettingsModal: React.FC = () => {
 
             {/* TAB 5: TRANSMISSÃO */}
             {panePresence.value === 'stream' && (
-              <div className="settings-tab-pane active" id="settings-pane-stream">
-                <div className="settings-pane-header">
-                  <h3 className="settings-pane-title">{t('message.ff7b5832d9e8')}</h3>
-                  <p className="settings-pane-desc">{t('message.b1d138672f98')}</p>
-                </div>
-
-                {isTauri() && (
-                  <label className="settings-switch-row" htmlFor="settings-remember-transmission">
-                    <div className="settings-switch-label-group">
-                      <span className="settings-switch-title">{t('message.fc0ae2308590')}</span>
-                      <span className="settings-switch-subtitle">{t('message.90555aabe768')}</span>
-                    </div>
-                    <div className="modern-switch">
-                      <input
-                        autoComplete="off"
-                        type="checkbox"
-                        id="settings-remember-transmission"
-                        checked={rememberTransmissionSettings}
-                        onChange={(event) => setRememberTransmissionSettings(event.target.checked)}
-                      />
-                      <span className="switch-slider" />
-                    </div>
-                  </label>
-                )}
-
-                <div className="settings-row-grid">
-                  <div className="settings-col">
-                    <label className="settings-label" htmlFor="settings-default-resolution">
-                      {t('message.89cda7dbc708')}
-                    </label>
-                    <Select
-                      id="settings-default-resolution"
-                      className="select-input-sm"
-                      value={defaultRes}
-                      onValueChange={(value) => {
-                        const newRes = value;
-                        setDefaultRes(newRes);
-                        setDefaultBitrate(String(stateStore.getDefaultBitrateForResolution(newRes)));
-                      }}
-                      options={[
-                        ...(!['4k', '1440p', '1080p', '720p', '480p', '360p'].includes(defaultRes)
-                          ? [
-                              {
-                                value: defaultRes,
-                                get label() {
-                                  return t('message.d935ef3eb315', { v0: defaultRes });
-                                },
-                              },
-                            ]
-                          : []),
-                        { value: '4k', label: '4K (3840x2160)' },
-                        { value: '1440p', label: '1440p 2K' },
-                        { value: '1080p', label: '1080p Full HD' },
-                        { value: '720p', label: '720p HD' },
-                        { value: '480p', label: '480p SD' },
-                        {
-                          value: '360p',
-                          get label() {
-                            return t('message.7e20ddcbeb68');
-                          },
-                        },
-                      ]}
-                    />
-                  </div>
-
-                  <div className="settings-col">
-                    <label className="settings-label" htmlFor="settings-default-fps">
-                      {t('message.d4b20c1d2e76')}
-                    </label>
-                    <Select
-                      id="settings-default-fps"
-                      className="select-input-sm"
-                      value={defaultFps}
-                      onValueChange={(value) => setDefaultFps(value)}
-                      options={[
-                        ...(!['120', '60', '30', '15'].includes(defaultFps)
-                          ? [
-                              {
-                                value: defaultFps,
-                                get label() {
-                                  return t('message.d6a871b4aca9', { v0: formatFrameRate(Number(defaultFps)) });
-                                },
-                              },
-                            ]
-                          : []),
-                        { value: '120', label: '120 FPS' },
-                        { value: '60', label: '60 FPS' },
-                        { value: '30', label: '30 FPS' },
-                        { value: '15', label: '15 FPS' },
-                      ]}
-                    />
-                  </div>
-
-                  <div className="settings-col">
-                    <label className="settings-label" htmlFor="settings-default-bitrate">
-                      {t('message.1ab0b9ee51f6')}
-                    </label>
-                    <Select
-                      id="settings-default-bitrate"
-                      className="select-input-sm"
-                      value={defaultBitrate}
-                      onValueChange={(value) => setDefaultBitrate(value)}
-                      options={[
-                        {
-                          value: '35000',
-                          get label() {
-                            return t('message.f42ed6bc24b2');
-                          },
-                        },
-                        {
-                          value: '25000',
-                          get label() {
-                            return t('message.cb779830263e');
-                          },
-                        },
-                        {
-                          value: '15000',
-                          get label() {
-                            return t('message.f92750a3986c');
-                          },
-                        },
-                        {
-                          value: '8000',
-                          get label() {
-                            return t('message.f1deac202d7a');
-                          },
-                        },
-                        { value: '3000', label: '3 Mbps' },
-                        { value: '1000', label: '1 Mbps' },
-                      ]}
-                    />
-                  </div>
-
-                  {isTauri() && (
-                    <div className="settings-col">
-                      <label className="settings-label" htmlFor="settings-default-quality">
-                        {t('message.c3d090c6e04f')}
-                      </label>
-                      <Select
-                        id="settings-default-quality"
-                        className="select-input-sm"
-                        value={defaultQuality}
-                        onValueChange={(value) => setDefaultQuality(value)}
-                        options={[
-                          {
-                            value: '95',
-                            get label() {
-                              return t('message.f11b8650575e');
-                            },
-                          },
-                          {
-                            value: '90',
-                            get label() {
-                              return t('message.41bd9b5558ed');
-                            },
-                          },
-                          {
-                            value: '85',
-                            get label() {
-                              return t('message.0254f0dbf2af');
-                            },
-                          },
-                          {
-                            value: '75',
-                            get label() {
-                              return t('message.9df00552db6a');
-                            },
-                          },
-                        ]}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {isTauri() && (
-                  <div className="settings-row">
-                    <div
-                      className="sidebar-tabs settings-subtabs"
-                      role="tablist"
-                      aria-label={t('message.f45b43b042cf')}
-                    >
-                      {(['advanced', 'pointing'] as const).map((tab) => (
-                        <button
-                          key={tab}
-                          type="button"
-                          ref={(element) => {
-                            if (element) streamOptionRefs.current[tab] = element;
-                            else delete streamOptionRefs.current[tab];
-                          }}
-                          className={`tab-btn ${streamOptionsTab === tab ? 'active' : ''}`}
-                          role="tab"
-                          id={`stream-options-${tab}`}
-                          aria-selected={streamOptionsTab === tab}
-                          aria-controls={`stream-options-panel-${tab}`}
-                          tabIndex={streamOptionsTab === tab ? 0 : -1}
-                          onClick={() => setStreamOptionsTab(tab)}
-                          onKeyDown={(event) => {
-                            if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-                              event.preventDefault();
-                              const next =
-                                event.key === 'Home'
-                                  ? 'advanced'
-                                  : event.key === 'End'
-                                    ? 'pointing'
-                                    : tab === 'pointing'
-                                      ? 'advanced'
-                                      : 'pointing';
-                              setStreamOptionsTab(next);
-                              streamOptionRefs.current[next]?.focus();
-                            }
-                          }}
-                        >
-                          {tab === 'pointing' ? t('message.fc4d44253740') : t('message.5427a20ed7f7')}
-                        </button>
-                      ))}
-                    </div>
-                    {optionsPresence.value === 'pointing' && (
-                      <div
-                        key={optionsPresence.value}
-                        className={`settings-row settings-options-panel content-transition ${optionsPresence.closing ? 'content-exiting' : ''}`}
-                        inert={optionsPresence.closing || undefined}
-                        aria-hidden={optionsPresence.closing || undefined}
-                        role="tabpanel"
-                        id="stream-options-panel-pointing"
-                        aria-labelledby="stream-options-pointing"
-                      >
-                        {[
-                          {
-                            id: 'participant-cursors',
-                            get label() {
-                              return t('message.0cdd1ad3fe1c');
-                            },
-                            description: t('message.6052f362cfdc'),
-                            checked: participantCursors,
-                            change: setParticipantCursors,
-                          },
-                          {
-                            id: 'participant-drawings',
-                            get label() {
-                              return t('message.cda3e4551d5a');
-                            },
-                            description: t('message.2254b260a6cc'),
-                            checked: participantDrawings,
-                            change: setParticipantDrawings,
-                          },
-                          {
-                            id: 'participant-pings',
-                            get label() {
-                              return t('message.ee4c7260df68');
-                            },
-                            description: t('message.865d9327256a'),
-                            checked: participantPings,
-                            change: setParticipantPings,
-                          },
-                        ].map((option) => (
-                          <label className="settings-switch-row" htmlFor={option.id} key={option.id}>
-                            <div className="settings-switch-label-group">
-                              <span className="settings-switch-title">{option.label}</span>
-                              <span className="settings-switch-subtitle">{option.description}</span>
-                            </div>
-                            <div className="modern-switch">
-                              <input
-                                autoComplete="off"
-                                type="checkbox"
-                                id={option.id}
-                                checked={option.checked}
-                                disabled={option.id !== 'participant-cursors' && !participantCursors}
-                                onChange={(event) => option.change(event.target.checked)}
-                              />
-                              <span className="switch-slider" />
-                            </div>
-                          </label>
-                        ))}
-                        <div className="settings-row">
-                          <label className="settings-label" htmlFor="settings-drawing-limit">
-                            {t('message.0156c3e1a240')} <output>{drawingLimit}</output>
-                          </label>
-                          <div className="settings-slider-container">
-                            <input
-                              autoComplete="off"
-                              type="range"
-                              id="settings-drawing-limit"
-                              min={1}
-                              max={STREAM_DRAWING_MAX}
-                              step={1}
-                              className="settings-slider-input"
-                              value={drawingLimit}
-                              disabled={!participantCursors || !participantDrawings}
-                              onChange={(event) => setDrawingLimit(streamDrawingLimit(Number(event.target.value)))}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    {optionsPresence.value === 'advanced' && (
-                      <div
-                        key={optionsPresence.value}
-                        className={`settings-row settings-options-panel content-transition ${optionsPresence.closing ? 'content-exiting' : ''}`}
-                        inert={optionsPresence.closing || undefined}
-                        aria-hidden={optionsPresence.closing || undefined}
-                        role="tabpanel"
-                        id="stream-options-panel-advanced"
-                        aria-labelledby="stream-options-advanced"
-                      >
-                        <div className="settings-row">
-                          <label className="settings-label" htmlFor="settings-video-encoder">
-                            {t('message.e13520183b92')}
-                          </label>
-                          <Select
-                            id="settings-video-encoder"
-                            className="select-input-sm"
-                            value={encoder}
-                            disabled={!isTauri() || !encoderProbeDone}
-                            onValueChange={(value) => setEncoder(value as EncoderPreference)}
-                            options={[
-                              {
-                                value: 'auto',
-                                get label() {
-                                  return t('message.2e0fd9488d50');
-                                },
-                              },
-                              {
-                                value: 'generic',
-                                get label() {
-                                  return t('message.f574fa78f3a3');
-                                },
-                              },
-                              ...(encoderSupport?.driver_api_available
-                                ? [{ value: 'nvenc', label: 'NVIDIA NVENC' }]
-                                : []),
-                            ]}
-                          />
-                        </div>
-                        {(encoderSupport?.supported_codecs?.includes('hevc') ||
-                          encoderSupport?.supported_codecs?.includes('av1')) && (
-                          <div className="settings-row">
-                            <label className="settings-label" htmlFor="settings-video-codec">
-                              {t('settings.videoCodecLabel')}
-                            </label>
-                            <Select
-                              id="settings-video-codec"
-                              className="select-input-sm"
-                              value={videoCodec}
-                              disabled={!isTauri() || !encoderProbeDone}
-                              onValueChange={(value) => setVideoCodec(value as VideoCodecPreference)}
-                              options={[
-                                { value: 'auto', label: t('settings.videoCodecAuto') },
-                                { value: 'h264', label: t('settings.videoCodecH264') },
-                                ...(encoderSupport?.supported_codecs?.includes('hevc')
-                                  ? [{ value: 'hevc', label: 'H.265 / HEVC' }]
-                                  : []),
-                                ...(encoderSupport?.supported_codecs?.includes('av1')
-                                  ? [{ value: 'av1', label: 'AV1' }]
-                                  : []),
-                              ]}
-                            />
-                          </div>
-                        )}
-                        <label className="settings-switch-row" htmlFor="settings-check-cursor">
-                          <div className="settings-switch-label-group">
-                            <span className="settings-switch-title">{t('message.dc0fc785c2e0')}</span>
-                            <span className="settings-switch-subtitle">{t('message.792b3073212b')}</span>
-                          </div>
-                          <div className="modern-switch">
-                            <input
-                              autoComplete="off"
-                              type="checkbox"
-                              id="settings-check-cursor"
-                              checked={defaultCursor}
-                              onChange={(e) => setDefaultCursor(e.target.checked)}
-                            />
-                            <span className="switch-slider"></span>
-                          </div>
-                        </label>
-                        {encoderSupport?.window_dxgi_fallback_eligible && (
-                          <label className="settings-switch-row" htmlFor="settings-window-dxgi-fallback">
-                            <div className="settings-switch-label-group">
-                              <span className="settings-switch-title">{t('settings.windowDxgiFallbackTitle')}</span>
-                              <span className="settings-switch-subtitle">{t('settings.windowDxgiFallbackHint')}</span>
-                            </div>
-                            <div className="modern-switch">
-                              <input
-                                autoComplete="off"
-                                type="checkbox"
-                                id="settings-window-dxgi-fallback"
-                                checked={windowDxgiFallback}
-                                onChange={(e) => setWindowDxgiFallback(e.target.checked)}
-                              />
-                              <span className="switch-slider"></span>
-                            </div>
-                          </label>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <PerformanceDiagnosticsPanel />
-              </div>
+              <StreamSettingsPane
+                rememberTransmissionSettings={rememberTransmissionSettings}
+                onRememberTransmissionSettingsChange={setRememberTransmissionSettings}
+                defaultRes={defaultRes}
+                onDefaultResChange={setDefaultRes}
+                defaultFps={defaultFps}
+                onDefaultFpsChange={setDefaultFps}
+                defaultBitrate={defaultBitrate}
+                onDefaultBitrateChange={setDefaultBitrate}
+                defaultQuality={defaultQuality}
+                onDefaultQualityChange={setDefaultQuality}
+                defaultCursor={defaultCursor}
+                onDefaultCursorChange={setDefaultCursor}
+                participantCursors={participantCursors}
+                onParticipantCursorsChange={setParticipantCursors}
+                participantDrawings={participantDrawings}
+                onParticipantDrawingsChange={setParticipantDrawings}
+                participantPings={participantPings}
+                onParticipantPingsChange={setParticipantPings}
+                drawingLimit={drawingLimit}
+                onDrawingLimitChange={setDrawingLimit}
+                encoder={encoder}
+                onEncoderChange={setEncoder}
+                encoderSupport={encoderSupport}
+                encoderProbeDone={encoderProbeDone}
+                videoCodec={videoCodec}
+                onVideoCodecChange={setVideoCodec}
+                windowDxgiFallback={windowDxgiFallback}
+                onWindowDxgiFallbackChange={setWindowDxgiFallback}
+              />
             )}
 
             {/* TAB: CONTROLE REMOTO */}
             {panePresence.value === 'remoteControl' && (
-              <div className="settings-tab-pane active" id="settings-pane-remote-control">
-                <div className="settings-pane-header">
-                  <h3 className="settings-pane-title">{t('remoteControl.settingsTitle')}</h3>
-                  <p className="settings-pane-desc">{t('remoteControl.settingsDesc')}</p>
-                </div>
-
-                <label className="settings-switch-row" htmlFor="settings-rc-host-priority">
-                  <div className="settings-switch-label-group">
-                    <span className="settings-switch-title">{t('remoteControl.hostPriorityToggle')}</span>
-                    <span className="settings-switch-subtitle">{t('remoteControl.hostPriorityToggleHint')}</span>
-                  </div>
-                  <div className="modern-switch">
-                    <input
-                      autoComplete="off"
-                      type="checkbox"
-                      id="settings-rc-host-priority"
-                      checked={rcDefaults.hostPriorityEnabled}
-                      onChange={(event) =>
-                        setRcDefaults((prev) => ({ ...prev, hostPriorityEnabled: event.target.checked }))
-                      }
-                    />
-                    <span className="switch-slider" />
-                  </div>
-                </label>
-
-                <div className="settings-row remote-control-settings-section">
-                  <label className="settings-label">{t('remoteControl.defaultPermissionsTitle')}</label>
-                  <RemoteControlPermissionBadges
-                    mouseEnabled={rcDefaults.defaultMouseEnabled}
-                    keyboardEnabled={rcDefaults.defaultKeyboardEnabled}
-                    gamepadEnabled={rcDefaults.defaultGamepadEnabled}
-                    onToggle={(key, nextVal) => {
-                      const field =
-                        key === 'mouseEnabled'
-                          ? 'defaultMouseEnabled'
-                          : key === 'keyboardEnabled'
-                            ? 'defaultKeyboardEnabled'
-                            : 'defaultGamepadEnabled';
-                      setRcDefaults((prev) => ({ ...prev, [field]: nextVal }));
-                    }}
-                  />
-                </div>
-
-                <div className="settings-row remote-control-settings-section">
-                  <label className="settings-label">{t('remoteControl.vigemSectionTitle')}</label>
-                  <VigemDriverBanner
-                    driverAvailable={remoteControlGamepadDriverAvailable}
-                    installStage={remoteControlGamepadDriverInstallStage}
-                    needsReboot={remoteControlGamepadDriverNeedsReboot}
-                    onInstall={installRemoteControlGamepadDriver}
-                    onRecheck={recheckRemoteControlGamepadDriver}
-                    showReadyState
-                  />
-                </div>
-              </div>
+              <RemoteControlSettingsPane
+                rcDefaults={rcDefaults}
+                onChange={setRcDefaults}
+                driverAvailable={remoteControlGamepadDriverAvailable}
+                installStage={remoteControlGamepadDriverInstallStage}
+                needsReboot={remoteControlGamepadDriverNeedsReboot}
+                onInstall={installRemoteControlGamepadDriver}
+                onRecheck={recheckRemoteControlGamepadDriver}
+              />
             )}
 
             {/* TAB: ATALHOS E GAMEPAD */}
@@ -1545,209 +867,34 @@ export const SettingsModal: React.FC = () => {
 
             {/* TAB 5: REDE & TURN */}
             {panePresence.value === 'network' && (
-              <div className="settings-tab-pane active" id="settings-pane-network">
-                <div className="settings-pane-header">
-                  <h3 className="settings-pane-title">{t('message.da60254327a5')}</h3>
-                  <p className="settings-pane-desc">{t('message.56c0bef18e07')}</p>
-                </div>
-
-                <div className="settings-row">
-                  <label className="settings-switch-row" htmlFor="settings-network-turn-fallback">
-                    <div className="settings-switch-label-group">
-                      <span className="settings-switch-title">{t('privacy.turnFallbackTitle')}</span>
-                      <span className="settings-switch-subtitle">{t('privacy.turnFallbackDesc')}</span>
-                    </div>
-                    <div className="modern-switch">
-                      <input
-                        autoComplete="off"
-                        type="checkbox"
-                        id="settings-network-turn-fallback"
-                        checked={turnFallbackEnabled}
-                        disabled={saving || profileBusy}
-                        onChange={(event) => setTurnFallbackEnabled(event.target.checked)}
-                      />
-                      <span className="switch-slider" />
-                    </div>
-                  </label>
-                </div>
-
-                <div className="settings-row">
-                  <label className="settings-switch-row" htmlFor="settings-enable-turn">
-                    <div className="settings-switch-label-group">
-                      <span className="settings-switch-title">{t('message.4f24b84b085c')}</span>
-                      <span className="settings-switch-subtitle">{t('message.1f0bc36a803d')}</span>
-                    </div>
-                    <div className="modern-switch">
-                      <input
-                        autoComplete="off"
-                        type="checkbox"
-                        id="settings-enable-turn"
-                        checked={turnEnabled}
-                        onChange={(e) => setTurnEnabled(e.target.checked)}
-                      />
-                      <span className="switch-slider"></span>
-                    </div>
-                  </label>
-                </div>
-
-                {turnEnabled && (
-                  <div className="turn-config-box" id="turn-config-fields" style={{ display: 'flex' }}>
-                    <div className="settings-row">
-                      <label className="settings-label" htmlFor="settings-turn-url">
-                        {t('message.87949ccf803a')}
-                      </label>
-                      <textarea
-                        autoComplete="off"
-                        id="settings-turn-url"
-                        className="text-input-sm"
-                        rows={3}
-                        placeholder={t('message.4bfa478047d1')}
-                        value={turnUrl}
-                        onChange={(e) => setTurnUrl(e.target.value)}
-                      />
-                    </div>
-
-                    <div className="settings-row-grid settings-row-grid-2col">
-                      <div className="settings-col">
-                        <label className="settings-label" htmlFor="settings-turn-username">
-                          {t('message.e69e86de6c04')}
-                        </label>
-                        <input
-                          autoComplete="off"
-                          type="text"
-                          id="settings-turn-username"
-                          className="text-input-sm"
-                          placeholder={t('message.3ff4bbfe65d6')}
-                          value={turnUser}
-                          onChange={(e) => setTurnUser(e.target.value)}
-                        />
-                      </div>
-                      <div className="settings-col">
-                        <label className="settings-label" htmlFor="settings-turn-credential">
-                          {t('message.9c47a12d5703')}
-                        </label>
-                        <input
-                          autoComplete="off"
-                          type="password"
-                          id="settings-turn-credential"
-                          className="text-input-sm"
-                          placeholder="••••••••"
-                          value={turnCred}
-                          onChange={(e) => setTurnCred(e.target.value)}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="settings-row">
-                      <label className="settings-switch-row" htmlFor="settings-turn-force-relay">
-                        <div className="settings-switch-label-group">
-                          <span className="settings-switch-title">{t('message.3fa5703adf75')}</span>
-                          <span className="settings-switch-subtitle">{t('message.09e50e8c3aeb')}</span>
-                        </div>
-                        <div className="modern-switch">
-                          <input
-                            autoComplete="off"
-                            type="checkbox"
-                            id="settings-turn-force-relay"
-                            checked={turnForceRelay}
-                            onChange={(e) => setTurnForceRelay(e.target.checked)}
-                          />
-                          <span className="switch-slider"></span>
-                        </div>
-                      </label>
-                    </div>
-                  </div>
-                )}
-                <NetworkDiagnosticsPanel />
-                <div className="settings-pane-header rendezvous-header">
-                  <h3 className="settings-pane-title">{t('message.59b7d7c38320')}</h3>
-                  <p className="settings-pane-desc">{t('message.2cbfd880ac6f')}</p>
-                </div>
-                <RendezvousServerEditor preferences={rendezvousPreferences} onChange={setRendezvousPreferences} />
-              </div>
+              <NetworkSettingsPane
+                turnFallbackEnabled={turnFallbackEnabled}
+                onTurnFallbackEnabledChange={setTurnFallbackEnabled}
+                turnEnabled={turnEnabled}
+                onTurnEnabledChange={setTurnEnabled}
+                turnUrl={turnUrl}
+                onTurnUrlChange={setTurnUrl}
+                turnUser={turnUser}
+                onTurnUserChange={setTurnUser}
+                turnCred={turnCred}
+                onTurnCredChange={setTurnCred}
+                turnForceRelay={turnForceRelay}
+                onTurnForceRelayChange={setTurnForceRelay}
+                rendezvousPreferences={rendezvousPreferences}
+                onRendezvousPreferencesChange={setRendezvousPreferences}
+                disabled={saving || profileBusy}
+              />
             )}
 
             {/* TAB 6: DIAGNÓSTICO & LOGS */}
             {panePresence.value === 'diagnostics' && (
-              <div className="settings-tab-pane active" id="settings-pane-diagnostics">
-                <div className="settings-pane-header">
-                  <h3 className="settings-pane-title">{t('message.b750226b7613')}</h3>
-                  <p className="settings-pane-desc">{t('message.d8f3f3836074')}</p>
-                </div>
-
-                <div className="log-path-box">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="16" y1="13" x2="8" y2="13" />
-                    <line x1="16" y1="17" x2="8" y2="17" />
-                    <polyline points="10 9 9 9 8 9" />
-                  </svg>
-                  <span className="log-path-text" id="settings-log-path-text">
-                    {logPath}
-                  </span>
-                </div>
-
-                <div
-                  className="log-actions-row"
-                  style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}
-                >
-                  <button type="button" className="btn btn-sm btn-outline" onClick={handleOpenLatestLog}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                      <polyline points="15 3 21 3 21 9" />
-                      <line x1="10" y1="14" x2="21" y2="3" />
-                    </svg>
-                    <span>{t('message.27d6c20d47a8')}</span>
-                  </button>
-
-                  <button type="button" className="btn btn-sm btn-outline" onClick={handleOpenLogFolder}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span>{t('message.39b7a909f8f5')}</span>
-                  </button>
-
-                  <button type="button" className="btn btn-sm btn-outline btn-outline-danger" onClick={handleClearLog}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <polyline points="3 6 5 6 21 6" />
-                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      <line x1="10" y1="11" x2="10" y2="17" />
-                      <line x1="14" y1="11" x2="14" y2="17" />
-                    </svg>
-                    <span>{t('message.64ac69ca075b')}</span>
-                  </button>
-                </div>
-
-                <div className="settings-pane-header rendezvous-header">
-                  <h3 className="settings-pane-title">{t('diagnostics.shortcuts.title')}</h3>
-                  <p className="settings-pane-desc">{t('diagnostics.shortcuts.desc')}</p>
-                </div>
-                <div className="network-diagnostics-actions" style={{ flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline network-diagnostics-btn"
-                    onClick={() => handleOpenDiagnosticsShortcut('network', 'network-diagnostics-section')}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <circle cx="12" cy="12" r="10" />
-                      <path d="M2 12h20" />
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                    </svg>
-                    <span>{t('diagnostics.shortcuts.network')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline network-diagnostics-btn"
-                    onClick={() => handleOpenDiagnosticsShortcut('stream', 'performance-diagnostics-section')}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-                    </svg>
-                    <span>{t('diagnostics.shortcuts.performance')}</span>
-                  </button>
-                </div>
-              </div>
+              <DiagnosticsSettingsPane
+                logPath={logPath}
+                onOpenLatestLog={handleOpenLatestLog}
+                onOpenLogFolder={handleOpenLogFolder}
+                onClearLog={handleClearLog}
+                onOpenShortcut={handleOpenDiagnosticsShortcut}
+              />
             )}
           </div>
         </div>
