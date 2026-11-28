@@ -894,11 +894,14 @@ export class RoomService {
               voiceManager.refreshRemotePeerIdentity(peer.id, peer.publicKey, peer.username);
             }
           }
-          stateStore.set((s) => {
-            s.peerNicknameStyles = Object.fromEntries(
-              peers.filter((peer) => peer.nicknameStyle).map((peer) => [peer.id, peer.nicknameStyle!]),
-            );
-          });
+          const nextNicknameStyles = Object.fromEntries(
+            peers.filter((peer) => peer.nicknameStyle).map((peer) => [peer.id, peer.nicknameStyle!]),
+          );
+          if (JSON.stringify(stateStore.peerNicknameStyles) !== JSON.stringify(nextNicknameStyles)) {
+            stateStore.set((s) => {
+              s.peerNicknameStyles = nextNicknameStyles;
+            });
+          }
           if (manager.hasAdmission()) {
             persistSavedOnAdmission();
             if (isCreator || peers.some((peer) => peer.connectionState === 'connected')) this.hideConnecting();

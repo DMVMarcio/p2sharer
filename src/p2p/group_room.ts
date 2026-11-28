@@ -632,6 +632,7 @@ export class GroupRoomManager {
   private callbacks: RoomCallbacks | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private lastStreamsHash: string = '';
+  private lastPeersHash: string = '';
   private lastBroadcasterStreamIds: Map<string, string> = new Map();
   private lastStreamRecoveryRequests: Map<string, number> = new Map();
   private lastBridgeAttempts: Map<string, number> = new Map();
@@ -5813,9 +5814,17 @@ export class GroupRoomManager {
   }
 
   private notifyPeersUpdate() {
-    if (this.callbacks) {
-      this.callbacks.onPeersUpdate(this.getConnectedPeers());
-    }
+    if (!this.callbacks) return;
+    const peers = this.getConnectedPeers();
+    const hash = peers
+      .map(
+        (p) =>
+          `${p.id}:${p.username}:${p.connectionState}:${p.joinedAt}:${p.isCreator ? 1 : 0}:${p.isAdmin ? 1 : 0}:${p.platform ?? ''}:${p.publicKey ?? ''}:${p.nicknameStyle ? JSON.stringify(p.nicknameStyle) : ''}`,
+      )
+      .join('|');
+    if (hash === this.lastPeersHash) return;
+    this.lastPeersHash = hash;
+    this.callbacks.onPeersUpdate(peers);
   }
 
   public async updateRoomPassword(newPassword: string): Promise<boolean> {
@@ -6048,5 +6057,6 @@ export class GroupRoomManager {
     await this.fileTransfers.clearAll();
     this.seenChatRevisions.clear();
     this.lastStreamsHash = '';
+    this.lastPeersHash = '';
   }
 }
