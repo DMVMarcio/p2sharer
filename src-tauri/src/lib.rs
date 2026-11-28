@@ -34,6 +34,10 @@ pub mod process_manager;
 pub mod room_vault;
 #[path = "video/screen_sources.rs"]
 pub mod screen_sources;
+#[path = "video/video_enumeration.rs"]
+mod video_enumeration;
+#[path = "video/video_metrics.rs"]
+mod video_metrics;
 #[path = "video/capture_recovery.rs"]
 mod capture_recovery;
 #[path = "video/video_jpeg.rs"]
