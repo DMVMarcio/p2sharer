@@ -334,6 +334,7 @@ pub fn run() {
             arm_exit_watchdog,
             exit_application,
             browser_shortcuts::disable_browser_shortcuts,
+            browser_shortcuts::set_webview_memory_usage,
             window_chrome::show_window_menu,
             window_placement::capture_window_placement,
             window_placement::restore_window_placement,

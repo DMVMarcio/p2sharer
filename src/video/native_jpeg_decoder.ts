@@ -6,7 +6,7 @@ interface JpegImageDecoder {
   close(): void;
 }
 interface JpegImageDecoderConstructor {
-  new(options: { data: Uint8Array; type: string; colorSpaceConversion: string }): JpegImageDecoder;
+  new (options: { data: Uint8Array; type: string; colorSpaceConversion: string }): JpegImageDecoder;
 }
 
 /** Preserve JPEG's decoded video planes instead of converting through an RGB bitmap. */
@@ -17,7 +17,9 @@ export class NativeJpegDecoder {
   private planes: Uint8Array | null = null;
   private readonly onFallback?: (error: unknown) => void;
 
-  constructor(onFallback?: (error: unknown) => void) { this.onFallback = onFallback; }
+  constructor(onFallback?: (error: unknown) => void) {
+    this.onFallback = onFallback;
+  }
 
   public async decode(buffer: ArrayBuffer): Promise<DecodedJpegFrame> {
     if (this.closed) throw new Error('JPEG capture decoder is closed');
@@ -28,7 +30,10 @@ export class NativeJpegDecoder {
         this.pending.add(decoder);
         try {
           const { image } = await decoder.decode({ frameIndex: 0 });
-          if (this.closed) { image.close(); throw new Error('JPEG capture decoder is closed'); }
+          if (this.closed) {
+            image.close();
+            throw new Error('JPEG capture decoder is closed');
+          }
           return image;
         } finally {
           if (this.pending.delete(decoder)) decoder.close();
@@ -41,9 +46,13 @@ export class NativeJpegDecoder {
       }
     }
     const bitmap = await createImageBitmap(new Blob([buffer], { type: 'image/jpeg' }), {
-      premultiplyAlpha: 'none', colorSpaceConversion: 'none',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
     });
-    if (this.closed) { bitmap.close(); throw new Error('JPEG capture decoder is closed'); }
+    if (this.closed) {
+      bitmap.close();
+      throw new Error('JPEG capture decoder is closed');
+    }
     return bitmap;
   }
 
@@ -61,10 +70,18 @@ export class NativeJpegDecoder {
         // handle's clock in Chromium, leaving the underlying media frame at zero.
         // A frame built from video planes sets the media clock too, including
         // when the pacer reuses cached pixels. Retain YUV and reuse copy storage.
-        return new VideoFrame(planes, { ...init, timestamp: init.timestamp ?? frame.timestamp,
-          format: frame.format, codedWidth: frame.codedWidth, codedHeight: frame.codedHeight,
-          visibleRect: frame.visibleRect ?? undefined, displayWidth: frame.displayWidth, displayHeight: frame.displayHeight,
-          colorSpace: frame.colorSpace, layout });
+        return new VideoFrame(planes, {
+          ...init,
+          timestamp: init.timestamp ?? frame.timestamp,
+          format: frame.format,
+          codedWidth: frame.codedWidth,
+          codedHeight: frame.codedHeight,
+          visibleRect: frame.visibleRect ?? undefined,
+          displayWidth: frame.displayWidth,
+          displayHeight: frame.displayHeight,
+          colorSpace: frame.colorSpace,
+          layout,
+        });
       } catch (error) {
         if (this.closed) throw error;
         this.useBitmap = true;
@@ -75,7 +92,15 @@ export class NativeJpegDecoder {
     try {
       if (this.closed) throw new Error('JPEG capture decoder is closed');
       return new VideoFrame(bitmap, init);
-    } finally { bitmap.close(); }
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  /** Releases reusable YUV copy buffers while no WebView consumer is active. */
+  public releaseResources(): void {
+    if (this.closed) return;
+    this.planes = null;
   }
 
   public close(): void {

@@ -134,6 +134,8 @@ export class NativeVideoBridge implements VideoCaptureBridge {
           this.latestJpegFrame = null;
         }
         this.pendingBuffer = null;
+        this.encodedDecoder?.releaseResources();
+        this.jpegDecoder?.releaseResources();
       }
       this.syncNativeConsumerActivity();
     }

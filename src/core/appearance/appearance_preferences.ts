@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { useEffect, useState } from 'react';
 import { stateStore } from '../state_store.ts';
 
@@ -56,18 +57,26 @@ export function applyAppearanceAttributes(animations: boolean, visualEffects: bo
   }
 }
 
-/** Tracks document visibility so infinite background animations pause while minimized or occluded. */
+/** Tracks document visibility so background animations pause and WebView2 trims memory while hidden. */
 export function startWindowVisibilityTracking(): () => void {
   if (typeof document === 'undefined' || !document.documentElement) return () => {};
   const root = document.documentElement;
+  let lastLowMemory: boolean | null = null;
+  const syncMemoryLevel = (low: boolean) => {
+    if (!isTauri() || low === lastLowMemory) return;
+    lastLowMemory = low;
+    void invoke('set_webview_memory_usage', { low }).catch(() => {});
+  };
   const sync = () => {
     if (document.hidden) root.setAttribute('data-window-hidden', 'true');
     else root.removeAttribute('data-window-hidden');
+    syncMemoryLevel(document.hidden);
   };
   sync();
   document.addEventListener('visibilitychange', sync);
   return () => {
     document.removeEventListener('visibilitychange', sync);
     root.removeAttribute('data-window-hidden');
+    syncMemoryLevel(false);
   };
 }
