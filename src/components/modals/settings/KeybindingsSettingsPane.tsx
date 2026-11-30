@@ -3,7 +3,7 @@ import { Gamepad2, Keyboard, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import {
   createDefaultGamepadProfile,
   createDefaultInputBindings,
-  DEFAULT_GAMEPAD_BINDINGS,
+  adaptSharedGamepadProfileToPad,
   DEFAULT_SHORTCUTS,
   detectGamepadCapture,
   formatKeyCode,
@@ -11,7 +11,10 @@ import {
   formatShortcutModifiers,
   GAMEPAD_DEFAULT_PROFILE_ID,
   getBindingForTarget,
+  getDefaultGamepadBindings,
+  isSameGamepadBinding,
   isModifierOnlyCode,
+  type GamepadLayoutSource,
   type GamepadMappingProfile,
   type GamepadSourceBinding,
   type GamepadTargetControl,
@@ -37,6 +40,7 @@ interface KeybindingsSettingsPaneProps {
 interface DetectedGamepadInfo {
   index: number;
   id: string;
+  mapping: string;
   buttons: ReadonlyArray<{ pressed: boolean; value: number }>;
   axes: ReadonlyArray<number>;
 }
@@ -51,26 +55,20 @@ function formatGamepadBindingLabel(binding: GamepadSourceBinding | null): string
     return t('inputBindings.rawButton', { index: binding.index });
   }
   if (binding.kind === 'hat') {
-    const arrow =
-      binding.dir === 'up' ? '↑' : binding.dir === 'down' ? '↓' : binding.dir === 'left' ? '←' : '→';
+    const arrow = binding.dir === 'up' ? '↑' : binding.dir === 'down' ? '↓' : binding.dir === 'left' ? '←' : '→';
     return t('inputBindings.rawHat', { index: binding.index, dir: arrow });
   }
   const dirLabel = binding.dir > 0 ? '+' : '-';
   return t('inputBindings.rawAxis', { index: binding.index, dir: dirLabel });
 }
 
-function isSameGamepadBinding(
-  a: GamepadSourceBinding | null,
-  b: GamepadSourceBinding | null,
-): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.kind !== b.kind || a.index !== b.index) return false;
-  if (a.kind === 'button') return true;
-  if (a.kind === 'hat' && b.kind === 'hat') return a.dir === b.dir;
-  if (a.kind === 'axis' && b.kind === 'axis') {
-    return a.dir === b.dir && (a.rest ?? 0) === (b.rest ?? 0);
-  }
-  return false;
+/** The shared profile stays on the standard layout; device profiles follow their pad's layout. */
+function resolveProfileLayoutSource(
+  profileId: string,
+  pads: ReadonlyArray<DetectedGamepadInfo>,
+): GamepadLayoutSource | null {
+  if (profileId === GAMEPAD_DEFAULT_PROFILE_ID) return null;
+  return pads.find((pad) => pad.id === profileId) ?? { id: profileId };
 }
 
 function readConnectedGamepads(): DetectedGamepadInfo[] {
@@ -85,6 +83,7 @@ function readConnectedGamepads(): DetectedGamepadInfo[] {
     list.push({
       index: pad.index,
       id: (pad.id || `Gamepad ${pad.index + 1}`).trim(),
+      mapping: pad.mapping,
       buttons: pad.buttons.map((btn) => ({ pressed: btn.pressed, value: btn.value })),
       axes: Array.from(pad.axes),
     });
@@ -217,9 +216,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
         if (event.repeat) return;
         const nextRemaps = valueRef.current.keyRemaps.map((rule) => {
           if (rule.id !== capturingKeyField.ruleId) return rule;
-          return capturingKeyField.side === 'from'
-            ? { ...rule, fromCode: code }
-            : { ...rule, toCode: code };
+          return capturingKeyField.side === 'from' ? { ...rule, fromCode: code } : { ...rule, toCode: code };
         });
         onChange({ ...valueRef.current, keyRemaps: nextRemaps });
         setCapturingKeyField(null);
@@ -279,9 +276,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
       if (activeCapture && pads.length > 0) {
         const currentProfileId = selectedProfileIdRef.current;
         const candidates =
-          currentProfileId === GAMEPAD_DEFAULT_PROFILE_ID
-            ? pads
-            : pads.filter((pad) => pad.id === currentProfileId);
+          currentProfileId === GAMEPAD_DEFAULT_PROFILE_ID ? pads : pads.filter((pad) => pad.id === currentProfileId);
         const searchList = candidates.length > 0 ? candidates : pads;
         for (const pad of searchList) {
           const base = activeCapture.baselines[pad.index];
@@ -302,6 +297,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
                 currentProfileId === GAMEPAD_DEFAULT_PROFILE_ID
                   ? t('inputBindings.defaultGamepadProfile')
                   : currentProfileId,
+                resolveProfileLayoutSource(currentProfileId, pads),
               );
             const nextProfile: GamepadMappingProfile = {
               ...existingProfile,
@@ -355,17 +351,21 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
     return options;
   }, [connectedPads, value.gamepadProfiles]);
 
+  const profileDefaults = useMemo(
+    () => getDefaultGamepadBindings(resolveProfileLayoutSource(selectedProfileId, connectedPads)),
+    [connectedPads, selectedProfileId],
+  );
+
   const activeProfile: GamepadMappingProfile = useMemo(() => {
     return (
       value.gamepadProfiles[selectedProfileId] ??
       createDefaultGamepadProfile(
         selectedProfileId,
-        selectedProfileId === GAMEPAD_DEFAULT_PROFILE_ID
-          ? t('inputBindings.defaultGamepadProfile')
-          : selectedProfileId,
+        selectedProfileId === GAMEPAD_DEFAULT_PROFILE_ID ? t('inputBindings.defaultGamepadProfile') : selectedProfileId,
+        resolveProfileLayoutSource(selectedProfileId, connectedPads),
       )
     );
-  }, [selectedProfileId, value.gamepadProfiles]);
+  }, [connectedPads, selectedProfileId, value.gamepadProfiles]);
 
   const previewPad = useMemo(() => {
     if (selectedProfileId !== GAMEPAD_DEFAULT_PROFILE_ID) {
@@ -376,10 +376,15 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
 
   const previewPaused = Boolean(capturingPadTarget) || previewCooldownActive;
 
-  const previewSnapshot = useMemo(
-    () => (previewPad && !previewPaused ? readGamepadSnapshotState(previewPad, activeProfile) : null),
-    [activeProfile, previewPad, previewPaused],
-  );
+  const previewSnapshot = useMemo(() => {
+    if (!previewPad || previewPaused) return null;
+    // Preview the shared profile exactly as remote control applies it to this pad.
+    const profile =
+      selectedProfileId === GAMEPAD_DEFAULT_PROFILE_ID
+        ? adaptSharedGamepadProfileToPad(activeProfile, previewPad)
+        : activeProfile;
+    return readGamepadSnapshotState(previewPad, profile);
+  }, [activeProfile, previewPad, previewPaused, selectedProfileId]);
 
   const updateActiveProfile = (updater: (prev: GamepadMappingProfile) => GamepadMappingProfile) => {
     const nextProfile = updater(activeProfile);
@@ -414,9 +419,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
         ...value,
         shortcuts: {
           ...value.shortcuts,
-          toggleMouseLock: DEFAULT_SHORTCUTS.toggleMouseLock
-            ? { ...DEFAULT_SHORTCUTS.toggleMouseLock }
-            : null,
+          toggleMouseLock: DEFAULT_SHORTCUTS.toggleMouseLock ? { ...DEFAULT_SHORTCUTS.toggleMouseLock } : null,
           toggleImmersive: null,
           exitRemoteControl: null,
         },
@@ -425,7 +428,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
       updateActiveProfile((prev) => ({
         ...prev,
         deadzone: 0,
-        bindings: { ...DEFAULT_GAMEPAD_BINDINGS },
+        bindings: { ...profileDefaults },
       }));
     } else if (confirmReset === 'allBindings') {
       onChange(createDefaultInputBindings());
@@ -478,15 +481,21 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
     },
   ];
 
-  const renderShortcutRow = ({ action, label, hint }: { action: RemoteShortcutAction; label: string; hint: string }) => {
+  const renderShortcutRow = ({
+    action,
+    label,
+    hint,
+  }: {
+    action: RemoteShortcutAction;
+    label: string;
+    hint: string;
+  }) => {
     const current = value.shortcuts[action];
     const isListening = capturingShortcut === action;
     const formatted = formatShortcutCombo(current);
     const liveModParts = isListening ? formatShortcutModifiers(heldModifiers) : [];
     const listeningLabel =
-      liveModParts.length > 0
-        ? `${liveModParts.join(' + ')} + ...`
-        : t('inputBindings.pressShortcutPrompt');
+      liveModParts.length > 0 ? `${liveModParts.join(' + ')} + ...` : t('inputBindings.pressShortcutPrompt');
     return (
       <div className="input-binding-row" key={action}>
         <div className="input-binding-copy">
@@ -506,9 +515,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
               setCapturingShortcut((prev) => (prev === action ? null : action));
             }}
           >
-            {isListening
-              ? listeningLabel
-              : formatted || t('inputBindings.unbound')}
+            {isListening ? listeningLabel : formatted || t('inputBindings.unbound')}
           </button>
           {current && (
             <Tooltip content={t('inputBindings.clearAction')}>
@@ -659,19 +666,13 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
           <div className="settings-row">
             <div className="input-bindings-section-head">
               <label className="settings-label">{t('inputBindings.shortcutsHeading')}</label>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setConfirmReset('shortcuts')}
-              >
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConfirmReset('shortcuts')}>
                 <RotateCcw size={13} aria-hidden="true" />
                 <span>{t('inputBindings.resetDefaults')}</span>
               </button>
             </div>
 
-            <div className="input-bindings-list">
-              {remoteShortcutItems.map(renderShortcutRow)}
-            </div>
+            <div className="input-bindings-list">{remoteShortcutItems.map(renderShortcutRow)}</div>
           </div>
 
           <div className="settings-row">
@@ -701,9 +702,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
               )}
             </div>
 
-            <div className="input-bindings-list">
-              {voiceShortcutItems.map(renderShortcutRow)}
-            </div>
+            <div className="input-bindings-list">{voiceShortcutItems.map(renderShortcutRow)}</div>
           </div>
 
           <div className="settings-row">
@@ -735,10 +734,8 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
             ) : (
               <div className="input-bindings-list">
                 {value.keyRemaps.map((rule) => {
-                  const listeningFrom =
-                    capturingKeyField?.ruleId === rule.id && capturingKeyField.side === 'from';
-                  const listeningTo =
-                    capturingKeyField?.ruleId === rule.id && capturingKeyField.side === 'to';
+                  const listeningFrom = capturingKeyField?.ruleId === rule.id && capturingKeyField.side === 'from';
+                  const listeningTo = capturingKeyField?.ruleId === rule.id && capturingKeyField.side === 'to';
                   return (
                     <div className="input-binding-row input-binding-remap-row" key={rule.id}>
                       <div className="input-binding-remap-pair">
@@ -754,20 +751,18 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
                             )
                           }
                         >
-                          {listeningFrom
-                            ? t('inputBindings.pressKeyPrompt')
-                            : formatKeyCode(rule.fromCode)}
+                          {listeningFrom ? t('inputBindings.pressKeyPrompt') : formatKeyCode(rule.fromCode)}
                         </button>
-                        <span className="input-binding-arrow" aria-hidden="true">→</span>
+                        <span className="input-binding-arrow" aria-hidden="true">
+                          →
+                        </span>
                         <span className="input-binding-remap-caption">{t('inputBindings.remoteKey')}</span>
                         <button
                           type="button"
                           className={`btn btn-sm input-binding-capture-btn ${listeningTo ? 'is-listening' : ''}`}
                           onClick={() =>
                             setCapturingKeyField((prev) =>
-                              prev?.ruleId === rule.id && prev.side === 'to'
-                                ? null
-                                : { ruleId: rule.id, side: 'to' },
+                              prev?.ruleId === rule.id && prev.side === 'to' ? null : { ruleId: rule.id, side: 'to' },
                             )
                           }
                         >
@@ -840,9 +835,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
                   <span>{t('inputBindings.rawTelemetryIdle')}</span>
                 ) : (
                   <span>
-                    {activeRawSummary.buttons
-                      .map((idx) => t('inputBindings.rawButton', { index: idx }))
-                      .join(', ')}
+                    {activeRawSummary.buttons.map((idx) => t('inputBindings.rawButton', { index: idx })).join(', ')}
                     {activeRawSummary.buttons.length > 0 && activeRawSummary.axes.length > 0 ? ' · ' : ''}
                     {activeRawSummary.axes
                       .map((axis) => `E${axis.idx}: ${axis.val >= 0 ? '+' : ''}${axis.val.toFixed(2)}`)
@@ -855,8 +848,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
 
           <div className="settings-row">
             <label className="settings-label" htmlFor="settings-gamepad-deadzone">
-              {t('inputBindings.deadzoneLabel')}{' '}
-              <output>{Math.round(activeProfile.deadzone * 100)}%</output>
+              {t('inputBindings.deadzoneLabel')} <output>{Math.round(activeProfile.deadzone * 100)}%</output>
             </label>
             <div className="settings-slider-container">
               <input
@@ -887,7 +879,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
                   {group.targets.map(({ target, label }) => {
                     const binding = getBindingForTarget(activeProfile, target);
                     const isListening = capturingPadTarget?.target === target;
-                    const isDefaultBinding = isSameGamepadBinding(binding, DEFAULT_GAMEPAD_BINDINGS[target]);
+                    const isDefaultBinding = isSameGamepadBinding(binding, profileDefaults[target]);
                     return (
                       <div className="input-binding-row input-binding-pad-row" key={target}>
                         <Tooltip content={label}>
@@ -903,9 +895,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
                             disabled={connectedPads.length === 0 && !isListening}
                             onClick={() => startPadCapture(target)}
                           >
-                            {isListening
-                              ? t('inputBindings.moveGamepadPrompt')
-                              : formatGamepadBindingLabel(binding)}
+                            {isListening ? t('inputBindings.moveGamepadPrompt') : formatGamepadBindingLabel(binding)}
                           </button>
                           <Tooltip content={t('inputBindings.resetSingleBinding')}>
                             <button
@@ -916,7 +906,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
                               onClick={() =>
                                 updateActiveProfile((prev) => ({
                                   ...prev,
-                                  bindings: { ...prev.bindings, [target]: DEFAULT_GAMEPAD_BINDINGS[target] },
+                                  bindings: { ...prev.bindings, [target]: profileDefaults[target] },
                                 }))
                               }
                             >
@@ -950,11 +940,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
           </div>
 
           <div className="input-bindings-reset-footer">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => setConfirmReset('allBindings')}
-            >
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConfirmReset('allBindings')}>
               <RotateCcw size={13} aria-hidden="true" />
               <span>{t('inputBindings.resetAllBindings')}</span>
             </button>

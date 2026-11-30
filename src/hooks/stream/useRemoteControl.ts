@@ -51,11 +51,7 @@ function queueImmersiveHookSync(enabled: boolean, hoverActive: boolean): void {
     .catch(() => {});
 }
 
-function updateImmersiveHookClaimant(
-  claimantId: string,
-  live: boolean,
-  hoverActive: boolean,
-): void {
+function updateImmersiveHookClaimant(claimantId: string, live: boolean, hoverActive: boolean): void {
   if (live) {
     immersiveHookClaimants.set(claimantId, { hoverActive });
   } else {
@@ -67,11 +63,7 @@ function updateImmersiveHookClaimant(
     anyEnabled = true;
     if (entry.hoverActive) anyHover = true;
   }
-  if (
-    !lastImmersiveSync ||
-    lastImmersiveSync.enabled !== anyEnabled ||
-    lastImmersiveSync.hoverActive !== anyHover
-  ) {
+  if (!lastImmersiveSync || lastImmersiveSync.enabled !== anyEnabled || lastImmersiveSync.hoverActive !== anyHover) {
     lastImmersiveSync = { enabled: anyEnabled, hoverActive: anyHover };
     queueImmersiveHookSync(anyEnabled, anyHover);
   }
@@ -192,16 +184,9 @@ export function useRemoteControl(
   );
 
   const manualMouseLock = mouseLockOverride === 'locked';
-  const effectiveMouseLock =
-    mouseLockOverride === 'locked' || (mouseLockOverride === 'auto' && hostMouseLocked);
+  const effectiveMouseLock = mouseLockOverride === 'locked' || (mouseLockOverride === 'auto' && hostMouseLocked);
   const wantPointerLock =
-    active &&
-    !hostBusy &&
-    mouseEnabled &&
-    windowFocused &&
-    !overlayHovered &&
-    !overlayMenuOpen &&
-    effectiveMouseLock;
+    active && !hostBusy && mouseEnabled && windowFocused && !overlayHovered && !overlayMenuOpen && effectiveMouseLock;
 
   const lastMoveSentRef = useRef(0);
   const lastSentPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -276,11 +261,7 @@ export function useRemoteControl(
   const getVideoClientRect = useCallback(() => {
     const video = videoRef.current;
     if (!video) return null;
-    const imageRect = streamPointerVideoRect(
-      video.getBoundingClientRect(),
-      video.videoWidth,
-      video.videoHeight,
-    );
+    const imageRect = streamPointerVideoRect(video.getBoundingClientRect(), video.videoWidth, video.videoHeight);
     if (!imageRect || imageRect.width < 2 || imageRect.height < 2) return null;
     return imageRect;
   }, [videoRef]);
@@ -327,11 +308,7 @@ export function useRemoteControl(
         }
       ).requestPointerLock?.({ unadjustedMovement: true });
       void Promise.resolve(req).catch(() => {
-        if (
-          !wantPointerLockRef.current ||
-          lockPausedByEscapeRef.current ||
-          document.pointerLockElement === container
-        ) {
+        if (!wantPointerLockRef.current || lockPausedByEscapeRef.current || document.pointerLockElement === container) {
           return;
         }
         try {
@@ -370,10 +347,7 @@ export function useRemoteControl(
     }
   }, [containerRef]);
 
-  const hasActiveHold = useCallback(
-    () => heldButtonsRef.current.size > 0 || heldKeysRef.current.size > 0,
-    [],
-  );
+  const hasActiveHold = useCallback(() => heldButtonsRef.current.size > 0 || heldKeysRef.current.size > 0, []);
 
   const syncCursorClip = useCallback(
     (forceUnlock = false) => {
@@ -480,8 +454,7 @@ export function useRemoteControl(
 
   const toggleManualMouseLock = useCallback(() => {
     setMouseLockOverride((prev) => {
-      const currentlyEnabled =
-        prev === 'locked' || (prev === 'auto' && hostMouseLockedRef.current);
+      const currentlyEnabled = prev === 'locked' || (prev === 'auto' && hostMouseLockedRef.current);
       const nextMode: 'auto' | 'locked' | 'unlocked' = currentlyEnabled
         ? hostMouseLockedRef.current
           ? 'unlocked'
@@ -492,10 +465,7 @@ export function useRemoteControl(
       manualMouseLockRef.current = nextLocked;
       if (nextLocked) {
         wantPointerLockRef.current =
-          active &&
-          !hostBusyRef.current &&
-          mouseEnabledRef.current &&
-          windowFocusedRef.current;
+          active && !hostBusyRef.current && mouseEnabledRef.current && windowFocusedRef.current;
         overlayMenuOpenRef.current = false;
         overlayHoveredRef.current = false;
         setOverlayMenuOpen(false);
@@ -577,10 +547,12 @@ export function useRemoteControl(
         });
         rawPerfRef.current.sent = 0;
       }
-    }).then((fn) => {
-      if (disposed) fn();
-      else unlistenDelta = fn;
-    }).catch(() => {});
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenDelta = fn;
+      })
+      .catch(() => {});
 
     void listen('remote-control-raw-lock-lost', () => {
       if (disposed) return;
@@ -594,10 +566,12 @@ export function useRemoteControl(
         setMouseLockOverride('auto');
       }
       updateHoldTracking(true);
-    }).then((fn) => {
-      if (disposed) fn();
-      else unlistenLost = fn;
-    }).catch(() => {});
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenLost = fn;
+      })
+      .catch(() => {});
 
     return () => {
       disposed = true;
@@ -680,7 +654,14 @@ export function useRemoteControl(
     if (!lockPausedByEscapeRef.current && (pointerInsideRef.current || manualMouseLock)) {
       tryAcquirePointerLock();
     }
-  }, [effectiveMouseLock, hostMouseLocked, manualMouseLock, releasePointerLock, tryAcquirePointerLock, wantPointerLock]);
+  }, [
+    effectiveMouseLock,
+    hostMouseLocked,
+    manualMouseLock,
+    releasePointerLock,
+    tryAcquirePointerLock,
+    wantPointerLock,
+  ]);
 
   useEffect(() => {
     const syncTextFocus = () => {
@@ -717,10 +698,14 @@ export function useRemoteControl(
     if ((hookLive || (active && windowFocused && pointerLocked)) && document.fullscreenElement) {
       void nav.keyboard?.lock?.(['Escape']).catch(() => {});
     } else {
-      try { nav.keyboard?.unlock?.(); } catch {}
+      try {
+        nav.keyboard?.unlock?.();
+      } catch {}
     }
     return () => {
-      try { nav.keyboard?.unlock?.(); } catch {}
+      try {
+        nav.keyboard?.unlock?.();
+      } catch {}
     };
   }, [active, hookLive, pointerLocked, windowFocused]);
 
@@ -729,13 +714,7 @@ export function useRemoteControl(
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void listen<ImmersiveKeyPayload>('remote-control-immersive-key', ({ payload }) => {
-      if (
-        disposed ||
-        !payload ||
-        !keyboardEnabled ||
-        hostBusy ||
-        isTextInputElement(document.activeElement)
-      ) {
+      if (disposed || !payload || !keyboardEnabled || hostBusy || isTextInputElement(document.activeElement)) {
         return;
       }
       if (!immersive && !pointerInside && !containerHovered && !hasActiveHold()) {
@@ -822,12 +801,7 @@ export function useRemoteControl(
           down: false,
         });
       }
-      const mapped = resolveKeyRemapping(
-        inputBindingsRef.current.keyRemaps,
-        payload.code,
-        payload.key,
-        payload.vk,
-      );
+      const mapped = resolveKeyRemapping(inputBindingsRef.current.keyRemaps, payload.code, payload.key, payload.vk);
       const codeKey = mapped.code || mapped.key;
       if (codeKey) {
         if (payload.down) {
@@ -849,15 +823,27 @@ export function useRemoteControl(
         ctrlKey: payload.ctrlKey,
         altKey: payload.altKey,
       });
-    }).then((fn) => {
-      if (disposed) fn();
-      else unlisten = fn;
-    }).catch(() => {});
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
     return () => {
       disposed = true;
       unlisten?.();
     };
-  }, [active, containerHovered, hasActiveHold, hostBusy, immersive, keyboardEnabled, pointerInside, slotPeerId, updateHoldTracking]);
+  }, [
+    active,
+    containerHovered,
+    hasActiveHold,
+    hostBusy,
+    immersive,
+    keyboardEnabled,
+    pointerInside,
+    slotPeerId,
+    updateHoldTracking,
+  ]);
 
   useEffect(() => {
     if (
@@ -939,16 +925,15 @@ export function useRemoteControl(
 
     const poll = () => {
       if (disposed) return;
-      const pads = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function'
-        ? navigator.getGamepads()
-        : [];
+      const pads =
+        typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
       const bindingsConfig = inputBindingsRef.current;
       const presentIndices = new Set<number>();
       for (let i = 0; i < pads.length; i += 1) {
         const pad = pads[i];
         if (!pad || !pad.connected) continue;
         presentIndices.add(pad.index);
-        const profile = resolveGamepadProfile(bindingsConfig, pad.id);
+        const profile = resolveGamepadProfile(bindingsConfig, pad);
         if (!activated!.has(pad.index)) {
           if (!hasMeaningfulGamepadInput(pad, profile)) continue;
           activated!.add(pad.index);
@@ -1060,7 +1045,13 @@ export function useRemoteControl(
       streamPointerPosition(video.getBoundingClientRect(), video.videoWidth, video.videoHeight, clientX, clientY);
 
     const getClampedPos = (clientX: number, clientY: number) =>
-      streamPointerClampedPosition(video.getBoundingClientRect(), video.videoWidth, video.videoHeight, clientX, clientY);
+      streamPointerClampedPosition(
+        video.getBoundingClientRect(),
+        video.videoWidth,
+        video.videoHeight,
+        clientX,
+        clientY,
+      );
 
     const clearStuckOverlayHover = (target: EventTarget | null) => {
       if (overlayHoveredRef.current && isVideoInteractionTarget(target, container)) {
@@ -1123,10 +1114,7 @@ export function useRemoteControl(
         } else {
           perfMovesCoalesced += 1;
           if (trailingMoveTimerRef.current === null) {
-            trailingMoveTimerRef.current = window.setTimeout(
-              flushPendingDelta,
-              MIN_MOVE_INTERVAL_MS,
-            );
+            trailingMoveTimerRef.current = window.setTimeout(flushPendingDelta, MIN_MOVE_INTERVAL_MS);
           }
         }
         return;
@@ -1143,9 +1131,7 @@ export function useRemoteControl(
         return;
       }
 
-      const pos = holding
-        ? getClampedPos(event.clientX, event.clientY)
-        : getPos(event.clientX, event.clientY);
+      const pos = holding ? getClampedPos(event.clientX, event.clientY) : getPos(event.clientX, event.clientY);
       if (!pos) {
         if (!holding && pointerInsideRef.current) setPointerInside(false);
         return;
@@ -1174,10 +1160,7 @@ export function useRemoteControl(
         pendingMoveRef.current = pos;
         perfMovesCoalesced += 1;
         if (trailingMoveTimerRef.current === null) {
-          trailingMoveTimerRef.current = window.setTimeout(
-            flushPendingMove,
-            MIN_MOVE_INTERVAL_MS,
-          );
+          trailingMoveTimerRef.current = window.setTimeout(flushPendingMove, MIN_MOVE_INTERVAL_MS);
         }
       }
     };
@@ -1331,7 +1314,10 @@ export function useRemoteControl(
           pointerInsideRef.current ||
           hasActiveHold() ||
           (immersiveRef.current && !isTextInputElement(event.target));
-        if (!allowScope || (overlayHoveredRef.current && !immersiveRef.current && !hasActiveHold() && !isMouseLockedNow())) {
+        if (
+          !allowScope ||
+          (overlayHoveredRef.current && !immersiveRef.current && !hasActiveHold() && !isMouseLockedNow())
+        ) {
           return;
         }
         if (immersiveRef.current ? isTextInputElement(event.target) : isEditableTarget(event.target)) {
@@ -1434,7 +1420,20 @@ export function useRemoteControl(
       releasePointerLock();
       sendReleaseAll();
     };
-  }, [active, clearTrailingMoveTimer, containerRef, hasActiveHold, isMouseLockedNow, releasePointerLock, sendReleaseAll, slotPeerId, toggleManualMouseLock, tryAcquirePointerLock, updateHoldTracking, videoRef]);
+  }, [
+    active,
+    clearTrailingMoveTimer,
+    containerRef,
+    hasActiveHold,
+    isMouseLockedNow,
+    releasePointerLock,
+    sendReleaseAll,
+    slotPeerId,
+    toggleManualMouseLock,
+    tryAcquirePointerLock,
+    updateHoldTracking,
+    videoRef,
+  ]);
 
   const activeImageId = cursorSync?.imageId || '';
   const activeCursorAsset = activeImageId ? cursorImages?.[activeImageId] : undefined;

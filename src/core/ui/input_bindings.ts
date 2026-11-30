@@ -1,9 +1,5 @@
 export type RemoteShortcutAction =
-  | 'toggleMouseLock'
-  | 'toggleImmersive'
-  | 'exitRemoteControl'
-  | 'toggleVoiceMute'
-  | 'toggleVoiceDeafen';
+  'toggleMouseLock' | 'toggleImmersive' | 'exitRemoteControl' | 'toggleVoiceMute' | 'toggleVoiceDeafen';
 
 export type VoiceShortcutAction = 'toggleVoiceMute' | 'toggleVoiceDeafen';
 
@@ -70,6 +66,8 @@ export interface InputBindingsConfig {
 export interface GamepadInputSourceLike {
   index: number;
   id?: string;
+  /** W3C Gamepad API mapping; anything other than `standard` means raw device button order. */
+  mapping?: string;
   connected?: boolean;
   buttons: ReadonlyArray<{ pressed: boolean; value: number }>;
   axes: ReadonlyArray<number>;
@@ -113,6 +111,68 @@ export const DEFAULT_GAMEPAD_BINDINGS: Record<GamepadTargetControl, GamepadSourc
   x: { kind: 'button', index: 2 },
   y: { kind: 'button', index: 3 },
 };
+
+/**
+ * Raw DirectInput order reported by PlayStation 1/2 USB adapters that WebView2 does not
+ * remap to the standard layout: Triangle, Circle, Cross, Square, L2, R2, L1, R1, Select,
+ * Start, L3, R3, with the D-pad on the HID hat switch (Chromium axis 9) and the right stick
+ * on Rz (X, axis 5) and Z (Y, axis 2).
+ */
+export const PLAYSTATION_ADAPTER_GAMEPAD_BINDINGS: Record<GamepadTargetControl, GamepadSourceBinding> = {
+  ...DEFAULT_GAMEPAD_BINDINGS,
+  rxNeg: { kind: 'axis', index: 5, dir: -1, rest: 0 },
+  rxPos: { kind: 'axis', index: 5, dir: 1, rest: 0 },
+  ryPos: { kind: 'axis', index: 2, dir: -1, rest: 0 },
+  ryNeg: { kind: 'axis', index: 2, dir: 1, rest: 0 },
+  leftTrigger: { kind: 'button', index: 4 },
+  rightTrigger: { kind: 'button', index: 5 },
+  dpadUp: { kind: 'hat', index: 9, dir: 'up' },
+  dpadDown: { kind: 'hat', index: 9, dir: 'down' },
+  dpadLeft: { kind: 'hat', index: 9, dir: 'left' },
+  dpadRight: { kind: 'hat', index: 9, dir: 'right' },
+  lb: { kind: 'button', index: 6 },
+  rb: { kind: 'button', index: 7 },
+  a: { kind: 'button', index: 2 },
+  b: { kind: 'button', index: 1 },
+  x: { kind: 'button', index: 3 },
+  y: { kind: 'button', index: 0 },
+};
+
+// Vendors whose PlayStation adapters ship the raw layout above (Twin USB / PCS, GreenAsia).
+const PLAYSTATION_ADAPTER_VENDOR_PATTERN = /vendor:\s*(0810|0e8f)\b/i;
+const PLAYSTATION_ADAPTER_NAME_PATTERN = /\b(twin usb|ps2|psx|playstation\s*[12]?\s*adapter)\b/i;
+
+export type GamepadLayoutSource = Pick<GamepadInputSourceLike, 'id' | 'mapping'>;
+
+/** True for PlayStation adapters that report raw button order instead of the standard layout. */
+export function usesPlayStationAdapterLayout(pad: GamepadLayoutSource | null | undefined): boolean {
+  if (!pad || pad.mapping === 'standard') return false;
+  const id = pad.id ?? '';
+  // Chromium tags pads it already remaps in their id, which also covers disconnected pads.
+  if (/standard gamepad/i.test(id)) return false;
+  return PLAYSTATION_ADAPTER_VENDOR_PATTERN.test(id) || PLAYSTATION_ADAPTER_NAME_PATTERN.test(id);
+}
+
+/** Default bindings that match how the given physical pad reports its controls. */
+export function getDefaultGamepadBindings(
+  pad?: GamepadLayoutSource | null,
+): Record<GamepadTargetControl, GamepadSourceBinding> {
+  return usesPlayStationAdapterLayout(pad) ? PLAYSTATION_ADAPTER_GAMEPAD_BINDINGS : DEFAULT_GAMEPAD_BINDINGS;
+}
+
+export function isSameGamepadBinding(
+  a: GamepadSourceBinding | null | undefined,
+  b: GamepadSourceBinding | null | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind || a.index !== b.index) return false;
+  if (a.kind === 'button') return true;
+  if (a.kind === 'hat' && b.kind === 'hat') return a.dir === b.dir;
+  if (a.kind === 'axis' && b.kind === 'axis') {
+    return a.dir === b.dir && (a.rest ?? 0) === (b.rest ?? 0);
+  }
+  return false;
+}
 
 export const GAMEPAD_DIGITAL_TARGETS: ReadonlyArray<{
   control: Exclude<
@@ -171,12 +231,13 @@ export const COMMON_SPECIAL_KEY_CODES: ReadonlyArray<string> = [
 export function createDefaultGamepadProfile(
   id = GAMEPAD_DEFAULT_PROFILE_ID,
   label = 'Default',
+  pad?: GamepadLayoutSource | null,
 ): GamepadMappingProfile {
   return {
     id,
     label,
     deadzone: 0,
-    bindings: { ...DEFAULT_GAMEPAD_BINDINGS },
+    bindings: { ...getDefaultGamepadBindings(pad) },
   };
 }
 
@@ -234,10 +295,7 @@ function sanitizeGamepadSource(raw: unknown): GamepadSourceBinding | null | unde
     obj.index <= 32 &&
     (obj.dir === 1 || obj.dir === -1)
   ) {
-    const rest =
-      typeof obj.rest === 'number' && Number.isFinite(obj.rest)
-        ? Math.max(-1, Math.min(1, obj.rest))
-        : 0;
+    const rest = typeof obj.rest === 'number' && Number.isFinite(obj.rest) ? Math.max(-1, Math.min(1, obj.rest)) : 0;
     return { kind: 'axis', index: obj.index, dir: obj.dir, rest };
   }
   if (
@@ -260,13 +318,9 @@ export function sanitizeInputBindingsConfig(raw: unknown): InputBindingsConfig {
 
   if (obj.shortcuts && typeof obj.shortcuts === 'object') {
     const rawShortcuts = obj.shortcuts as Record<string, unknown>;
-    ([
-      'toggleMouseLock',
-      'toggleImmersive',
-      'exitRemoteControl',
-      'toggleVoiceMute',
-      'toggleVoiceDeafen',
-    ] as const).forEach((action) => {
+    (
+      ['toggleMouseLock', 'toggleImmersive', 'exitRemoteControl', 'toggleVoiceMute', 'toggleVoiceDeafen'] as const
+    ).forEach((action) => {
       if (action in rawShortcuts) {
         base.shortcuts[action] = sanitizeShortcut(rawShortcuts[action]);
       }
@@ -369,12 +423,36 @@ export function subscribeInputBindings(listener: (config: InputBindingsConfig) =
 
 export function resolveGamepadProfile(
   config: InputBindingsConfig,
-  padId?: string | null,
+  pad?: GamepadLayoutSource | null,
 ): GamepadMappingProfile {
+  const padId = pad?.id;
   if (padId && config.gamepadProfiles[padId]) {
     return config.gamepadProfiles[padId];
   }
-  return config.gamepadProfiles[GAMEPAD_DEFAULT_PROFILE_ID] ?? createDefaultGamepadProfile();
+  return adaptSharedGamepadProfileToPad(
+    config.gamepadProfiles[GAMEPAD_DEFAULT_PROFILE_ID] ?? createDefaultGamepadProfile(),
+    pad,
+  );
+}
+
+/**
+ * The shared default profile is authored against the standard layout. For pads with a raw
+ * layout, translate its untouched standard bindings while keeping deliberate user overrides.
+ */
+export function adaptSharedGamepadProfileToPad(
+  shared: GamepadMappingProfile,
+  pad?: GamepadLayoutSource | null,
+): GamepadMappingProfile {
+  const padDefaults = getDefaultGamepadBindings(pad);
+  if (padDefaults === DEFAULT_GAMEPAD_BINDINGS) return shared;
+  const bindings: GamepadMappingProfile['bindings'] = { ...shared.bindings };
+  for (const target of Object.keys(DEFAULT_GAMEPAD_BINDINGS) as GamepadTargetControl[]) {
+    const current = shared.bindings[target];
+    if (current === undefined || isSameGamepadBinding(current, DEFAULT_GAMEPAD_BINDINGS[target])) {
+      bindings[target] = padDefaults[target];
+    }
+  }
+  return { ...shared, bindings };
 }
 
 export function getBindingForTarget(
@@ -388,12 +466,7 @@ export function getBindingForTarget(
   return DEFAULT_GAMEPAD_BINDINGS[target];
 }
 
-export function evalGamepadAxisDeflection(
-  rawValue: number,
-  dir: 1 | -1,
-  rest = 0,
-  deadzone = 0,
-): number {
+export function evalGamepadAxisDeflection(rawValue: number, dir: 1 | -1, rest = 0, deadzone = 0): number {
   if (!Number.isFinite(rawValue)) return 0;
   const boundedRest = Math.max(-1, Math.min(1, rest));
   let mag: number;
@@ -430,10 +503,7 @@ export function evalHatDirection(rawValue: number, dir: GamepadHatDirection): bo
   }
 }
 
-function hatSectorToDirection(
-  sector: number,
-  targetHint?: GamepadTargetControl,
-): GamepadHatDirection {
+function hatSectorToDirection(sector: number, targetHint?: GamepadTargetControl): GamepadHatDirection {
   if (sector === 0) return 'up';
   if (sector === 2) return 'right';
   if (sector === 4) return 'down';
@@ -482,10 +552,7 @@ export function readGamepadSourceValue(
   return evalGamepadAxisDeflection(raw, binding.dir, binding.rest ?? 0, applyDeadzone ? deadzone : 0);
 }
 
-export function isGamepadSourcePressed(
-  pad: GamepadInputSourceLike,
-  binding: GamepadSourceBinding | null,
-): boolean {
+export function isGamepadSourcePressed(pad: GamepadInputSourceLike, binding: GamepadSourceBinding | null): boolean {
   if (!binding) return false;
   if (binding.kind === 'button') {
     const btn = pad.buttons[binding.index];
@@ -751,11 +818,7 @@ export function formatKeyCode(code: string): string {
   }
 }
 
-export function formatShortcutModifiers(mods: {
-  ctrlKey?: boolean;
-  shiftKey?: boolean;
-  altKey?: boolean;
-}): string[] {
+export function formatShortcutModifiers(mods: { ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean }): string[] {
   const parts: string[] = [];
   if (mods.ctrlKey) parts.push('Ctrl');
   if (mods.altKey) parts.push('Alt');

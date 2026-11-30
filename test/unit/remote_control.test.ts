@@ -18,6 +18,9 @@ import {
 import { RemoteControlHostManager } from '../../src/services/remote_control_receiver.ts';
 import {
   createDefaultGamepadProfile,
+  createDefaultInputBindings,
+  GAMEPAD_DEFAULT_PROFILE_ID,
+  resolveGamepadProfile,
   detectGamepadCapture,
   matchesShortcut,
   resolveKeyRemapping,
@@ -93,8 +96,7 @@ test('RemoteControlHostManager manages consent, multi-controllers, permissions, 
 
   const manager = new RemoteControlHostManager({
     isHostSupported: () => true,
-    getScreenStream: (mediaId) =>
-      mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null,
+    getScreenStream: (mediaId) => (mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null),
     sendToPeer: (peerId, packet) => sent.push({ peerId, packet }),
     setMonitorActive: (active) => monitorCalls.push(active),
     applyInput: async (controllerId, sessionId, event) => {
@@ -333,8 +335,7 @@ test('RemoteControlHostManager enforces gamepadEnabled, syncs native peer permis
 
   const manager = new RemoteControlHostManager({
     isHostSupported: () => true,
-    getScreenStream: (mediaId) =>
-      mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null,
+    getScreenStream: (mediaId) => (mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null),
     sendToPeer: (peerId, packet) => sent.push({ peerId, packet }),
     setMonitorActive: () => {},
     applyInput: async (_controllerId, _sessionId, event) => {
@@ -417,8 +418,7 @@ test('RemoteControlHostManager enforces gamepadEnabled, syncs native peer permis
   let defaults = { mouseEnabled: false, keyboardEnabled: true, gamepadEnabled: false };
   const managerWithDefaults = new RemoteControlHostManager({
     isHostSupported: () => true,
-    getScreenStream: (mediaId) =>
-      mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null,
+    getScreenStream: (mediaId) => (mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null),
     sendToPeer: () => {},
     setMonitorActive: () => {},
     applyInput: async () => ({ accepted: true, hostBusy: false }),
@@ -450,14 +450,8 @@ test('RemoteControlHostManager enforces gamepadEnabled, syncs native peer permis
   assert.equal(overridden.keyboardEnabled, true);
   assert.equal(overridden.gamepadEnabled, true);
 
-  assert.equal(
-    validRemoteControlHostPacket({ type: 'gamepadRemoved', mediaId: 'screen-1', padIndex: 1 }),
-    true,
-  );
-  assert.equal(
-    validRemoteControlHostPacket({ type: 'gamepadRemoved', mediaId: 'screen-1', padIndex: 16 }),
-    false,
-  );
+  assert.equal(validRemoteControlHostPacket({ type: 'gamepadRemoved', mediaId: 'screen-1', padIndex: 1 }), true);
+  assert.equal(validRemoteControlHostPacket({ type: 'gamepadRemoved', mediaId: 'screen-1', padIndex: 16 }), false);
 });
 
 test('custom input bindings remap keys, shortcuts, non-standard gamepad axes, and toast actions', () => {
@@ -518,26 +512,18 @@ test('custom input bindings remap keys, shortcuts, non-standard gamepad axes, an
   assert.equal(mapped.buttons & 0x0010, 0x0010); // Start bound to button 7
 
   // Capture ignores resting -1 axis and detects axis[5] movement
-  const captured = detectGamepadCapture(
-    Array(17).fill(0),
-    [0, 0, 0, 0, -1, 0],
-    {
-      index: 0,
-      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
-      axes: [0, 0, 0, 0, -1, -0.85],
-    },
-  );
+  const captured = detectGamepadCapture(Array(17).fill(0), [0, 0, 0, 0, -1, 0], {
+    index: 0,
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    axes: [0, 0, 0, 0, -1, -0.85],
+  });
   assert.deepEqual(captured, { kind: 'axis', index: 5, dir: -1, rest: 0 });
 
-  const capturedRestNegOne = detectGamepadCapture(
-    Array(17).fill(0),
-    [0, 0, 0, 0, -1, 0],
-    {
-      index: 0,
-      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
-      axes: [0, 0, 0, 0, 0.9, 0],
-    },
-  );
+  const capturedRestNegOne = detectGamepadCapture(Array(17).fill(0), [0, 0, 0, 0, -1, 0], {
+    index: 0,
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    axes: [0, 0, 0, 0, 0.9, 0],
+  });
   assert.deepEqual(capturedRestNegOne, { kind: 'axis', index: 4, dir: 1, rest: -1 });
 
   // Deduplicated action toast preserves single instance and action callback
@@ -545,11 +531,21 @@ test('custom input bindings remap keys, shortcuts, non-standard gamepad axes, an
   let triggered = 0;
   tm.show('Driver missing', 5000, 'warning', {
     dedupeKey: 'vigem',
-    action: { label: 'Install', onAction: () => { triggered++; } },
+    action: {
+      label: 'Install',
+      onAction: () => {
+        triggered++;
+      },
+    },
   });
   tm.show('Driver still missing', 5000, 'warning', {
     dedupeKey: 'vigem',
-    action: { label: 'Install', onAction: () => { triggered++; } },
+    action: {
+      label: 'Install',
+      onAction: () => {
+        triggered++;
+      },
+    },
   });
   let list: Array<{ id: string; message: string; action?: { onAction: () => void | Promise<void> } }> = [];
   const unsub = tm.subscribe((items) => {
@@ -567,8 +563,7 @@ test('RemoteControlActivityTracker records accepted per-device and per-gamepad b
   const tracker = new RemoteControlActivityTracker();
   const manager = new RemoteControlHostManager({
     isHostSupported: () => true,
-    getScreenStream: (mediaId) =>
-      mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null,
+    getScreenStream: (mediaId) => (mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null),
     sendToPeer: () => {},
     setMonitorActive: () => {},
     applyInput: async () => ({ accepted: true, hostBusy: false }),
@@ -702,8 +697,7 @@ test('Remote control administrator elevation requires explicit host consent and 
 
   const manager = new RemoteControlHostManager({
     isHostSupported: () => true,
-    getScreenStream: (mediaId) =>
-      mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null,
+    getScreenStream: (mediaId) => (mediaId === 'screen-1' ? { sessionId: 'sess-1', cursorCaptured: true } : null),
     sendToPeer: (peerId, packet) => sent.push({ peerId, packet }),
     setMonitorActive: () => {},
     applyInput: async () => ({ accepted: false, hostBusy: false, elevationBlocked: true }),
@@ -745,7 +739,10 @@ test('Remote control administrator elevation requires explicit host consent and 
   const declinedOk = await manager.answerElevationRequest('peer-a:screen-1', false);
   assert.equal(declinedOk, false);
   assert.equal(manager.getControllers()[0]?.adminEnabled, false);
-  assert.equal(sent.some((item) => item.packet.type === 'elevationDecline'), true);
+  assert.equal(
+    sent.some((item) => item.packet.type === 'elevationDecline'),
+    true,
+  );
 
   // Host approves but UAC prompt is cancelled -> still no admin access, emits elevationDecline
   sent.length = 0;
@@ -755,7 +752,10 @@ test('Remote control administrator elevation requires explicit host consent and 
   assert.equal(canceledUacOk, false);
   assert.equal(uacChecks, 1);
   assert.equal(manager.getControllers()[0]?.adminEnabled, false);
-  assert.equal(sent.some((item) => item.packet.type === 'elevationDecline'), true);
+  assert.equal(
+    sent.some((item) => item.packet.type === 'elevationDecline'),
+    true,
+  );
 
   // Host approves and UAC succeeds -> adminEnabled granted and native elevation synced
   sent.length = 0;
@@ -804,5 +804,50 @@ test('Remote control administrator elevation requires explicit host consent and 
   const nativeFailOk = await failingManager.answerElevationRequest('peer-b:screen-1', true);
   assert.equal(nativeFailOk, false);
   assert.equal(failingManager.getControllers()[0]?.adminEnabled, false);
-  assert.equal(sent.some((item) => item.packet.type === 'elevationDecline'), true);
+  assert.equal(
+    sent.some((item) => item.packet.type === 'elevationDecline'),
+    true,
+  );
+});
+
+test('Raw PlayStation adapter layouts map shoulders, triggers and face buttons to the right Xbox controls', () => {
+  const makeRawPad = (id: string, mapping: string, pressed: number[], axes: number[] = []) => ({
+    index: 0,
+    id,
+    mapping,
+    buttons: Array.from({ length: 12 }, (_, i) => ({
+      pressed: pressed.includes(i),
+      value: pressed.includes(i) ? 1 : 0,
+    })),
+    axes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.2857].map((v, i) => axes[i] ?? v),
+  });
+  const ps2Id = 'Twin USB Joystick (Vendor: 0810 Product: 0001)';
+  const config = createDefaultInputBindings();
+  const readRaw = (pressed: number[], axes?: number[], id = ps2Id, mapping = '') => {
+    const pad = makeRawPad(id, mapping, pressed, axes);
+    return readGamepadSnapshotState(pad, resolveGamepadProfile(config, pad));
+  };
+
+  // Raw order: 0 Triangle, 1 Circle, 2 Cross, 3 Square, 4 L2, 5 R2, 6 L1, 7 R1.
+  assert.equal(readRaw([2]).buttons, 0x1000, 'Cross -> A');
+  assert.equal(readRaw([1]).buttons, 0x2000, 'Circle -> B');
+  assert.equal(readRaw([3]).buttons, 0x4000, 'Square -> X');
+  assert.equal(readRaw([0]).buttons, 0x8000, 'Triangle -> Y');
+  assert.equal(readRaw([6]).buttons, 0x0100, 'L1 -> LB');
+  assert.equal(readRaw([7]).buttons, 0x0200, 'R1 -> RB');
+  const triggers = readRaw([4, 5]);
+  assert.equal(triggers.buttons, 0);
+  assert.equal(triggers.leftTrigger, 255);
+  assert.equal(triggers.rightTrigger, 255);
+  assert.equal(readRaw([], [0, 0, 0, 0, 0, 0, 0, 0, 0, -1]).buttons, 0x0001, 'HAT up -> D-pad up');
+  assert.equal(readRaw([], [0, 0, 0, 0, 0, 1]).thumbRx, 32767, 'Rz -> right stick X');
+
+  // Pads WebView2 already remaps keep the standard layout.
+  assert.equal(readRaw([4], undefined, ps2Id, 'standard').buttons, 0x0100);
+  assert.equal(readRaw([2], undefined, 'Xbox 360 Controller (XInput STANDARD GAMEPAD)').buttons, 0x4000);
+
+  // Deliberate overrides in the shared profile survive the layout translation.
+  config.gamepadProfiles[GAMEPAD_DEFAULT_PROFILE_ID].bindings.a = { kind: 'button', index: 9 };
+  assert.equal(readRaw([9]).buttons & 0x1000, 0x1000);
+  assert.equal(readRaw([3]).buttons, 0x4000);
 });

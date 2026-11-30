@@ -1,18 +1,44 @@
 {
   "version": "1.8.9",
   "translations": {
-    "en": [],
-    "pt-BR": [],
-    "es": [],
-    "fr": [],
-    "de": [],
-    "it": [],
-    "zh-CN": [],
-    "zh-TW": [],
-    "ja": [],
-    "ko": [],
-    "hi": [],
-    "fi": [],
-    "ru": []
+    "en": [
+      "**PlayStation adapters play by the rules again.** L1/R1 no longer swap with L2/R2, and ✕, ○, □ and △ land on the right buttons in remote control."
+    ],
+    "pt-BR": [
+      "**Adaptadores de PlayStation de volta aos eixos.** L1/R1 não trocam mais com L2/R2, e ✕, ○, □ e △ caem nos botões certos no controle remoto."
+    ],
+    "es": [
+      "**Los adaptadores de PlayStation vuelven al orden.** L1/R1 ya no se cambian con L2/R2, y ✕, ○, □ y △ caen en los botones correctos en el control remoto."
+    ],
+    "fr": [
+      "**Les adaptateurs PlayStation rentrent dans le rang.** L1/R1 ne s'inversent plus avec L2/R2, et ✕, ○, □ et △ tombent sur les bons boutons en contrôle à distance."
+    ],
+    "de": [
+      "**PlayStation-Adapter spuren wieder.** L1/R1 tauschen nicht mehr mit L2/R2, und ✕, ○, □ und △ landen bei der Fernsteuerung auf den richtigen Tasten."
+    ],
+    "it": [
+      "**Gli adattatori PlayStation tornano in riga.** L1/R1 non si scambiano più con L2/R2, e ✕, ○, □ e △ finiscono sui tasti giusti nel controllo remoto."
+    ],
+    "zh-CN": [
+      "**PlayStation 转接器恢复正常。** 远程控制中 L1/R1 不再与 L2/R2 互换，✕、○、□、△ 也都对应到正确的按键。"
+    ],
+    "zh-TW": [
+      "**PlayStation 轉接器恢復正常。** 遠端控制中 L1/R1 不再與 L2/R2 互換，✕、○、□、△ 也都對應到正確的按鍵。"
+    ],
+    "ja": [
+      "**PlayStation アダプターが正しく動作するように。** リモート操作で L1/R1 と L2/R2 が入れ替わらなくなり、✕・○・□・△ も正しいボタンに割り当てられます。"
+    ],
+    "ko": [
+      "**PlayStation 어댑터가 제자리를 찾았어요.** 원격 제어에서 L1/R1과 L2/R2가 더 이상 뒤바뀌지 않고, ✕, ○, □, △도 올바른 버튼으로 입력됩니다."
+    ],
+    "hi": [
+      "**PlayStation एडेप्टर फिर से सही चलें।** रिमोट कंट्रोल में L1/R1 अब L2/R2 से नहीं बदलते, और ✕, ○, □ व △ सही बटन पर दबते हैं।"
+    ],
+    "fi": [
+      "**PlayStation-adapterit taas ruodussa.** L1/R1 eivät enää vaihdu L2/R2:n kanssa, ja ✕, ○, □ ja △ osuvat etäohjauksessa oikeisiin painikkeisiin."
+    ],
+    "ru": [
+      "**Адаптеры PlayStation снова в строю.** L1/R1 больше не путаются с L2/R2, а ✕, ○, □ и △ в удалённом управлении попадают на нужные кнопки."
+    ]
   }
 }
