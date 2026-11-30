@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "Linker Stick",
   "keyboardGamepad.mouseStickOff": "Aus",
   "keyboardGamepad.mouseSensitivity": "Mausempfindlichkeit",
+  "keyboardGamepad.mouseAntiDeadzone": "Maus-Anti-Totzone",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "Jede Mausbewegung beginnt jenseits der Stick-Totzone des Spiels, sodass langsames Zielen die Kamera bewegt. Erhöhe sie, wenn kleine Bewegungen nichts tun; senke sie, wenn die Kamera driftet.",
   "keyboardGamepad.slowFactor": "Stärke des langsamen Gehens",
   "keyboardGamepad.slowFactorHint": "Wie weit sich die Sticks bewegen, solange die Taste für langsames Gehen gehalten wird.",
   "keyboardGamepad.bindingsHeading": "Tastenbelegung",

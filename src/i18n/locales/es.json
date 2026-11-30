@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "Stick izquierdo",
   "keyboardGamepad.mouseStickOff": "Desactivado",
   "keyboardGamepad.mouseSensitivity": "Sensibilidad del ratón",
+  "keyboardGamepad.mouseAntiDeadzone": "Antizona muerta del ratón",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "Cualquier movimiento del ratón empieza pasada la zona muerta del stick del juego, así que apuntar despacio mueve la cámara. Súbela si los movimientos pequeños no hacen nada; bájala si la cámara se desliza.",
   "keyboardGamepad.slowFactor": "Intensidad de caminar lento",
   "keyboardGamepad.slowFactorHint": "Cuánto se mueven los sticks mientras mantienes la tecla de caminar lento.",
   "keyboardGamepad.bindingsHeading": "Asignación de teclas",

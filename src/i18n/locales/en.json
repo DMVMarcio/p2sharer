@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "Left stick",
   "keyboardGamepad.mouseStickOff": "Off",
   "keyboardGamepad.mouseSensitivity": "Mouse sensitivity",
+  "keyboardGamepad.mouseAntiDeadzone": "Mouse anti-deadzone",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "Any mouse movement starts past the game’s stick deadzone, so slow aiming moves the camera. Raise it if small movements do nothing; lower it if the camera drifts.",
   "keyboardGamepad.slowFactor": "Slow walk strength",
   "keyboardGamepad.slowFactorHint": "How far the sticks move while the slow walk key is held.",
   "keyboardGamepad.bindingsHeading": "Key assignments",

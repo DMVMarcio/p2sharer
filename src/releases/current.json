@@ -2,43 +2,56 @@
   "version": "1.8.10",
   "translations": {
     "en": [
-      "**Your mouse stays yours.** After Ctrl+Shift+Q, or while Settings is open, remote control no longer grabs the mouse back — click the stream to resume."
+      "**Your mouse stays yours.** After Ctrl+Shift+Q, or while Settings is open, remote control no longer grabs the mouse back — click the stream to resume.",
+      "**Smoother mouse aim on the virtual gamepad.** Slow, precise mouse movements now turn the camera instead of vanishing in the game’s deadzone, and it reacts faster."
     ],
     "pt-BR": [
-      "**Seu mouse fica com você.** Depois do Ctrl+Shift+Q, ou com as Configurações abertas, o controle remoto não puxa mais o mouse — clique no stream para voltar."
+      "**Seu mouse fica com você.** Depois do Ctrl+Shift+Q, ou com as Configurações abertas, o controle remoto não puxa mais o mouse — clique no stream para voltar.",
+      "**Mira com mouse mais suave no controle virtual.** Movimentos lentos e precisos agora giram a câmera em vez de sumir na zona morta do jogo, e a resposta ficou mais rápida."
     ],
     "es": [
-      "**Tu ratón sigue siendo tuyo.** Tras Ctrl+Shift+Q, o con Ajustes abierto, el control remoto ya no recupera el ratón: haz clic en el stream para volver."
+      "**Tu ratón sigue siendo tuyo.** Tras Ctrl+Shift+Q, o con Ajustes abierto, el control remoto ya no recupera el ratón: haz clic en el stream para volver.",
+      "**Puntería con ratón más suave en el mando virtual.** Los movimientos lentos y precisos ya giran la cámara en vez de perderse en la zona muerta del juego."
     ],
     "fr": [
-      "**Votre souris reste à vous.** Après Ctrl+Maj+Q, ou avec les Paramètres ouverts, le contrôle à distance ne reprend plus la souris : cliquez sur le flux."
+      "**Votre souris reste à vous.** Après Ctrl+Maj+Q, ou avec les Paramètres ouverts, le contrôle à distance ne reprend plus la souris : cliquez sur le flux.",
+      "**Visée à la souris plus fluide sur la manette virtuelle.** Les gestes lents et précis tournent enfin la caméra au lieu de disparaître dans la zone morte du jeu."
     ],
     "de": [
-      "**Deine Maus bleibt deine.** Nach Strg+Umschalt+Q oder bei offenen Einstellungen holt sich die Fernsteuerung die Maus nicht mehr – klicke zum Fortsetzen ins Bild."
+      "**Deine Maus bleibt deine.** Nach Strg+Umschalt+Q oder bei offenen Einstellungen holt sich die Fernsteuerung die Maus nicht mehr – klicke zum Fortsetzen ins Bild.",
+      "**Weicheres Zielen mit der Maus am virtuellen Gamepad.** Langsame, präzise Bewegungen drehen jetzt die Kamera, statt in der Totzone des Spiels zu verschwinden."
     ],
     "it": [
-      "**Il mouse resta tuo.** Dopo Ctrl+Maiusc+Q, o con le Impostazioni aperte, il controllo remoto non si riprende più il mouse: clicca sullo stream per tornare."
+      "**Il mouse resta tuo.** Dopo Ctrl+Maiusc+Q, o con le Impostazioni aperte, il controllo remoto non si riprende più il mouse: clicca sullo stream per tornare.",
+      "**Mira col mouse più fluida sul controller virtuale.** I movimenti lenti e precisi ora ruotano la telecamera invece di sparire nella zona morta del gioco."
     ],
     "zh-CN": [
-      "**鼠标归你掌控。** 按下 Ctrl+Shift+Q 后或打开设置时，远程控制不再抢回鼠标——点击画面即可继续控制。"
+      "**鼠标归你掌控。** 按下 Ctrl+Shift+Q 后或打开设置时，远程控制不再抢回鼠标——点击画面即可继续控制。",
+      "**虚拟手柄的鼠标瞄准更顺滑。** 缓慢精细的鼠标移动现在能转动视角，不再被游戏死区吞掉，响应也更快。"
     ],
     "zh-TW": [
-      "**滑鼠由你掌控。** 按下 Ctrl+Shift+Q 後或開啟設定時，遠端控制不再搶回滑鼠——點擊畫面即可繼續控制。"
+      "**滑鼠由你掌控。** 按下 Ctrl+Shift+Q 後或開啟設定時，遠端控制不再搶回滑鼠——點擊畫面即可繼續控制。",
+      "**虛擬手把的滑鼠瞄準更順暢。** 緩慢精細的滑鼠移動現在能轉動視角，不再被遊戲死區吞掉，反應也更快。"
     ],
     "ja": [
-      "**マウスはあなたのもの。** Ctrl+Shift+Q の後や設定を開いている間、リモート操作がマウスを奪い返さなくなりました。再開は画面をクリック。"
+      "**マウスはあなたのもの。** Ctrl+Shift+Q の後や設定を開いている間、リモート操作がマウスを奪い返さなくなりました。再開は画面をクリック。",
+      "**仮想ゲームパッドのマウスエイムがなめらかに。** ゆっくり細かい動きもゲームのデッドゾーンに消されずカメラが回り、反応も速くなりました。"
     ],
     "ko": [
-      "**마우스는 당신 것.** Ctrl+Shift+Q 후나 설정이 열려 있을 때 원격 제어가 더 이상 마우스를 다시 가져가지 않아요. 화면을 클릭하면 재개됩니다."
+      "**마우스는 당신 것.** Ctrl+Shift+Q 후나 설정이 열려 있을 때 원격 제어가 더 이상 마우스를 다시 가져가지 않아요. 화면을 클릭하면 재개됩니다.",
+      "**가상 게임패드의 마우스 조준이 더 부드러워졌어요.** 느리고 정밀한 움직임도 게임 데드존에 묻히지 않고 카메라를 돌리며, 반응도 빨라졌어요."
     ],
     "hi": [
-      "**माउस आपके पास रहता है।** Ctrl+Shift+Q के बाद या सेटिंग्स खुली होने पर रिमोट कंट्रोल अब माउस वापस नहीं खींचता — फिर से चलाने के लिए स्ट्रीम पर क्लिक करें।"
+      "**माउस आपके पास रहता है।** Ctrl+Shift+Q के बाद या सेटिंग्स खुली होने पर रिमोट कंट्रोल अब माउस वापस नहीं खींचता — फिर से चलाने के लिए स्ट्रीम पर क्लिक करें।",
+      "**वर्चुअल गेमपैड पर माउस से निशाना अब ज़्यादा स्मूद।** धीमी, बारीक हलचल अब गेम के डेडज़ोन में गुम होने के बजाय कैमरा घुमाती है, और जवाब भी तेज़ है।"
     ],
     "fi": [
-      "**Hiiri pysyy sinulla.** Ctrl+Shift+Q:n jälkeen tai asetusten ollessa auki etäohjaus ei enää nappaa hiirtä takaisin – jatka napsauttamalla kuvaa."
+      "**Hiiri pysyy sinulla.** Ctrl+Shift+Q:n jälkeen tai asetusten ollessa auki etäohjaus ei enää nappaa hiirtä takaisin – jatka napsauttamalla kuvaa.",
+      "**Sulavampi hiiritähtäys virtuaaliohjaimella.** Hitaat ja tarkat liikkeet kääntävät nyt kameraa sen sijaan, että katoaisivat pelin kuolleeseen alueeseen."
     ],
     "ru": [
-      "**Мышь остаётся вашей.** После Ctrl+Shift+Q или при открытых настройках удалённое управление больше не забирает мышь — щёлкните по трансляции, чтобы продолжить."
+      "**Мышь остаётся вашей.** После Ctrl+Shift+Q или при открытых настройках удалённое управление больше не забирает мышь — щёлкните по трансляции, чтобы продолжить.",
+      "**Плавнее прицеливание мышью на виртуальном геймпаде.** Медленные точные движения теперь поворачивают камеру, а не тонут в мёртвой зоне игры."
     ]
   }
 }

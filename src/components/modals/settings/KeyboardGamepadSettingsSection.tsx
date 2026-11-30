@@ -7,6 +7,7 @@ import {
   isSameKeyboardGamepadSourceList,
   KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT,
   KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE,
+  KEYBOARD_GAMEPAD_MOUSE_ANTI_DEADZONE_RANGE,
   KEYBOARD_GAMEPAD_SLOW_FACTOR_RANGE,
   type KeyboardGamepadConfig,
   type KeyboardGamepadMouseStick,
@@ -112,6 +113,7 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
   }, [capturingSlot]);
 
   const sensitivityPct = Math.round(profile.mouseSensitivity * 100);
+  const antiDeadzonePct = Math.round(profile.mouseAntiDeadzone * 100);
   const slowPct = Math.round(profile.slowFactor * 100);
 
   return (
@@ -213,6 +215,30 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
             onChange={(event) => {
               const mouseSensitivity = Number(event.target.value) / 100;
               updateProfile((prev) => ({ ...prev, mouseSensitivity }));
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="settings-row">
+        <label className="settings-label" htmlFor="settings-keyboard-gamepad-anti-deadzone">
+          {t('keyboardGamepad.mouseAntiDeadzone')} <output>{antiDeadzonePct}%</output>
+        </label>
+        <p className="input-bindings-subdesc">{t('keyboardGamepad.mouseAntiDeadzoneHint')}</p>
+        <div className="settings-slider-container">
+          <input
+            autoComplete="off"
+            type="range"
+            id="settings-keyboard-gamepad-anti-deadzone"
+            className="settings-slider-input"
+            min={Math.round(KEYBOARD_GAMEPAD_MOUSE_ANTI_DEADZONE_RANGE.min * 100)}
+            max={Math.round(KEYBOARD_GAMEPAD_MOUSE_ANTI_DEADZONE_RANGE.max * 100)}
+            step={Math.round(KEYBOARD_GAMEPAD_MOUSE_ANTI_DEADZONE_RANGE.step * 100)}
+            value={antiDeadzonePct}
+            disabled={profile.mouseStick === 'off'}
+            onChange={(event) => {
+              const mouseAntiDeadzone = Number(event.target.value) / 100;
+              updateProfile((prev) => ({ ...prev, mouseAntiDeadzone }));
             }}
           />
         </div>

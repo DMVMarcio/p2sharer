@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "Stick sinistro",
   "keyboardGamepad.mouseStickOff": "Disattivato",
   "keyboardGamepad.mouseSensitivity": "Sensibilità del mouse",
+  "keyboardGamepad.mouseAntiDeadzone": "Anti-zona morta del mouse",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "Ogni movimento del mouse parte oltre la zona morta dello stick del gioco, così la mira lenta muove la telecamera. Alzala se i piccoli movimenti non fanno nulla; abbassala se la telecamera scivola.",
   "keyboardGamepad.slowFactor": "Intensità della camminata lenta",
   "keyboardGamepad.slowFactorHint": "Quanto si muovono gli stick mentre tieni premuto il tasto di camminata lenta.",
   "keyboardGamepad.bindingsHeading": "Assegnazione tasti",

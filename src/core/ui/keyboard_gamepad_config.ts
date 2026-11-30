@@ -18,6 +18,11 @@ export interface KeyboardGamepadLayout {
   mouseStick: KeyboardGamepadMouseStick;
   /** Multiplier applied to mouse speed before it becomes stick deflection. */
   mouseSensitivity: number;
+  /**
+   * Smallest stick deflection any mouse motion produces (0-0.4), so slow aiming clears the
+   * game's own inner deadzone instead of being swallowed by it.
+   */
+  mouseAntiDeadzone: number;
   /** Stick deflection kept while the slow modifier is held (0.2-0.8). */
   slowFactor: number;
 }
@@ -49,6 +54,7 @@ export interface KeyboardGamepadConfig {
 export const KEYBOARD_GAMEPAD_PAD_INDEX = 200;
 
 export const KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE = { min: 0.2, max: 3, step: 0.1 } as const;
+export const KEYBOARD_GAMEPAD_MOUSE_ANTI_DEADZONE_RANGE = { min: 0, max: 0.4, step: 0.01 } as const;
 export const KEYBOARD_GAMEPAD_SLOW_FACTOR_RANGE = { min: 0.2, max: 0.8, step: 0.05 } as const;
 /** Alternatives per control, e.g. K and Space for A; enough for habits without crowding the editor. */
 export const KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT = 3;
@@ -124,6 +130,7 @@ const PRESET_LAYOUTS: Record<KeyboardGamepadPresetId, () => KeyboardGamepadLayou
     } satisfies PresetBindings,
     mouseStick: 'right',
     mouseSensitivity: 1,
+    mouseAntiDeadzone: 0.2,
     slowFactor: 0.5,
   }),
   // Racing: A/D steer, W accelerates (RT) and S brakes (LT), arrows as an alternative; the
@@ -148,6 +155,7 @@ const PRESET_LAYOUTS: Record<KeyboardGamepadPresetId, () => KeyboardGamepadLayou
     } satisfies PresetBindings,
     mouseStick: 'off',
     mouseSensitivity: 1,
+    mouseAntiDeadzone: 0.2,
     slowFactor: 0.4,
   }),
   // Fighting: WASD on the digital D-pad for clean motion inputs, punches on U/I/O and kicks on
@@ -179,6 +187,7 @@ const PRESET_LAYOUTS: Record<KeyboardGamepadPresetId, () => KeyboardGamepadLayou
     } satisfies PresetBindings,
     mouseStick: 'off',
     mouseSensitivity: 1,
+    mouseAntiDeadzone: 0.2,
     slowFactor: 0.5,
   }),
   // Adventure and platformers, keyboard only: WASD moves, T/F/G/H turn the camera, the arrows
@@ -209,6 +218,7 @@ const PRESET_LAYOUTS: Record<KeyboardGamepadPresetId, () => KeyboardGamepadLayou
     } satisfies PresetBindings,
     mouseStick: 'off',
     mouseSensitivity: 1,
+    mouseAntiDeadzone: 0.2,
     slowFactor: 0.5,
   }),
 };
@@ -463,6 +473,12 @@ function sanitizeProfile(raw: unknown): KeyboardGamepadProfile | null {
     KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE.min,
     KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE.max,
     base.mouseSensitivity,
+  );
+  profile.mouseAntiDeadzone = clampNumber(
+    obj.mouseAntiDeadzone,
+    KEYBOARD_GAMEPAD_MOUSE_ANTI_DEADZONE_RANGE.min,
+    KEYBOARD_GAMEPAD_MOUSE_ANTI_DEADZONE_RANGE.max,
+    base.mouseAntiDeadzone,
   );
   profile.slowFactor = clampNumber(
     obj.slowFactor,

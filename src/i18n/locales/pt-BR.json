@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "Analógico esquerdo",
   "keyboardGamepad.mouseStickOff": "Desligado",
   "keyboardGamepad.mouseSensitivity": "Sensibilidade do mouse",
+  "keyboardGamepad.mouseAntiDeadzone": "Antizona morta do mouse",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "Qualquer movimento do mouse já começa depois da zona morta do analógico no jogo, então a mira lenta mexe a câmera. Aumente se movimentos pequenos não fazem nada; diminua se a câmera escorrega.",
   "keyboardGamepad.slowFactor": "Força do andar devagar",
   "keyboardGamepad.slowFactorHint": "Quanto os analógicos se movem enquanto a tecla de andar devagar está segurada.",
   "keyboardGamepad.bindingsHeading": "Atribuições de teclas",

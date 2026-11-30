@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "Stick gauche",
   "keyboardGamepad.mouseStickOff": "Désactivé",
   "keyboardGamepad.mouseSensitivity": "Sensibilité de la souris",
+  "keyboardGamepad.mouseAntiDeadzone": "Anti-zone morte de la souris",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "Tout mouvement de souris démarre au-delà de la zone morte du stick du jeu, donc viser lentement fait bouger la caméra. Augmentez-la si les petits gestes ne font rien ; baissez-la si la caméra dérive.",
   "keyboardGamepad.slowFactor": "Intensité de la marche lente",
   "keyboardGamepad.slowFactorHint": "Amplitude des sticks tant que la touche de marche lente est maintenue.",
   "keyboardGamepad.bindingsHeading": "Assignation des touches",

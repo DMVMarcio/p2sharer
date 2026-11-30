@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "왼쪽 스틱",
   "keyboardGamepad.mouseStickOff": "끔",
   "keyboardGamepad.mouseSensitivity": "마우스 감도",
+  "keyboardGamepad.mouseAntiDeadzone": "마우스 안티 데드존",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "마우스를 조금만 움직여도 게임의 스틱 데드존을 넘어서, 천천히 조준해도 카메라가 움직입니다. 작은 움직임이 먹히지 않으면 올리고, 카메라가 흘러가면 낮추세요.",
   "keyboardGamepad.slowFactor": "천천히 걷기 강도",
   "keyboardGamepad.slowFactorHint": "천천히 걷기 키를 누르고 있는 동안 스틱이 움직이는 정도입니다.",
   "keyboardGamepad.bindingsHeading": "키 지정",

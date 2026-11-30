@@ -20,10 +20,14 @@ export interface KeyboardGamepadState {
 
 // Mouse speed (counts per ms, before sensitivity) that maps to full stick deflection.
 const MOUSE_FULL_DEFLECTION_SPEED = 1.6;
-// Smoothing time constant: short enough to feel direct, long enough to hide polling jitter
-// and let the stick glide back to center once the mouse stops.
-const MOUSE_STICK_SMOOTHING_MS = 45;
-const MOUSE_STICK_REST_EPSILON = 0.01;
+// Smoothing time constant: short enough to feel direct, long enough to hide polling jitter.
+const MOUSE_STICK_SMOOTHING_MS = 25;
+// Below this smoothed speed the mouse counts as stopped. With an anti-deadzone the output never
+// fades out gradually, so a clear threshold is what stops the camera promptly.
+const MOUSE_STICK_REST_EPSILON = 0.02;
+// Response curve exponent (< 1) that gives slow, precise movements more stick travel while fast
+// flicks still reach full deflection.
+const MOUSE_STICK_CURVE = 0.7;
 const DEFAULT_FRAME_MS = 16;
 const MAX_FRAME_MS = 100;
 
@@ -132,9 +136,11 @@ export class KeyboardGamepadTranslator {
     let left = this.keyStick('lxNeg', 'lxPos', 'lyNeg', 'lyPos', scale);
     let right = this.keyStick('rxNeg', 'rxPos', 'ryNeg', 'ryPos', scale);
     if (this.config.mouseStick === 'left') {
-      left = limitToUnitCircle(left.x + this.mouseStick.x, left.y + this.mouseStick.y);
+      const mouse = this.shapedMouseStick();
+      left = limitToUnitCircle(left.x + mouse.x, left.y + mouse.y);
     } else if (this.config.mouseStick === 'right') {
-      right = limitToUnitCircle(right.x + this.mouseStick.x, right.y + this.mouseStick.y);
+      const mouse = this.shapedMouseStick();
+      right = limitToUnitCircle(right.x + mouse.x, right.y + mouse.y);
     }
 
     return {
@@ -210,6 +216,19 @@ export class KeyboardGamepadTranslator {
     if (Math.hypot(this.mouseStick.x, this.mouseStick.y) < MOUSE_STICK_REST_EPSILON) {
       this.mouseStick = { x: 0, y: 0 };
     }
+  }
+
+  /**
+   * Games ignore roughly the first 15-25% of stick travel and often flatten what follows, so a
+   * linear mapping swallows slow aiming. The smoothed mouse speed is curved and then offset past
+   * that inner deadzone, keeping its direction.
+   */
+  private shapedMouseStick(): { x: number; y: number } {
+    const magnitude = Math.hypot(this.mouseStick.x, this.mouseStick.y);
+    if (magnitude === 0) return { x: 0, y: 0 };
+    const antiDeadzone = this.config.mouseAntiDeadzone;
+    const shaped = antiDeadzone + (1 - antiDeadzone) * Math.pow(Math.min(1, magnitude), MOUSE_STICK_CURVE);
+    return { x: (this.mouseStick.x / magnitude) * shaped, y: (this.mouseStick.y / magnitude) * shaped };
   }
 
   private clearMouse(): void {

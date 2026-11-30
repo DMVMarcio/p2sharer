@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "左スティック",
   "keyboardGamepad.mouseStickOff": "オフ",
   "keyboardGamepad.mouseSensitivity": "マウス感度",
+  "keyboardGamepad.mouseAntiDeadzone": "マウスのアンチデッドゾーン",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "マウスの動きが常にゲーム側のスティックのデッドゾーンを越えるため、ゆっくりのエイムでもカメラが動きます。小さな動きが効かないなら上げ、カメラが流れるなら下げてください。",
   "keyboardGamepad.slowFactor": "ゆっくり歩く強さ",
   "keyboardGamepad.slowFactorHint": "ゆっくり歩くキーを押している間のスティックの傾き具合です。",
   "keyboardGamepad.bindingsHeading": "キーの割り当て",

@@ -227,3 +227,38 @@ test('The adventure preset turns the camera with T/F/G/H and keeps the arrows on
   assert.equal(state.buttons & DPAD_UP_BIT, DPAD_UP_BIT, 'the up arrow is D-pad up');
   assert.equal(state.thumbRy, 0);
 });
+
+test('Slow mouse aiming clears the game deadzone and the camera stops promptly', () => {
+  const steady = (antiDeadzone: number, countsPerMs: number) => {
+    const pad = new KeyboardGamepadTranslator({ ...fps(), mouseAntiDeadzone: antiDeadzone });
+    let now = 0;
+    let state = pad.snapshot(now);
+    for (let i = 0; i < 20; i += 1) {
+      pad.mouseDelta(countsPerMs * 16, 0);
+      now += 16;
+      state = pad.snapshot(now);
+    }
+    return { pad, now, deflection: state.thumbRx / 32767 };
+  };
+  // About 1 cm/s with an 800 DPI mouse: below a typical 20% game deadzone without the offset.
+  assert.ok(steady(0, 0.3).deflection < 0.4);
+  const slow = steady(0.2, 0.3);
+  assert.ok(slow.deflection > 0.35, `slow aim reaches ${slow.deflection.toFixed(2)}`);
+  assert.ok(steady(0.2, 0.6).deflection > slow.deflection, 'faster motion still turns faster');
+
+  let { now } = slow;
+  let state = slow.pad.snapshot(now);
+  for (let i = 0; i < 8; i += 1) {
+    now += 16;
+    state = slow.pad.snapshot(now);
+  }
+  assert.equal(state.thumbRx, 0, 'the stick is centered within ~130 ms of the mouse stopping');
+});
+
+test('Stored profiles keep a clamped mouse anti-deadzone', () => {
+  const stored = sanitizeInputBindingsConfig({
+    keyboardGamepad: { profiles: [{ id: 'fps', preset: 'fps', mouseAntiDeadzone: 0.9 }] },
+  }).keyboardGamepad;
+  assert.equal(getActiveKeyboardGamepadProfile(stored).mouseAntiDeadzone, 0.4);
+  assert.equal(createDefaultKeyboardGamepadConfig().profiles[0].mouseAntiDeadzone, 0.2);
+});

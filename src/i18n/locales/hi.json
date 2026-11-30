@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "बायाँ स्टिक",
   "keyboardGamepad.mouseStickOff": "बंद",
   "keyboardGamepad.mouseSensitivity": "माउस संवेदनशीलता",
+  "keyboardGamepad.mouseAntiDeadzone": "माउस एंटी-डेडज़ोन",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "माउस की हर हलचल गेम के स्टिक डेडज़ोन के बाहर से शुरू होती है, इसलिए धीमा निशाना भी कैमरा घुमाता है। छोटी हलचल असर न करे तो बढ़ाएँ; कैमरा खिसके तो घटाएँ।",
   "keyboardGamepad.slowFactor": "धीरे चलने की ताकत",
   "keyboardGamepad.slowFactorHint": "धीरे चलने की की दबाए रखने पर स्टिक कितना हिलते हैं।",
   "keyboardGamepad.bindingsHeading": "की असाइनमेंट",

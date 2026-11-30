@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "左摇杆",
   "keyboardGamepad.mouseStickOff": "关闭",
   "keyboardGamepad.mouseSensitivity": "鼠标灵敏度",
+  "keyboardGamepad.mouseAntiDeadzone": "鼠标反死区",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "任何鼠标移动都会越过游戏的摇杆死区，慢速瞄准也能转动视角。小幅移动没反应时调高；视角自己漂移时调低。",
   "keyboardGamepad.slowFactor": "慢走力度",
   "keyboardGamepad.slowFactorHint": "按住慢走键时摇杆的推动幅度。",
   "keyboardGamepad.bindingsHeading": "按键映射",

@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "Vasen tatti",
   "keyboardGamepad.mouseStickOff": "Pois",
   "keyboardGamepad.mouseSensitivity": "Hiiren herkkyys",
+  "keyboardGamepad.mouseAntiDeadzone": "Hiiren anti-kuollut alue",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "Jokainen hiiren liike alkaa pelin tikun kuolleen alueen ulkopuolelta, joten hidas tähtäys kääntää kameraa. Nosta, jos pienet liikkeet eivät tee mitään; laske, jos kamera valuu.",
   "keyboardGamepad.slowFactor": "Hitaan kävelyn voimakkuus",
   "keyboardGamepad.slowFactorHint": "Kuinka paljon tatit liikkuvat, kun hitaan kävelyn näppäintä pidetään pohjassa.",
   "keyboardGamepad.bindingsHeading": "Näppäinmääritykset",

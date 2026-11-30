@@ -1837,6 +1837,8 @@
   "keyboardGamepad.mouseStickLeft": "Левый стик",
   "keyboardGamepad.mouseStickOff": "Выкл.",
   "keyboardGamepad.mouseSensitivity": "Чувствительность мыши",
+  "keyboardGamepad.mouseAntiDeadzone": "Антимёртвая зона мыши",
+  "keyboardGamepad.mouseAntiDeadzoneHint": "Любое движение мыши начинается за мёртвой зоной стика в игре, поэтому медленное прицеливание поворачивает камеру. Увеличьте, если мелкие движения не работают; уменьшите, если камеру уводит.",
   "keyboardGamepad.slowFactor": "Сила медленного шага",
   "keyboardGamepad.slowFactorHint": "Насколько отклоняются стики, пока удерживается клавиша медленного шага.",
   "keyboardGamepad.bindingsHeading": "Назначение клавиш",
