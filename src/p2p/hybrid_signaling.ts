@@ -32,8 +32,8 @@ export const joinHybridRoom = createTopicStrategy<HybridRelay>({
     relay.kind === 'mqtt'
       ? subscribeMqttTopic(relay.client, topic, onMessage)
       : subscribeNostrTopic(relay.relay, topic, onMessage),
-  publishTopic: (relay, topic, message) =>
+  publishTopic: (relay, topic, message, context) =>
     relay.kind === 'mqtt'
       ? publishMqttTopic(relay.client, topic, message)
-      : publishNostrTopic(relay.relay, topic, typeof message === 'string' ? message : toJson(message)),
+      : publishNostrTopic(relay.relay, topic, typeof message === 'string' ? message : toJson(message), context?.kind),
 });

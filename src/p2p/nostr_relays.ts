@@ -61,13 +61,54 @@ export function subscribeNostrTopic(relay: NostrRelay, topic: string, handler: T
   };
 }
 
-export async function publishNostrTopic(relay: NostrRelay, topic: string, content: string): Promise<void> {
-  relay.socket.send(await createEvent(topic, content));
+// Schnorr signing is BigInt-heavy; profiling showed per-relay signing of identical
+// announcements was the renderer's largest allocation source. Relays share one signed
+// event for the same content, and periodic announcements on Nostr (the backup network)
+// are spaced out because MQTT already carries them every few seconds.
+const SIGNED_EVENT_TTL_MS = 5_000;
+const NOSTR_ANNOUNCE_INTERVAL_MS = 20_000;
+const signedEvents = new Map<string, { event: Promise<string>; at: number }>();
+const lastAnnounce = new WeakMap<NostrRelay, Map<string, number>>();
+
+function signedEvent(topic: string, content: string, now: number): Promise<string> {
+  const key = `${topic}\n${content}`;
+  const cached = signedEvents.get(key);
+  if (cached && now - cached.at < SIGNED_EVENT_TTL_MS) return cached.event;
+  for (const [entry, value] of signedEvents) if (now - value.at >= SIGNED_EVENT_TTL_MS) signedEvents.delete(entry);
+  const event = createEvent(topic, content);
+  signedEvents.set(key, { event, at: now });
+  event.catch(() => signedEvents.delete(key));
+  return event;
 }
 
-/** Publishes on every connected hybrid Nostr relay (used for out-of-band presence beacons). */
+export async function publishNostrTopic(
+  relay: NostrRelay,
+  topic: string,
+  content: string,
+  kind?: string,
+  now = Date.now(),
+): Promise<void> {
+  if (kind === 'announce') {
+    const announced = lastAnnounce.get(relay) ?? new Map<string, number>();
+    lastAnnounce.set(relay, announced);
+    if (now - (announced.get(topic) ?? -Infinity) < NOSTR_ANNOUNCE_INTERVAL_MS) return;
+    announced.set(topic, now);
+  }
+  relay.socket.send(await signedEvent(topic, content, now));
+}
+
+const lastBeacon = new Map<string, number>();
+
+/**
+ * Publishes a presence beacon on every connected hybrid Nostr relay. Beacons repeat
+ * every few seconds on MQTT; on Nostr the same topic is sent at most every 20s.
+ */
 export async function publishOnNostrRelays(urls: string[], topic: string, content: string): Promise<void> {
-  const event = await createEvent(topic, content);
+  const now = Date.now();
+  if (now - (lastBeacon.get(topic) ?? -Infinity) < NOSTR_ANNOUNCE_INTERVAL_MS) return;
+  lastBeacon.set(topic, now);
+  if (lastBeacon.size > 256) lastBeacon.delete(lastBeacon.keys().next().value!);
+  const event = await signedEvent(topic, content, now);
   for (const url of urls) {
     const relay = relays.get(url);
     if (relay?.socket.socket?.readyState === 1) relay.socket.send(event);
