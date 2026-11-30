@@ -427,6 +427,9 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
           ...value.shortcuts,
           toggleMouseLock: DEFAULT_SHORTCUTS.toggleMouseLock ? { ...DEFAULT_SHORTCUTS.toggleMouseLock } : null,
           toggleImmersive: null,
+          releaseRemoteControlFocus: DEFAULT_SHORTCUTS.releaseRemoteControlFocus
+            ? { ...DEFAULT_SHORTCUTS.releaseRemoteControlFocus }
+            : null,
           exitRemoteControl: null,
         },
       });
@@ -466,6 +469,11 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
       action: 'toggleImmersive',
       label: t('inputBindings.shortcutImmersive'),
       hint: t('inputBindings.shortcutImmersiveHint'),
+    },
+    {
+      action: 'releaseRemoteControlFocus',
+      label: t('inputBindings.shortcutReleaseFocus'),
+      hint: t('inputBindings.shortcutReleaseFocusHint'),
     },
     {
       action: 'exitRemoteControl',

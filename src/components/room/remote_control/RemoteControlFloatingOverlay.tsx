@@ -17,6 +17,7 @@ import {
 import logoUrl from '../../../assets/logo.png';
 import { useLocale } from '../../../hooks/useLocale';
 import { getLanguage, t } from '../../../i18n';
+import { KeyboardGamepadProfilePicker } from './KeyboardGamepadProfilePicker';
 
 interface RemoteControlElevationBannerProps {
   elevationBlocked: boolean;
@@ -580,22 +581,28 @@ export function RemoteControlFloatingOverlay({
           </label>
 
           {gamepadEnabled && onToggleKeyboardGamepad && (
-            <label className="remote-control-floating-row remote-control-keyboard-gamepad-row">
-              <span className="remote-control-floating-row-copy">
-                <strong>{t('keyboardGamepad.overlayToggle')}</strong>
-                <small>{t('keyboardGamepad.overlayToggleHint')}</small>
-              </span>
-              <span className="modern-switch">
-                <input
-                  type="checkbox"
-                  autoComplete="off"
-                  checked={keyboardGamepadActive}
-                  onChange={onToggleKeyboardGamepad}
-                  aria-label={t('keyboardGamepad.overlayToggle')}
-                />
-                <span className="switch-slider" />
-              </span>
-            </label>
+            <>
+              <label className="remote-control-floating-row remote-control-keyboard-gamepad-row">
+                <span className="remote-control-floating-row-copy">
+                  <strong>{t('keyboardGamepad.overlayToggle')}</strong>
+                  <small>{t('keyboardGamepad.overlayToggleHint')}</small>
+                </span>
+                <span className="modern-switch">
+                  <input
+                    type="checkbox"
+                    autoComplete="off"
+                    checked={keyboardGamepadActive}
+                    onChange={onToggleKeyboardGamepad}
+                    aria-label={t('keyboardGamepad.overlayToggle')}
+                  />
+                  <span className="switch-slider" />
+                </span>
+              </label>
+              <KeyboardGamepadProfilePicker
+                label={t('keyboardGamepad.profileLabel')}
+                className="remote-control-keyboard-gamepad-profiles"
+              />
+            </>
           )}
 
           <div className="remote-control-floating-volume">

@@ -1,20 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
 import {
   addKeyboardGamepadBinding,
-  createDefaultKeyboardGamepadConfig,
-  DEFAULT_KEYBOARD_GAMEPAD_BINDINGS,
+  getActiveKeyboardGamepadProfile,
   getKeyboardGamepadBindings,
+  getKeyboardGamepadPresetBindings,
   isSameKeyboardGamepadSourceList,
   KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT,
   KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE,
   KEYBOARD_GAMEPAD_SLOW_FACTOR_RANGE,
   type KeyboardGamepadConfig,
   type KeyboardGamepadMouseStick,
+  type KeyboardGamepadProfile,
   type KeyboardGamepadSlot,
   type KeyboardGamepadSource,
   removeKeyboardGamepadBinding,
   setKeyboardGamepadBindings,
+  updateActiveKeyboardGamepadProfile,
 } from '../../../core/ui/keyboard_gamepad_config';
 import { setVoiceShortcutCapturePaused } from '../../../services/voice_shortcuts';
 import { t } from '../../../i18n';
@@ -22,6 +23,7 @@ import { useLocale } from '../../../hooks/useLocale';
 import { Select } from '../../common/inputs/Select';
 import { GamepadVisualPreview } from './GamepadVisualPreview';
 import { KeyboardGamepadBindingRow } from './KeyboardGamepadBindingRow';
+import { KeyboardGamepadProfileBar } from './KeyboardGamepadProfileBar';
 import { buildGamepadTargetGroups } from './gamepad_target_groups';
 import { useKeyboardGamepadPreview } from './useKeyboardGamepadPreview';
 
@@ -39,9 +41,14 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
+  const profile = getActiveKeyboardGamepadProfile(value);
+  const updateProfile = (update: (prev: KeyboardGamepadProfile) => KeyboardGamepadProfile) => {
+    onChangeRef.current(updateActiveKeyboardGamepadProfile(valueRef.current, update));
+  };
+
   const testAreaRef = useRef<HTMLDivElement | null>(null);
   const [testing, setTesting] = useState(false);
-  const preview = useKeyboardGamepadPreview(value, testing && capturingSlot === null, () =>
+  const preview = useKeyboardGamepadPreview(profile, testing && capturingSlot === null, () =>
     testAreaRef.current?.blur(),
   );
   const groups = useMemo(
@@ -64,7 +71,7 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
   );
 
   const addSource = (slot: KeyboardGamepadSlot, source: KeyboardGamepadSource) => {
-    onChangeRef.current(addKeyboardGamepadBinding(valueRef.current, slot, source));
+    updateProfile((prev) => addKeyboardGamepadBinding(prev, slot, source));
   };
 
   // Pause global voice shortcuts so a key being assigned does not also toggle audio.
@@ -104,8 +111,8 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
     };
   }, [capturingSlot]);
 
-  const sensitivityPct = Math.round(value.mouseSensitivity * 100);
-  const slowPct = Math.round(value.slowFactor * 100);
+  const sensitivityPct = Math.round(profile.mouseSensitivity * 100);
+  const slowPct = Math.round(profile.slowFactor * 100);
 
   return (
     <>
@@ -143,6 +150,8 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
         </div>
       </label>
 
+      <KeyboardGamepadProfileBar value={value} onChange={onChange} />
+
       {/* Focusing the test area turns this screen's keyboard into the virtual pad. */}
       <div
         ref={testAreaRef}
@@ -178,8 +187,10 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
         <Select
           id="settings-keyboard-gamepad-mouse-stick"
           className="select-input-sm"
-          value={value.mouseStick}
-          onValueChange={(next) => onChange({ ...value, mouseStick: next as KeyboardGamepadMouseStick })}
+          value={profile.mouseStick}
+          onValueChange={(next) =>
+            updateProfile((prev) => ({ ...prev, mouseStick: next as KeyboardGamepadMouseStick }))
+          }
           options={mouseStickOptions}
         />
       </div>
@@ -198,8 +209,11 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
             max={Math.round(KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE.max * 100)}
             step={Math.round(KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE.step * 100)}
             value={sensitivityPct}
-            disabled={value.mouseStick === 'off'}
-            onChange={(event) => onChange({ ...value, mouseSensitivity: Number(event.target.value) / 100 })}
+            disabled={profile.mouseStick === 'off'}
+            onChange={(event) => {
+              const mouseSensitivity = Number(event.target.value) / 100;
+              updateProfile((prev) => ({ ...prev, mouseSensitivity }));
+            }}
           />
         </div>
       </div>
@@ -219,7 +233,10 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
             max={Math.round(KEYBOARD_GAMEPAD_SLOW_FACTOR_RANGE.max * 100)}
             step={Math.round(KEYBOARD_GAMEPAD_SLOW_FACTOR_RANGE.step * 100)}
             value={slowPct}
-            onChange={(event) => onChange({ ...value, slowFactor: Number(event.target.value) / 100 })}
+            onChange={(event) => {
+              const slowFactor = Number(event.target.value) / 100;
+              updateProfile((prev) => ({ ...prev, slowFactor }));
+            }}
           />
         </div>
       </div>
@@ -230,17 +247,6 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
             <label className="settings-label">{t('keyboardGamepad.bindingsHeading')}</label>
             <p className="input-bindings-subdesc">{t('keyboardGamepad.bindingsHint')}</p>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => {
-              const defaults = createDefaultKeyboardGamepadConfig();
-              onChange({ ...value, bindings: defaults.bindings });
-            }}
-          >
-            <RotateCcw size={13} aria-hidden="true" />
-            <span>{t('inputBindings.resetDefaults')}</span>
-          </button>
         </div>
       </div>
 
@@ -250,7 +256,7 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
             <h4 className="input-bindings-group-title">{group.title}</h4>
             <div className="input-bindings-gamepad-grid">
               {group.targets.map(({ target, label }) => {
-                const sources = getKeyboardGamepadBindings(value, target);
+                const sources = getKeyboardGamepadBindings(profile, target);
                 return (
                   <KeyboardGamepadBindingRow
                     key={target}
@@ -259,16 +265,21 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
                     sources={sources}
                     isListening={capturingSlot === target}
                     canAdd={sources.length < KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT}
-                    isDefault={isSameKeyboardGamepadSourceList(sources, DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[target])}
+                    isDefault={isSameKeyboardGamepadSourceList(
+                      sources,
+                      getKeyboardGamepadPresetBindings(profile.preset, target),
+                    )}
                     listeningButtonRef={listeningButtonRef}
                     onStartCapture={() => setCapturingSlot(target)}
                     onMouseCapture={(button) => {
                       addSource(target, { kind: 'mouse', button });
                       setCapturingSlot(null);
                     }}
-                    onRemove={(source) => onChange(removeKeyboardGamepadBinding(value, target, source))}
+                    onRemove={(source) => updateProfile((prev) => removeKeyboardGamepadBinding(prev, target, source))}
                     onReset={() =>
-                      onChange(setKeyboardGamepadBindings(value, target, DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[target]))
+                      updateProfile((prev) =>
+                        setKeyboardGamepadBindings(prev, target, getKeyboardGamepadPresetBindings(prev.preset, target)),
+                      )
                     }
                   />
                 );

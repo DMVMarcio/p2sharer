@@ -11,7 +11,7 @@ import {
   subscribeInputBindings,
   updateKeyboardGamepadConfig,
 } from '../../core/ui/input_bindings.ts';
-import type { KeyboardGamepadConfig } from '../../core/ui/keyboard_gamepad_config.ts';
+import { getActiveKeyboardGamepadProfile, type KeyboardGamepadConfig } from '../../core/ui/keyboard_gamepad_config.ts';
 
 export interface KeyboardGamepadHookState {
   /** The virtual pad is switched on and the host currently allows gamepad input. */
@@ -41,9 +41,10 @@ export function useKeyboardGamepad(
   keyboardEnabled: boolean,
 ): KeyboardGamepadHookState {
   const [config, setConfig] = useState<KeyboardGamepadConfig>(() => loadInputBindings().keyboardGamepad);
-  const translatorRef = useRef(new KeyboardGamepadTranslator(config));
+  const profile = getActiveKeyboardGamepadProfile(config);
+  const translatorRef = useRef(new KeyboardGamepadTranslator(profile));
   const active = remoteControlActive && gamepadEnabled && config.enabled;
-  const mouseStickActive = active && config.mouseStick !== 'off';
+  const mouseStickActive = active && profile.mouseStick !== 'off';
   const activeRef = useRef(active);
   activeRef.current = active;
   const mouseStickActiveRef = useRef(mouseStickActive);
@@ -60,8 +61,8 @@ export function useKeyboardGamepad(
   }, []);
 
   useEffect(() => {
-    translatorRef.current.setConfig(config);
-  }, [config]);
+    translatorRef.current.setLayout(profile);
+  }, [profile]);
 
   useEffect(() => {
     if (!active) translatorRef.current.reset();

@@ -5,80 +5,140 @@ import { isNeutralKeyboardGamepadState, KeyboardGamepadTranslator } from '../../
 import {
   addKeyboardGamepadBinding,
   createDefaultKeyboardGamepadConfig,
+  createKeyboardGamepadPresetLayout,
+  createKeyboardGamepadProfile,
+  deleteKeyboardGamepadProfile,
+  getActiveKeyboardGamepadProfile,
   getKeyboardGamepadBindings,
   removeKeyboardGamepadBinding,
+  resetKeyboardGamepadProfile,
+  selectKeyboardGamepadProfile,
+  updateActiveKeyboardGamepadProfile,
+  type KeyboardGamepadSource,
 } from '../../src/core/ui/keyboard_gamepad_config.ts';
 
 const A_BIT = 0x1000;
+const B_BIT = 0x2000;
+const X_BIT = 0x4000;
+const Y_BIT = 0x8000;
 const LB_BIT = 0x0100;
+const DPAD_UP_BIT = 0x0001;
 
-test('Keyboard gamepad is off by default and survives storage round trips', () => {
+const codes = (sources: KeyboardGamepadSource[]) =>
+  sources.map((s) => (s.kind === 'key' ? s.code : `Mouse${s.button}`));
+const fps = () => createKeyboardGamepadPresetLayout('fps');
+
+test('Keyboard gamepad is off by default, starts on the FPS profile and survives storage round trips', () => {
   const defaults = createDefaultInputBindings();
   assert.equal(defaults.keyboardGamepad.enabled, false);
   assert.equal(defaults.keyboardGamepad.promptDisabled, false);
-
-  const stored = sanitizeInputBindingsConfig(
-    JSON.parse(
-      JSON.stringify({
-        ...defaults,
-        keyboardGamepad: {
-          ...defaults.keyboardGamepad,
-          enabled: true,
-          mouseSensitivity: 99,
-          // Earlier single-source format plus an invalid mouse button.
-          bindings: {
-            a: { kind: 'key', code: 'KeyW' },
-            b: [
-              { kind: 'mouse', button: 9 },
-              { kind: 'key', code: 'KeyB' },
-            ],
-          },
-        },
-      }),
-    ),
+  assert.equal(getActiveKeyboardGamepadProfile(defaults.keyboardGamepad).id, 'fps');
+  assert.deepEqual(
+    defaults.keyboardGamepad.profiles.map((profile) => profile.id),
+    ['fps', 'racing', 'fighting', 'adventure'],
   );
-  assert.equal(stored.keyboardGamepad.enabled, true);
-  assert.equal(stored.keyboardGamepad.mouseSensitivity, 3, 'sensitivity is clamped');
-  assert.deepEqual(getKeyboardGamepadBindings(stored.keyboardGamepad, 'a'), [{ kind: 'key', code: 'KeyW' }]);
-  // W now drives A, so the untouched default that also used W is dropped instead of firing twice.
-  assert.deepEqual(getKeyboardGamepadBindings(stored.keyboardGamepad, 'lyPos'), []);
-  assert.deepEqual(getKeyboardGamepadBindings(stored.keyboardGamepad, 'b'), [{ kind: 'key', code: 'KeyB' }]);
+
+  const edited = updateActiveKeyboardGamepadProfile(
+    selectKeyboardGamepadProfile(defaults.keyboardGamepad, 'racing'),
+    (profile) => ({
+      ...profile,
+      mouseSensitivity: 99,
+      bindings: { ...profile.bindings, a: [{ kind: 'key', code: 'KeyW' }] },
+    }),
+  );
+  const stored = sanitizeInputBindingsConfig(
+    JSON.parse(JSON.stringify({ ...defaults, keyboardGamepad: { ...edited, enabled: true } })),
+  ).keyboardGamepad;
+  assert.equal(stored.enabled, true);
+  const racing = getActiveKeyboardGamepadProfile(stored);
+  assert.equal(racing.id, 'racing');
+  assert.equal(racing.mouseSensitivity, 3, 'sensitivity is clamped');
+  assert.deepEqual(codes(getKeyboardGamepadBindings(racing, 'a')), ['KeyW']);
+  // W now drives A, so the racing accelerator that also used W keeps only its arrow key.
+  assert.deepEqual(codes(getKeyboardGamepadBindings(racing, 'rightTrigger')), ['ArrowUp']);
+});
+
+test('Storage without profiles, unknown ids or broken entries falls back to the built-in profiles', () => {
+  const legacy = sanitizeInputBindingsConfig({
+    keyboardGamepad: { enabled: true, bindings: { a: [{ kind: 'key', code: 'KeyZ' }] } },
+  }).keyboardGamepad;
+  assert.equal(legacy.enabled, true);
+  assert.deepEqual(codes(getKeyboardGamepadBindings(getActiveKeyboardGamepadProfile(legacy), 'a')), ['Space', 'KeyK']);
+
+  const messy = sanitizeInputBindingsConfig({
+    keyboardGamepad: {
+      activeProfileId: 'custom-gone',
+      profiles: [
+        { id: 'custom-ok', preset: 'fighting', name: '  Street   Fighter  ' },
+        { id: 'custom-bad', preset: 'moba', name: 'Nope' },
+        { id: '../evil', preset: 'fps', name: 'Nope' },
+        { id: 'custom-noname', preset: 'fps', name: '   ' },
+      ],
+    },
+  }).keyboardGamepad;
+  assert.equal(messy.activeProfileId, 'fps', 'a missing active profile falls back to FPS');
+  assert.deepEqual(
+    messy.profiles.map((profile) => profile.id),
+    ['fps', 'racing', 'fighting', 'adventure', 'custom-ok'],
+  );
+  assert.equal(messy.profiles[4].name, 'Street Fighter');
+});
+
+test('Custom profiles copy the active one, can be renamed away from presets, and fall back on delete', () => {
+  let config = selectKeyboardGamepadProfile(createDefaultKeyboardGamepadConfig(), 'fighting');
+  config = createKeyboardGamepadProfile(config, 'Tekken');
+  const custom = getActiveKeyboardGamepadProfile(config);
+  assert.match(custom.id, /^custom-/);
+  assert.equal(custom.preset, 'fighting');
+  assert.deepEqual(codes(getKeyboardGamepadBindings(custom, 'x')), ['KeyU']);
+
+  config = updateActiveKeyboardGamepadProfile(config, (profile) =>
+    addKeyboardGamepadBinding(profile, 'x', { kind: 'key', code: 'KeyY' }),
+  );
+  const fighting = config.profiles.find((profile) => profile.id === 'fighting');
+  assert.ok(fighting);
+  assert.deepEqual(codes(getKeyboardGamepadBindings(fighting, 'x')), ['KeyU'], 'the original stays untouched');
+
+  const restored = resetKeyboardGamepadProfile(getActiveKeyboardGamepadProfile(config));
+  assert.deepEqual(codes(getKeyboardGamepadBindings(restored, 'x')), ['KeyU']);
+  assert.equal(restored.name, 'Tekken');
+
+  config = deleteKeyboardGamepadProfile(config, custom.id);
+  assert.equal(config.activeProfileId, 'fighting');
+  assert.equal(deleteKeyboardGamepadProfile(config, 'fps'), config, 'built-in profiles cannot be deleted');
 });
 
 test('A control keeps several keys, and adding one moves it away from its previous control', () => {
-  let config = addKeyboardGamepadBinding(createDefaultKeyboardGamepadConfig(), 'a', { kind: 'key', code: 'KeyQ' });
-  assert.deepEqual(
-    getKeyboardGamepadBindings(config, 'a').map((source) => (source.kind === 'key' ? source.code : '')),
-    ['KeyJ', 'Space', 'KeyQ'],
-  );
-  assert.deepEqual(getKeyboardGamepadBindings(config, 'lb'), []);
+  let layout = addKeyboardGamepadBinding(fps(), 'a', { kind: 'key', code: 'KeyQ' });
+  assert.deepEqual(codes(getKeyboardGamepadBindings(layout, 'a')), ['Space', 'KeyK', 'KeyQ']);
+  assert.deepEqual(getKeyboardGamepadBindings(layout, 'lb'), []);
 
   // At the limit, the newest key replaces the last one instead of growing the list.
-  config = addKeyboardGamepadBinding(config, 'a', { kind: 'key', code: 'KeyZ' });
-  assert.equal(getKeyboardGamepadBindings(config, 'a').length, 3);
-  assert.equal(
-    getKeyboardGamepadBindings(config, 'a').some((s) => s.kind === 'key' && s.code === 'KeyZ'),
-    true,
-  );
+  layout = addKeyboardGamepadBinding(layout, 'a', { kind: 'key', code: 'KeyZ' });
+  assert.equal(getKeyboardGamepadBindings(layout, 'a').length, 3);
+  assert.equal(codes(getKeyboardGamepadBindings(layout, 'a')).includes('KeyZ'), true);
 
-  config = removeKeyboardGamepadBinding(config, 'a', { kind: 'key', code: 'Space' });
-  assert.equal(
-    getKeyboardGamepadBindings(config, 'a').some((s) => s.kind === 'key' && s.code === 'Space'),
-    false,
-  );
+  layout = removeKeyboardGamepadBinding(layout, 'a', { kind: 'key', code: 'Space' });
+  assert.equal(codes(getKeyboardGamepadBindings(layout, 'a')).includes('Space'), false);
 });
 
 test('Keys become buttons and sticks with last-input priority and normalized diagonals', () => {
-  const pad = new KeyboardGamepadTranslator(createDefaultKeyboardGamepadConfig());
+  const pad = new KeyboardGamepadTranslator(fps());
   assert.equal(pad.key('KeyZ', true), false, 'unbound keys stay with the host keyboard');
-  assert.equal(pad.key('KeyJ', true), true);
+  assert.equal(pad.key('KeyK', true), true);
   assert.equal(pad.key('KeyQ', true), true);
   assert.equal(pad.snapshot(0).buttons, A_BIT | LB_BIT);
-  pad.key('KeyJ', false);
+  pad.key('KeyK', false);
   pad.key('Space', true);
   assert.equal(pad.snapshot(8).buttons, A_BIT | LB_BIT, 'Space is also A by default');
   pad.key('ArrowUp', true);
-  assert.equal(pad.snapshot(12).buttons & 0x0001, 0x0001, 'arrow keys drive the D-pad');
+  assert.equal(pad.snapshot(12).buttons & DPAD_UP_BIT, DPAD_UP_BIT, 'arrow keys drive the D-pad');
+
+  pad.reset();
+  pad.key('KeyJ', true);
+  pad.key('KeyI', true);
+  pad.key('KeyL', true);
+  assert.equal(pad.snapshot(14).buttons, X_BIT | Y_BIT | B_BIT, 'J/I/L are X/Y/B');
 
   pad.reset();
   pad.key('KeyA', true);
@@ -98,8 +158,30 @@ test('Keys become buttons and sticks with last-input priority and normalized dia
   assert.ok(Math.abs(Math.hypot(slow.thumbLx, slow.thumbLy) - 32767 * 0.5) < 2, 'slow walk halves deflection');
 });
 
+test('Racing and fighting presets put throttle, brake and attacks on keys instead of the mouse', () => {
+  const racing = new KeyboardGamepadTranslator(createKeyboardGamepadPresetLayout('racing'));
+  assert.equal(racing.usesMouseStick, false);
+  assert.equal(racing.mouseButton(0, true), false, 'mouse clicks stay with the host');
+  racing.key('KeyW', true);
+  racing.key('KeyA', true);
+  let state = racing.snapshot(0);
+  assert.equal(state.rightTrigger, 255, 'W accelerates');
+  assert.equal(state.thumbLx, -32768, 'A steers left');
+  racing.key('KeyS', true);
+  assert.equal(racing.snapshot(16).leftTrigger, 255, 'S brakes');
+
+  const fighting = new KeyboardGamepadTranslator(createKeyboardGamepadPresetLayout('fighting'));
+  fighting.key('KeyW', true);
+  fighting.key('KeyU', true);
+  fighting.key('KeyL', true);
+  state = fighting.snapshot(0);
+  assert.equal(state.buttons, DPAD_UP_BIT | X_BIT, 'WASD is the D-pad and U is light punch (X)');
+  assert.equal(state.rightTrigger, 255, 'L is heavy kick (RT)');
+  assert.equal(state.thumbLy, 0);
+});
+
 test('Mouse buttons pull triggers and mouse motion steers a stick that settles back to center', () => {
-  const pad = new KeyboardGamepadTranslator(createDefaultKeyboardGamepadConfig());
+  const pad = new KeyboardGamepadTranslator(fps());
   assert.equal(pad.mouseButton(0, true), true);
   assert.equal(pad.snapshot(0).rightTrigger, 255);
   pad.mouseButton(0, false);
@@ -120,6 +202,18 @@ test('Mouse buttons pull triggers and mouse motion steers a stick that settles b
   }
   assert.equal(isNeutralKeyboardGamepadState(state), true, 'stick returns to center once the mouse stops');
 
-  pad.setConfig({ ...createDefaultKeyboardGamepadConfig(), mouseStick: 'off' });
+  pad.setLayout({ ...fps(), mouseStick: 'off' });
   assert.equal(pad.mouseDelta(40, 0), false, 'mouse motion is ignored when not mapped to a stick');
+});
+
+test('The release-focus shortcut is on by default and can be cleared', () => {
+  const defaults = createDefaultInputBindings();
+  assert.deepEqual(defaults.shortcuts.releaseRemoteControlFocus, {
+    code: 'KeyQ',
+    ctrlKey: true,
+    shiftKey: true,
+    altKey: false,
+  });
+  const cleared = sanitizeInputBindingsConfig({ shortcuts: { releaseRemoteControlFocus: null } });
+  assert.equal(cleared.shortcuts.releaseRemoteControlFocus, null);
 });

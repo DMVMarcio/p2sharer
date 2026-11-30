@@ -5,7 +5,12 @@ import {
 } from './keyboard_gamepad_config.ts';
 
 export type RemoteShortcutAction =
-  'toggleMouseLock' | 'toggleImmersive' | 'exitRemoteControl' | 'toggleVoiceMute' | 'toggleVoiceDeafen';
+  | 'toggleMouseLock'
+  | 'toggleImmersive'
+  | 'releaseRemoteControlFocus'
+  | 'exitRemoteControl'
+  | 'toggleVoiceMute'
+  | 'toggleVoiceDeafen';
 
 export type VoiceShortcutAction = 'toggleVoiceMute' | 'toggleVoiceDeafen';
 
@@ -86,6 +91,8 @@ const INPUT_BINDINGS_STORAGE_KEY = 'p2sharer_input_bindings_v1';
 export const DEFAULT_SHORTCUTS: Record<RemoteShortcutAction, ShortcutBinding | null> = {
   toggleMouseLock: { code: 'KeyM', ctrlKey: true, shiftKey: true, altKey: false },
   toggleImmersive: null,
+  // Always available escape hatch: hands the desktop back without ending the session.
+  releaseRemoteControlFocus: { code: 'KeyQ', ctrlKey: true, shiftKey: true, altKey: false },
   exitRemoteControl: null,
   toggleVoiceMute: null,
   toggleVoiceDeafen: null,
@@ -253,6 +260,9 @@ export function createDefaultInputBindings(): InputBindingsConfig {
     shortcuts: {
       toggleMouseLock: DEFAULT_SHORTCUTS.toggleMouseLock ? { ...DEFAULT_SHORTCUTS.toggleMouseLock } : null,
       toggleImmersive: null,
+      releaseRemoteControlFocus: DEFAULT_SHORTCUTS.releaseRemoteControlFocus
+        ? { ...DEFAULT_SHORTCUTS.releaseRemoteControlFocus }
+        : null,
       exitRemoteControl: null,
       toggleVoiceMute: null,
       toggleVoiceDeafen: null,
@@ -327,7 +337,14 @@ export function sanitizeInputBindingsConfig(raw: unknown): InputBindingsConfig {
   if (obj.shortcuts && typeof obj.shortcuts === 'object') {
     const rawShortcuts = obj.shortcuts as Record<string, unknown>;
     (
-      ['toggleMouseLock', 'toggleImmersive', 'exitRemoteControl', 'toggleVoiceMute', 'toggleVoiceDeafen'] as const
+      [
+        'toggleMouseLock',
+        'toggleImmersive',
+        'releaseRemoteControlFocus',
+        'exitRemoteControl',
+        'toggleVoiceMute',
+        'toggleVoiceDeafen',
+      ] as const
     ).forEach((action) => {
       if (action in rawShortcuts) {
         base.shortcuts[action] = sanitizeShortcut(rawShortcuts[action]);

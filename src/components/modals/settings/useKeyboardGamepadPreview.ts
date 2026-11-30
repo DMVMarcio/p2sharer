@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardGamepadTranslator, type KeyboardGamepadState } from '../../../core/ui/keyboard_gamepad';
-import type { KeyboardGamepadConfig } from '../../../core/ui/keyboard_gamepad_config';
+import type { KeyboardGamepadLayout } from '../../../core/ui/keyboard_gamepad_config';
 
 function sameState(a: KeyboardGamepadState, b: KeyboardGamepadState): boolean {
   return (
@@ -22,14 +22,14 @@ function sameState(a: KeyboardGamepadState, b: KeyboardGamepadState): boolean {
  * captured, so Tab, Space, Enter or the arrows test the pad instead of moving focus, scrolling
  * or pressing buttons; Escape calls `onExit` rather than closing Settings.
  */
-export function useKeyboardGamepadPreview(config: KeyboardGamepadConfig, testing: boolean, onExit: () => void) {
+export function useKeyboardGamepadPreview(config: KeyboardGamepadLayout, testing: boolean, onExit: () => void) {
   const translatorRef = useRef(new KeyboardGamepadTranslator(config));
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
   const [state, setState] = useState<KeyboardGamepadState | null>(null);
 
   useEffect(() => {
-    translatorRef.current.setConfig(config);
+    translatorRef.current.setLayout(config);
   }, [config]);
 
   useEffect(() => {

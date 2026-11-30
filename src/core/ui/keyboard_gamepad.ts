@@ -3,7 +3,7 @@ import {
   getKeyboardGamepadBindings,
   keyboardGamepadSourceId,
   KEYBOARD_GAMEPAD_SLOTS,
-  type KeyboardGamepadConfig,
+  type KeyboardGamepadLayout,
   type KeyboardGamepadSlot,
 } from './keyboard_gamepad_config.ts';
 
@@ -44,7 +44,7 @@ function limitToUnitCircle(x: number, y: number): { x: number; y: number } {
  * than a single direction. Mouse movement becomes a velocity-driven, smoothed stick.
  */
 export class KeyboardGamepadTranslator {
-  private config: KeyboardGamepadConfig;
+  private config: KeyboardGamepadLayout;
   private sourceSlots = new Map<string, KeyboardGamepadSlot>();
   private pressed = new Map<string, number>();
   private pressSeq = 0;
@@ -52,12 +52,12 @@ export class KeyboardGamepadTranslator {
   private mouseStick = { x: 0, y: 0 };
   private lastSnapshotAt: number | null = null;
 
-  constructor(config: KeyboardGamepadConfig) {
+  constructor(config: KeyboardGamepadLayout) {
     this.config = config;
     this.indexSources();
   }
 
-  setConfig(config: KeyboardGamepadConfig): void {
+  setLayout(config: KeyboardGamepadLayout): void {
     this.config = config;
     this.indexSources();
     for (const id of [...this.pressed.keys()]) {

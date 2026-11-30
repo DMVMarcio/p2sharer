@@ -26,6 +26,7 @@ import {
 } from '../../core/ui/input_bindings.ts';
 import { isNeutralKeyboardGamepadState } from '../../core/ui/keyboard_gamepad.ts';
 import { KEYBOARD_GAMEPAD_PAD_INDEX } from '../../core/ui/keyboard_gamepad_config.ts';
+import { leaveRemoteControlWindow } from '../../core/stream/remote_control_focus.ts';
 import { invoke } from '../../platform/commands.ts';
 import { logDiagnostic } from '../../core/logger.ts';
 import { roomService } from '../../services/room_service.ts';
@@ -475,6 +476,19 @@ export function useRemoteControl(
     roomService.stopRemoteControlViewer(slotPeerId);
   }, [releasePointerLock, sendReleaseAll, slotPeerId]);
 
+  // Hands the desktop back without ending the session; the mouse stays free until the person
+  // clicks the stream again.
+  const releaseFocus = useCallback(() => {
+    lockPausedByEscapeRef.current = true;
+    releasePointerLock();
+    sendReleaseAll();
+    keyboardPadTranslatorRef.current.reset();
+    setOverlayMenuOpen(false);
+    setPointerInside(false);
+    setOverlayHovered(false);
+    void leaveRemoteControlWindow();
+  }, [keyboardPadTranslatorRef, releasePointerLock, sendReleaseAll]);
+
   const toggleImmersive = useCallback(() => {
     setImmersive((prev) => {
       const next = !prev;
@@ -492,6 +506,8 @@ export function useRemoteControl(
   toggleImmersiveRef.current = toggleImmersive;
   const exitRef = useRef(exit);
   exitRef.current = exit;
+  const releaseFocusRef = useRef(releaseFocus);
+  releaseFocusRef.current = releaseFocus;
 
   const toggleManualMouseLock = useCallback(() => {
     setMouseLockOverride((prev) => {
@@ -772,6 +788,10 @@ export function useRemoteControl(
     let unlisten: (() => void) | undefined;
     void listen<ImmersiveKeyPayload>('remote-control-immersive-key', ({ payload }) => {
       if (disposed || !payload || isTextInputElement(document.activeElement)) {
+        return;
+      }
+      if (payload.down && matchesShortcut(payload, inputBindingsRef.current.shortcuts.releaseRemoteControlFocus)) {
+        releaseFocusRef.current();
         return;
       }
       const keyboardPadTranslator = keyboardPadTranslatorRef.current;
@@ -1387,6 +1407,18 @@ export function useRemoteControl(
       const codeKey = mapped.code || mapped.key;
       const wasHeld = !down && codeKey ? heldKeysRef.current.has(codeKey) : false;
       const liveFocused = syncLiveFocus();
+      // The escape hatch works whatever the host allows and wherever the pointer is.
+      if (
+        down &&
+        !event.repeat &&
+        !isTextInputElement(event.target) &&
+        matchesShortcut(event, bindingsConfig.shortcuts.releaseRemoteControlFocus)
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        releaseFocusRef.current();
+        return;
+      }
       if (
         down &&
         !event.repeat &&

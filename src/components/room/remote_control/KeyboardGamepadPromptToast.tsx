@@ -3,6 +3,7 @@ import { useLocale } from '../../../hooks/useLocale';
 import { useRoom } from '../../../hooks/useRoom';
 import { answerKeyboardGamepadPrompt } from '../../../core/stream/keyboard_gamepad_prompt';
 import { updateKeyboardGamepadConfig } from '../../../core/ui/input_bindings';
+import { KeyboardGamepadProfilePicker } from './KeyboardGamepadProfilePicker';
 import { useKeyboardGamepadPrompt } from './useKeyboardGamepadPrompt';
 
 /** Offers the keyboard-and-mouse virtual pad when a host allows only gamepad input. */
@@ -25,6 +26,10 @@ export function KeyboardGamepadPromptToast() {
         <strong className="chat-file-toast-person">{t('keyboardGamepad.promptTitle')}</strong>
       </p>
       <span>{t('keyboardGamepad.promptBody', { name: hostName })}</span>
+      <KeyboardGamepadProfilePicker
+        label={t('keyboardGamepad.profileLabel')}
+        className="keyboard-gamepad-prompt-profiles"
+      />
       <div>
         <button type="button" onClick={() => answer((prev) => ({ ...prev, promptDisabled: true }))}>
           {t('keyboardGamepad.promptNever')}
