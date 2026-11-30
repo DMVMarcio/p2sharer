@@ -2,43 +2,56 @@
   "version": "1.8.9",
   "translations": {
     "en": [
-      "**PlayStation adapters play by the rules again.** L1/R1 no longer swap with L2/R2, and ✕, ○, □ and △ land on the right buttons in remote control."
+      "**PlayStation adapters play by the rules again.** L1/R1 no longer swap with L2/R2, and ✕, ○, □ and △ land on the right buttons in remote control.",
+      "**Analog sticks glide freely.** A bigger deadzone no longer makes the stick snap to straight up, down, left or right — fine aiming stays precise in every direction."
     ],
     "pt-BR": [
-      "**Adaptadores de PlayStation de volta aos eixos.** L1/R1 não trocam mais com L2/R2, e ✕, ○, □ e △ caem nos botões certos no controle remoto."
+      "**Adaptadores de PlayStation de volta aos eixos.** L1/R1 não trocam mais com L2/R2, e ✕, ○, □ e △ caem nos botões certos no controle remoto.",
+      "**Analógicos deslizando livres.** Uma zona morta maior não faz mais o analógico grudar no topo, embaixo ou nas laterais — a mira fina segue precisa."
     ],
     "es": [
-      "**Los adaptadores de PlayStation vuelven al orden.** L1/R1 ya no se cambian con L2/R2, y ✕, ○, □ y △ caen en los botones correctos en el control remoto."
+      "**Los adaptadores de PlayStation vuelven al orden.** L1/R1 ya no se cambian con L2/R2, y ✕, ○, □ y △ caen en los botones correctos en el control remoto.",
+      "**Sticks que se deslizan libres.** Una zona muerta mayor ya no pega el stick arriba, abajo o a los lados — la puntería fina sigue precisa en todas direcciones."
     ],
     "fr": [
-      "**Les adaptateurs PlayStation rentrent dans le rang.** L1/R1 ne s'inversent plus avec L2/R2, et ✕, ○, □ et △ tombent sur les bons boutons en contrôle à distance."
+      "**Les adaptateurs PlayStation rentrent dans le rang.** L1/R1 ne s'inversent plus avec L2/R2, et ✕, ○, □ et △ tombent sur les bons boutons en contrôle à distance.",
+      "**Des sticks qui glissent librement.** Une zone morte plus grande ne colle plus le stick en haut, en bas ou sur les côtés — la visée fine reste précise partout."
     ],
     "de": [
-      "**PlayStation-Adapter spuren wieder.** L1/R1 tauschen nicht mehr mit L2/R2, und ✕, ○, □ und △ landen bei der Fernsteuerung auf den richtigen Tasten."
+      "**PlayStation-Adapter spuren wieder.** L1/R1 tauschen nicht mehr mit L2/R2, und ✕, ○, □ und △ landen bei der Fernsteuerung auf den richtigen Tasten.",
+      "**Analogsticks gleiten frei.** Eine größere Totzone lässt den Stick nicht mehr an oben, unten, links oder rechts kleben — feines Zielen bleibt in jede Richtung präzise."
     ],
     "it": [
-      "**Gli adattatori PlayStation tornano in riga.** L1/R1 non si scambiano più con L2/R2, e ✕, ○, □ e △ finiscono sui tasti giusti nel controllo remoto."
+      "**Gli adattatori PlayStation tornano in riga.** L1/R1 non si scambiano più con L2/R2, e ✕, ○, □ e △ finiscono sui tasti giusti nel controllo remoto.",
+      "**Stick analogici liberi di scorrere.** Una zona morta più ampia non incolla più lo stick in alto, in basso o ai lati — la mira fine resta precisa ovunque."
     ],
     "zh-CN": [
-      "**PlayStation 转接器恢复正常。** 远程控制中 L1/R1 不再与 L2/R2 互换，✕、○、□、△ 也都对应到正确的按键。"
+      "**PlayStation 转接器恢复正常。** 远程控制中 L1/R1 不再与 L2/R2 互换，✕、○、□、△ 也都对应到正确的按键。",
+      "**摇杆顺滑不卡位。** 调大死区后，摇杆不会再被“吸”到正上、下、左、右方向，任何方向的微调瞄准都保持精准。"
     ],
     "zh-TW": [
-      "**PlayStation 轉接器恢復正常。** 遠端控制中 L1/R1 不再與 L2/R2 互換，✕、○、□、△ 也都對應到正確的按鍵。"
+      "**PlayStation 轉接器恢復正常。** 遠端控制中 L1/R1 不再與 L2/R2 互換，✕、○、□、△ 也都對應到正確的按鍵。",
+      "**搖桿順滑不卡位。** 調大死區後，搖桿不會再被「吸」到正上、下、左、右方向，任何方向的微調瞄準都保持精準。"
     ],
     "ja": [
-      "**PlayStation アダプターが正しく動作するように。** リモート操作で L1/R1 と L2/R2 が入れ替わらなくなり、✕・○・□・△ も正しいボタンに割り当てられます。"
+      "**PlayStation アダプターが正しく動作するように。** リモート操作で L1/R1 と L2/R2 が入れ替わらなくなり、✕・○・□・△ も正しいボタンに割り当てられます。",
+      "**スティックが自由になめらかに。** デッドゾーンを大きくしても上下左右に吸い付かなくなり、どの方向でも細かいエイムが正確なままです。"
     ],
     "ko": [
-      "**PlayStation 어댑터가 제자리를 찾았어요.** 원격 제어에서 L1/R1과 L2/R2가 더 이상 뒤바뀌지 않고, ✕, ○, □, △도 올바른 버튼으로 입력됩니다."
+      "**PlayStation 어댑터가 제자리를 찾았어요.** 원격 제어에서 L1/R1과 L2/R2가 더 이상 뒤바뀌지 않고, ✕, ○, □, △도 올바른 버튼으로 입력됩니다.",
+      "**아날로그 스틱이 자유롭게 움직여요.** 데드존을 키워도 스틱이 상하좌우에 달라붙지 않아, 어느 방향이든 미세 조준이 정확합니다."
     ],
     "hi": [
-      "**PlayStation एडेप्टर फिर से सही चलें।** रिमोट कंट्रोल में L1/R1 अब L2/R2 से नहीं बदलते, और ✕, ○, □ व △ सही बटन पर दबते हैं।"
+      "**PlayStation एडेप्टर फिर से सही चलें।** रिमोट कंट्रोल में L1/R1 अब L2/R2 से नहीं बदलते, और ✕, ○, □ व △ सही बटन पर दबते हैं।",
+      "**एनालॉग स्टिक अब खुलकर चलें।** बड़ा डेडज़ोन अब स्टिक को सीधे ऊपर, नीचे या किनारों पर नहीं चिपकाता — हर दिशा में बारीक निशाना सटीक रहता है।"
     ],
     "fi": [
-      "**PlayStation-adapterit taas ruodussa.** L1/R1 eivät enää vaihdu L2/R2:n kanssa, ja ✕, ○, □ ja △ osuvat etäohjauksessa oikeisiin painikkeisiin."
+      "**PlayStation-adapterit taas ruodussa.** L1/R1 eivät enää vaihdu L2/R2:n kanssa, ja ✕, ○, □ ja △ osuvat etäohjauksessa oikeisiin painikkeisiin.",
+      "**Tatit liukuvat vapaasti.** Suurempi kuollut alue ei enää lukitse tattia suoraan ylös, alas tai sivuille — tarkka tähtäys pysyy joka suuntaan."
     ],
     "ru": [
-      "**Адаптеры PlayStation снова в строю.** L1/R1 больше не путаются с L2/R2, а ✕, ○, □ и △ в удалённом управлении попадают на нужные кнопки."
+      "**Адаптеры PlayStation снова в строю.** L1/R1 больше не путаются с L2/R2, а ✕, ○, □ и △ в удалённом управлении попадают на нужные кнопки.",
+      "**Стики двигаются свободно.** Большая мёртвая зона больше не притягивает стик к верху, низу или бокам — точное прицеливание сохраняется в любом направлении."
     ]
   }
 }

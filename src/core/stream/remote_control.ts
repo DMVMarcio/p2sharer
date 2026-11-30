@@ -404,11 +404,7 @@ export function validRemoteControlHostPacket(raw: unknown): raw is RemoteControl
     case 'decline':
       return true;
     case 'elevationDecline':
-      return (
-        pkt.reason === undefined ||
-        pkt.reason === 'declined' ||
-        pkt.reason === 'unsupported'
-      );
+      return pkt.reason === undefined || pkt.reason === 'declined' || pkt.reason === 'unsupported';
     case 'revoke':
       return (
         pkt.reason === undefined ||
@@ -484,10 +480,7 @@ export function validRemoteControlHostPacket(raw: unknown): raw is RemoteControl
       );
     case 'gamepadRemoved':
       return (
-        typeof pkt.padIndex === 'number' &&
-        Number.isInteger(pkt.padIndex) &&
-        pkt.padIndex >= 0 &&
-        pkt.padIndex <= 15
+        typeof pkt.padIndex === 'number' && Number.isInteger(pkt.padIndex) && pkt.padIndex >= 0 && pkt.padIndex <= 15
       );
     default:
       return false;
@@ -553,11 +546,7 @@ export function isRemoteControlBinaryFrame(frame: Uint8Array): boolean {
   return frame.length >= 9 && frame[0] === RC_MAGIC_0 && frame[1] === RC_MAGIC_1 && frame[2] === RC_VERSION;
 }
 
-export function encodeRemoteControlBinaryInput(
-  mediaId: string,
-  event: RemoteInputEvent,
-  seq = 0,
-): Uint8Array | null {
+export function encodeRemoteControlBinaryInput(mediaId: string, event: RemoteInputEvent, seq = 0): Uint8Array | null {
   const mediaBytes = rcTextEncoder.encode(mediaId);
   if (mediaBytes.length === 0 || mediaBytes.length > 64) return null;
   const headerSize = 9 + mediaBytes.length;
@@ -629,7 +618,7 @@ export function encodeRemoteControlBinaryInput(
         (hasVk ? 32 : 0);
       const { buf, offset } = alloc(OP_KEY, 4 + codeBytes.length + keyBytes.length);
       buf[offset] = flags;
-      buf[offset + 1] = hasVk ? (event.vk! & 0xff) : 0;
+      buf[offset + 1] = hasVk ? event.vk! & 0xff : 0;
       buf[offset + 2] = codeBytes.length;
       buf[offset + 3] = keyBytes.length;
       buf.set(codeBytes, offset + 4);
@@ -809,12 +798,7 @@ export function encodeRemoteControlCursorSync(
   const mediaBytes = rcTextEncoder.encode(packet.mediaId);
   const actorBytes = rcTextEncoder.encode(packet.actorPeerId);
   const imageBytes = rcTextEncoder.encode(packet.imageId ?? '');
-  if (
-    mediaBytes.length === 0 ||
-    mediaBytes.length > 64 ||
-    actorBytes.length > 96 ||
-    imageBytes.length > 64
-  ) {
+  if (mediaBytes.length === 0 || mediaBytes.length > 64 || actorBytes.length > 96 || imageBytes.length > 64) {
     return null;
   }
   const shapeIdx = CURSOR_SHAPES_ORDER.indexOf(packet.cursorShape);
@@ -902,10 +886,7 @@ export function decodeRemoteControlCursorSync(frame: Uint8Array): DecodedRemoteC
 
 export type { GamepadInputSourceLike } from '../ui/input_bindings.ts';
 
-export type GamepadSnapshotState = Omit<
-  Extract<RemoteInputEvent, { kind: 'gamepadState' }>,
-  'kind' | 'padIndex'
->;
+export type GamepadSnapshotState = Omit<Extract<RemoteInputEvent, { kind: 'gamepadState' }>, 'kind' | 'padIndex'>;
 
 const GAMEPAD_ACTIVATION_AXIS_THRESHOLD = 0.18;
 const GAMEPAD_ACTIVATION_TRIGGER_THRESHOLD = 0.1;
@@ -937,19 +918,47 @@ export function readGamepadSnapshotState(
     return Math.max(0, Math.min(255, Math.round(Math.max(0, Math.min(1, val)) * 255)));
   };
 
-  const stickDir = (
-    target: 'lxNeg' | 'lxPos' | 'lyPos' | 'lyNeg' | 'rxNeg' | 'rxPos' | 'ryPos' | 'ryNeg',
-  ) => readGamepadSourceValue(pad, getBindingForTarget(profile, target), deadzone, true);
+  const stickDir = (target: 'lxNeg' | 'lxPos' | 'lyPos' | 'lyNeg' | 'rxNeg' | 'rxPos' | 'ryPos' | 'ryNeg') =>
+    readGamepadSourceValue(pad, getBindingForTarget(profile, target), 0, false);
+
+  const left = applyRadialStickDeadzone(
+    stickDir('lxPos') - stickDir('lxNeg'),
+    stickDir('lyPos') - stickDir('lyNeg'),
+    deadzone,
+  );
+  const right = applyRadialStickDeadzone(
+    stickDir('rxPos') - stickDir('rxNeg'),
+    stickDir('ryPos') - stickDir('ryNeg'),
+    deadzone,
+  );
 
   return {
     buttons,
     leftTrigger: triggerByte('leftTrigger'),
     rightTrigger: triggerByte('rightTrigger'),
-    thumbLx: clampAxisToI16(stickDir('lxPos') - stickDir('lxNeg')),
-    thumbLy: clampAxisToI16(stickDir('lyPos') - stickDir('lyNeg')),
-    thumbRx: clampAxisToI16(stickDir('rxPos') - stickDir('rxNeg')),
-    thumbRy: clampAxisToI16(stickDir('ryPos') - stickDir('ryNeg')),
+    thumbLx: clampAxisToI16(left.x),
+    thumbLy: clampAxisToI16(left.y),
+    thumbRx: clampAxisToI16(right.x),
+    thumbRy: clampAxisToI16(right.y),
   };
+}
+
+/**
+ * Applies the deadzone to the stick vector as a whole. A per-axis deadzone zeroes the minor
+ * axis near each cardinal direction, which makes the stick snap to up/down/left/right and
+ * loses fine aiming as the deadzone grows; a radial one keeps the pushed direction intact.
+ * Magnitude is rescaled from the deadzone edge up to the unit circle, and square-gate corners
+ * beyond it pass through unchanged so diagonals can still reach full deflection.
+ */
+export function applyRadialStickDeadzone(x: number, y: number, deadzone: number): { x: number; y: number } {
+  const sx = Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0;
+  const sy = Number.isFinite(y) ? Math.max(-1, Math.min(1, y)) : 0;
+  const dz = Math.max(0, Math.min(0.45, Number.isFinite(deadzone) ? deadzone : 0));
+  const magnitude = Math.hypot(sx, sy);
+  if (magnitude <= dz) return { x: 0, y: 0 };
+  if (dz === 0 || magnitude >= 1) return { x: sx, y: sy };
+  const scale = (magnitude - dz) / (1 - dz) / magnitude;
+  return { x: sx * scale, y: sy * scale };
 }
 
 /** Returns true only once a physical gamepad produces real user input above idle drift deadzones. */

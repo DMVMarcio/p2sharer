@@ -851,3 +851,21 @@ test('Raw PlayStation adapter layouts map shoulders, triggers and face buttons t
   assert.equal(readRaw([9]).buttons & 0x1000, 0x1000);
   assert.equal(readRaw([3]).buttons, 0x4000);
 });
+
+test('Stick deadzone is radial so near-cardinal pushes keep their minor axis', () => {
+  const profile = createDefaultGamepadProfile('radial-pad', 'Radial Pad');
+  profile.deadzone = 0.3;
+  const readLeft = (x: number, y: number) =>
+    readGamepadSnapshotState({ index: 0, buttons: [], axes: [x, y, 0, 0] }, profile);
+
+  // Mostly up with a slight right offset: an axial deadzone would zero X and snap to straight up.
+  const nearUp = readLeft(0.2, -0.95);
+  assert.ok(nearUp.thumbLx > 0, 'minor axis survives');
+  assert.ok(Math.abs(nearUp.thumbLx / nearUp.thumbLy - 0.2 / 0.95) < 0.01, 'direction is preserved');
+
+  // Inside the circle is dead; full cardinal and square-gate diagonal still reach the edge.
+  assert.deepEqual([readLeft(0.2, 0.2).thumbLx, readLeft(0.2, 0.2).thumbLy], [0, 0]);
+  assert.equal(readLeft(1, 0).thumbLx, 32767);
+  assert.equal(readLeft(1, -1).thumbLx, 32767);
+  assert.equal(readLeft(1, -1).thumbLy, 32767);
+});
