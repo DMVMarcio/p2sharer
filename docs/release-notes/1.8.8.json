@@ -1,0 +1,57 @@
+{
+  "version": "1.8.8",
+  "translations": {
+    "en": [
+      "**Streams start faster and stay direct.** P2Sharer now skips sluggish relays whenever your direct connection is already fast — goodbye, mystery lag.",
+      "**Butter-smooth rooms, lighter RAM.** Fixed background UI freezes in busy rooms and trimmed extra memory from avatars, banners, and minimized animations."
+    ],
+    "pt-BR": [
+      "**Transmissões abrem mais rápido e sem desvios.** O P2Sharer evita rotas lentas quando sua conexão direta já está voando — tchau, engasgo misterioso.",
+      "**Salas mais fluidas e menos RAM.** Corrigimos travamentos da interface em salas cheias e enxugamos o uso de memória de perfis e animações ao minimizar."
+    ],
+    "es": [
+      "**Streams más rápidos y directos.** P2Sharer evita rutas lentas cuando tu conexión directa ya vuela — adiós al lag misterioso.",
+      "**Salas más fluidas y menos RAM.** Corregimos bloqueos de la interfaz en salas llenas y redujimos memoria de perfiles y animaciones al minimizar."
+    ],
+    "fr": [
+      "**Des streams plus rapides et directs.** P2Sharer évite les relais lents quand votre lien direct est déjà rapide — fini le lag mystère.",
+      "**Salons plus fluides, moins de RAM.** Correction des gels d'interface en salon chargé et baisse de mémoire des profils et animations une fois réduit."
+    ],
+    "de": [
+      "**Streams starten schneller und direkt.** P2Sharer meidet langsame Umwege, sobald deine Direktverbindung schon flott läuft.",
+      "**Flüssigere Räume, weniger RAM.** Hänger in vollen Räumen behoben sowie Speicher für Profilbilder und minimierte Animationen eingespart."
+    ],
+    "it": [
+      "**Stream più rapidi e diretti.** P2Sharer evita i percorsi lenti quando la connessione diretta è già veloce — addio lag misterioso.",
+      "**Stanze più fluide e meno RAM.** Risolti i blocchi dell'interfaccia nelle stanze affollate e ridotto il consumo di profili e animazioni ridotte a icona."
+    ],
+    "zh-CN": [
+      "**开播更快，直连优先。** 当直连通道已经畅通时，P2Sharer 会自动绕开高延迟中继，告别莫名卡顿。",
+      "**房间更顺滑，内存更省。** 修复了人多房间内的界面卡死问题，并减少了头像、横幅与最小化动画的额外内存占用。"
+    ],
+    "zh-TW": [
+      "**開播更快，直連優先。** 當直連通道已經暢通時，P2Sharer 會自動避開高延遲中繼，告別莫名卡頓。",
+      "**房間更順滑，記憶體更省。** 修復多人房間的介面凍結問題，並減少頭像、橫幅與最小化動畫的額外記憶體佔用。"
+    ],
+    "ja": [
+      "**配信の開始がより速く快適に。** 直接接続がすでに速い場合は遅い中継を自動で避け、謎のラグを防ぎます。",
+      "**ルームも動作も軽快に。** 混雑したルームでのUIフリーズを修正し、プロフィール画像や最小化時の余分なメモリ消費を抑えました。"
+    ],
+    "ko": [
+      "**더 빠르고 쾌적한 화면 공유.** 직접 연결이 이미 빠를 때는 느린 중계 경로를 피해 불필요한 랙을 줄였습니다.",
+      "**부드러운 방 화면과 가벼운 메모리.** 사람이 많은 방의 화면 멈춤을 고치고 프로필 이미지와 최소화 애니메이션의 메모리 사용을 줄였습니다."
+    ],
+    "hi": [
+      "**स्ट्रीम तेज़ और सीधे चलेंगे।** जब आपका सीधा कनेक्शन पहले से तेज़ हो, तो P2Sharer धीमे रिले से बचता है।",
+      "**बेहतर रूम और कम RAM खपत।** भीड़ वाले रूम में UI अटकने की समस्या ठीक हुई और प्रोफ़ाइल व मिनिमाइज़ एनीमेशन की मेमोरी घटी।"
+    ],
+    "fi": [
+      "**Striimit käynnistyvät nopeammin ja suoraan.** P2Sharer ohittaa hitaat reitit, kun suora yhteys toimii jo vauhdilla.",
+      "**Sujuvammat huoneet ja vähemmän muistia.** Kiireisten huoneiden jumit korjattu ja profiilikuvien sekä pienennettyjen animaatioiden muistinkulutusta kevennetty."
+    ],
+    "ru": [
+      "**Стримы запускаются быстрее и без обходов.** P2Sharer обходит медленные ретрансляторы, если прямое соединение уже быстрое.",
+      "**Плавные комнаты и меньше ОЗУ.** Исправлены зависания интерфейса в загруженных комнатах и снижен расход памяти на профили и свёрнутые анимации."
+    ]
+  }
+}
