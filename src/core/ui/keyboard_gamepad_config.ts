@@ -14,7 +14,8 @@ export interface KeyboardGamepadConfig {
   enabled: boolean;
   /** Set by "don't ask again" on the automatic no-controller prompt. */
   promptDisabled: boolean;
-  bindings: Partial<Record<KeyboardGamepadSlot, KeyboardGamepadSource | null>>;
+  /** Every listed key or mouse button drives the control; an empty list leaves it unassigned. */
+  bindings: Partial<Record<KeyboardGamepadSlot, KeyboardGamepadSource[]>>;
   /** Which stick follows relative mouse movement while the mouse is locked. */
   mouseStick: KeyboardGamepadMouseStick;
   /** Multiplier applied to mouse speed before it becomes stick deflection. */
@@ -28,46 +29,55 @@ export const KEYBOARD_GAMEPAD_PAD_INDEX = 200;
 
 export const KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE = { min: 0.2, max: 3, step: 0.1 } as const;
 export const KEYBOARD_GAMEPAD_SLOW_FACTOR_RANGE = { min: 0.2, max: 0.8, step: 0.05 } as const;
+/** Alternatives per control, e.g. J and Space for A; enough for habits without crowding the editor. */
+export const KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT = 3;
 
 const key = (code: string): KeyboardGamepadSource => ({ kind: 'key', code });
 const mouse = (button: number): KeyboardGamepadSource => ({ kind: 'mouse', button });
 
-export const DEFAULT_KEYBOARD_GAMEPAD_BINDINGS: Record<KeyboardGamepadSlot, KeyboardGamepadSource | null> = {
-  lyPos: key('KeyW'),
-  lyNeg: key('KeyS'),
-  lxNeg: key('KeyA'),
-  lxPos: key('KeyD'),
-  ryPos: key('ArrowUp'),
-  ryNeg: key('ArrowDown'),
-  rxNeg: key('ArrowLeft'),
-  rxPos: key('ArrowRight'),
-  leftTrigger: mouse(2),
-  rightTrigger: mouse(0),
-  dpadUp: key('KeyT'),
-  dpadDown: key('KeyG'),
-  dpadLeft: key('KeyF'),
-  dpadRight: key('KeyH'),
-  a: key('KeyJ'),
-  b: key('KeyK'),
-  x: key('KeyU'),
-  y: key('KeyI'),
-  lb: key('KeyQ'),
-  rb: key('KeyE'),
-  back: key('Tab'),
-  start: key('Enter'),
-  guide: key('Backspace'),
-  ls: key('ShiftLeft'),
-  rs: key('ControlLeft'),
-  slow: key('AltLeft'),
+// The right stick follows the mouse by default, so the arrow keys are free for the D-pad.
+export const DEFAULT_KEYBOARD_GAMEPAD_BINDINGS: Record<KeyboardGamepadSlot, KeyboardGamepadSource[]> = {
+  lyPos: [key('KeyW')],
+  lyNeg: [key('KeyS')],
+  lxNeg: [key('KeyA')],
+  lxPos: [key('KeyD')],
+  ryPos: [],
+  ryNeg: [],
+  rxNeg: [],
+  rxPos: [],
+  leftTrigger: [mouse(2)],
+  rightTrigger: [mouse(0)],
+  dpadUp: [key('ArrowUp')],
+  dpadDown: [key('ArrowDown')],
+  dpadLeft: [key('ArrowLeft')],
+  dpadRight: [key('ArrowRight')],
+  a: [key('KeyJ'), key('Space')],
+  b: [key('KeyK')],
+  x: [key('KeyU')],
+  y: [key('KeyI')],
+  lb: [key('KeyQ')],
+  rb: [key('KeyE')],
+  back: [key('Tab')],
+  start: [key('Enter')],
+  guide: [key('Backspace')],
+  ls: [key('ShiftLeft')],
+  rs: [key('ControlLeft')],
+  slow: [key('AltLeft')],
 };
 
 export const KEYBOARD_GAMEPAD_SLOTS = Object.keys(DEFAULT_KEYBOARD_GAMEPAD_BINDINGS) as KeyboardGamepadSlot[];
+
+function copyDefaultBindings(): Record<KeyboardGamepadSlot, KeyboardGamepadSource[]> {
+  const bindings = {} as Record<KeyboardGamepadSlot, KeyboardGamepadSource[]>;
+  for (const slot of KEYBOARD_GAMEPAD_SLOTS) bindings[slot] = [...DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[slot]];
+  return bindings;
+}
 
 export function createDefaultKeyboardGamepadConfig(): KeyboardGamepadConfig {
   return {
     enabled: false,
     promptDisabled: false,
-    bindings: { ...DEFAULT_KEYBOARD_GAMEPAD_BINDINGS },
+    bindings: copyDefaultBindings(),
     mouseStick: 'right',
     mouseSensitivity: 1,
     slowFactor: 0.5,
@@ -78,35 +88,73 @@ export function keyboardGamepadSourceId(source: KeyboardGamepadSource): string {
   return source.kind === 'key' ? source.code : `Mouse${source.button}`;
 }
 
-export function isSameKeyboardGamepadSource(
-  a: KeyboardGamepadSource | null | undefined,
-  b: KeyboardGamepadSource | null | undefined,
+export function getKeyboardGamepadBindings(
+  config: KeyboardGamepadConfig,
+  slot: KeyboardGamepadSlot,
+): KeyboardGamepadSource[] {
+  return config.bindings[slot] ?? DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[slot];
+}
+
+export function isSameKeyboardGamepadSourceList(
+  a: ReadonlyArray<KeyboardGamepadSource>,
+  b: ReadonlyArray<KeyboardGamepadSource>,
 ): boolean {
-  if (!a || !b) return a === b || (!a && !b);
-  return keyboardGamepadSourceId(a) === keyboardGamepadSourceId(b);
+  return (
+    a.length === b.length && a.every((source, i) => keyboardGamepadSourceId(source) === keyboardGamepadSourceId(b[i]))
+  );
 }
 
-export function getKeyboardGamepadBinding(
+/**
+ * Replaces one control's sources. A key or button drives exactly one control, so each new
+ * source is taken away from whichever control used it before.
+ */
+export function setKeyboardGamepadBindings(
   config: KeyboardGamepadConfig,
   slot: KeyboardGamepadSlot,
-): KeyboardGamepadSource | null {
-  const value = config.bindings[slot];
-  return value === undefined ? DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[slot] : value;
-}
-
-/** Assigns a source to one slot and clears any other slot that used the same key or button. */
-export function assignKeyboardGamepadBinding(
-  config: KeyboardGamepadConfig,
-  slot: KeyboardGamepadSlot,
-  source: KeyboardGamepadSource | null,
+  sources: ReadonlyArray<KeyboardGamepadSource>,
 ): KeyboardGamepadConfig {
+  const next: KeyboardGamepadSource[] = [];
+  const ids = new Set<string>();
+  for (const source of sources) {
+    const id = keyboardGamepadSourceId(source);
+    if (ids.has(id) || next.length >= KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT) continue;
+    ids.add(id);
+    next.push(source);
+  }
   const bindings: KeyboardGamepadConfig['bindings'] = {};
   for (const other of KEYBOARD_GAMEPAD_SLOTS) {
-    const current = getKeyboardGamepadBinding(config, other);
-    bindings[other] = other !== slot && source && isSameKeyboardGamepadSource(current, source) ? null : current;
+    bindings[other] =
+      other === slot
+        ? next
+        : getKeyboardGamepadBindings(config, other).filter((source) => !ids.has(keyboardGamepadSourceId(source)));
   }
-  bindings[slot] = source;
   return { ...config, bindings };
+}
+
+/** Adds an alternative source; at the limit, the newest replaces the last one. */
+export function addKeyboardGamepadBinding(
+  config: KeyboardGamepadConfig,
+  slot: KeyboardGamepadSlot,
+  source: KeyboardGamepadSource,
+): KeyboardGamepadConfig {
+  const id = keyboardGamepadSourceId(source);
+  const kept = getKeyboardGamepadBindings(config, slot)
+    .filter((existing) => keyboardGamepadSourceId(existing) !== id)
+    .slice(0, KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT - 1);
+  return setKeyboardGamepadBindings(config, slot, [...kept, source]);
+}
+
+export function removeKeyboardGamepadBinding(
+  config: KeyboardGamepadConfig,
+  slot: KeyboardGamepadSlot,
+  source: KeyboardGamepadSource,
+): KeyboardGamepadConfig {
+  const id = keyboardGamepadSourceId(source);
+  return setKeyboardGamepadBindings(
+    config,
+    slot,
+    getKeyboardGamepadBindings(config, slot).filter((existing) => keyboardGamepadSourceId(existing) !== id),
+  );
 }
 
 function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
@@ -114,9 +162,8 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
   return Math.max(min, Math.min(max, value));
 }
 
-function sanitizeSource(raw: unknown): KeyboardGamepadSource | null | undefined {
-  if (raw === null) return null;
-  if (!raw || typeof raw !== 'object') return undefined;
+function sanitizeSource(raw: unknown): KeyboardGamepadSource | null {
+  if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   if (obj.kind === 'key' && typeof obj.code === 'string' && obj.code.trim() && obj.code.length <= 48) {
     return { kind: 'key', code: obj.code.trim() };
@@ -130,7 +177,15 @@ function sanitizeSource(raw: unknown): KeyboardGamepadSource | null | undefined 
   ) {
     return { kind: 'mouse', button: obj.button };
   }
-  return undefined;
+  return null;
+}
+
+/** Accepts a source list, or the earlier single source / null format. */
+function sanitizeSourceList(raw: unknown): KeyboardGamepadSource[] | undefined {
+  if (raw === null) return [];
+  const items = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : undefined;
+  if (!items) return undefined;
+  return items.map(sanitizeSource).filter((source): source is KeyboardGamepadSource => source !== null);
 }
 
 export function sanitizeKeyboardGamepadConfig(raw: unknown): KeyboardGamepadConfig {
@@ -154,26 +209,15 @@ export function sanitizeKeyboardGamepadConfig(raw: unknown): KeyboardGamepadConf
     KEYBOARD_GAMEPAD_SLOW_FACTOR_RANGE.max,
     base.slowFactor,
   );
-  if (obj.bindings && typeof obj.bindings === 'object') {
-    const rawBindings = obj.bindings as Record<string, unknown>;
-    const seen = new Set<string>();
-    for (const slot of KEYBOARD_GAMEPAD_SLOTS) {
-      if (!(slot in rawBindings)) continue;
-      const source = sanitizeSource(rawBindings[slot]);
-      if (source === undefined) continue;
-      // One physical input drives one control; a duplicate from older or edited storage is dropped.
-      if (source && seen.has(keyboardGamepadSourceId(source))) {
-        base.bindings[slot] = null;
-        continue;
-      }
-      if (source) seen.add(keyboardGamepadSourceId(source));
-      base.bindings[slot] = source;
-    }
-    for (const slot of KEYBOARD_GAMEPAD_SLOTS) {
-      if (slot in rawBindings) continue;
-      const fallback = DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[slot];
-      if (fallback && seen.has(keyboardGamepadSourceId(fallback))) base.bindings[slot] = null;
-    }
+  if (!obj.bindings || typeof obj.bindings !== 'object') return base;
+  const rawBindings = obj.bindings as Record<string, unknown>;
+  // Stored choices win over defaults; applying them through setKeyboardGamepadBindings keeps
+  // every key on a single control even if storage was edited by hand.
+  let config = base;
+  for (const slot of KEYBOARD_GAMEPAD_SLOTS) {
+    if (!(slot in rawBindings)) continue;
+    const sources = sanitizeSourceList(rawBindings[slot]);
+    if (sources) config = setKeyboardGamepadBindings(config, slot, sources);
   }
-  return base;
+  return config;
 }

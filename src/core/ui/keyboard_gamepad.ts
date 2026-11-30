@@ -1,11 +1,10 @@
 import { GAMEPAD_DIGITAL_TARGETS, type GamepadTargetControl } from './input_bindings.ts';
 import {
-  getKeyboardGamepadBinding,
+  getKeyboardGamepadBindings,
   keyboardGamepadSourceId,
   KEYBOARD_GAMEPAD_SLOTS,
   type KeyboardGamepadConfig,
   type KeyboardGamepadSlot,
-  type KeyboardGamepadSource,
 } from './keyboard_gamepad_config.ts';
 
 /** Wire-level gamepad state, matching the remote control `gamepadState` fields. */
@@ -152,8 +151,9 @@ export class KeyboardGamepadTranslator {
   private indexSources(): void {
     this.sourceSlots.clear();
     for (const slot of KEYBOARD_GAMEPAD_SLOTS) {
-      const source: KeyboardGamepadSource | null = getKeyboardGamepadBinding(this.config, slot);
-      if (source) this.sourceSlots.set(keyboardGamepadSourceId(source), slot);
+      for (const source of getKeyboardGamepadBindings(this.config, slot)) {
+        this.sourceSlots.set(keyboardGamepadSourceId(source), slot);
+      }
     }
   }
 
@@ -165,9 +165,13 @@ export class KeyboardGamepadTranslator {
     }
   }
 
+  /** Most recent press among the control's sources, or 0 when none is held. */
   private slotPressSeq(slot: KeyboardGamepadSlot): number {
-    const source = getKeyboardGamepadBinding(this.config, slot);
-    return source ? (this.pressed.get(keyboardGamepadSourceId(source)) ?? 0) : 0;
+    let latest = 0;
+    for (const source of getKeyboardGamepadBindings(this.config, slot)) {
+      latest = Math.max(latest, this.pressed.get(keyboardGamepadSourceId(source)) ?? 0);
+    }
+    return latest;
   }
 
   private isSlotPressed(slot: KeyboardGamepadSlot): boolean {

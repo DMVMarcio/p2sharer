@@ -1,25 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, X } from 'lucide-react';
-import { formatKeyCode } from '../../../core/ui/input_bindings';
+import { RotateCcw } from 'lucide-react';
 import {
-  assignKeyboardGamepadBinding,
+  addKeyboardGamepadBinding,
   createDefaultKeyboardGamepadConfig,
   DEFAULT_KEYBOARD_GAMEPAD_BINDINGS,
-  getKeyboardGamepadBinding,
-  isSameKeyboardGamepadSource,
+  getKeyboardGamepadBindings,
+  isSameKeyboardGamepadSourceList,
+  KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT,
   KEYBOARD_GAMEPAD_MOUSE_SENSITIVITY_RANGE,
   KEYBOARD_GAMEPAD_SLOW_FACTOR_RANGE,
   type KeyboardGamepadConfig,
   type KeyboardGamepadMouseStick,
   type KeyboardGamepadSlot,
   type KeyboardGamepadSource,
+  removeKeyboardGamepadBinding,
+  setKeyboardGamepadBindings,
 } from '../../../core/ui/keyboard_gamepad_config';
 import { setVoiceShortcutCapturePaused } from '../../../services/voice_shortcuts';
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
 import { Select } from '../../common/inputs/Select';
-import { Tooltip } from '../../common/overlays/Tooltip';
-import { GamepadTargetGlyph, GamepadVisualPreview } from './GamepadVisualPreview';
+import { GamepadVisualPreview } from './GamepadVisualPreview';
+import { KeyboardGamepadBindingRow } from './KeyboardGamepadBindingRow';
 import { buildGamepadTargetGroups } from './gamepad_target_groups';
 import { useKeyboardGamepadPreview } from './useKeyboardGamepadPreview';
 
@@ -28,26 +30,10 @@ interface KeyboardGamepadSettingsSectionProps {
   onChange: (next: KeyboardGamepadConfig) => void;
 }
 
-const MOUSE_BUTTON_LABEL_KEYS: Record<number, string> = {
-  0: 'keyboardGamepad.mouseLeft',
-  1: 'keyboardGamepad.mouseMiddle',
-  2: 'keyboardGamepad.mouseRight',
-  3: 'keyboardGamepad.mouseBack',
-  4: 'keyboardGamepad.mouseForward',
-};
-
-function formatSource(source: KeyboardGamepadSource | null): string {
-  if (!source) return t('inputBindings.unbound');
-  if (source.kind === 'key') return formatKeyCode(source.code);
-  return t(MOUSE_BUTTON_LABEL_KEYS[source.button] ?? 'keyboardGamepad.mouseLeft');
-}
-
 export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSectionProps> = ({ value, onChange }) => {
   useLocale();
   const [capturingSlot, setCapturingSlot] = useState<KeyboardGamepadSlot | null>(null);
   const listeningButtonRef = useRef<HTMLButtonElement | null>(null);
-  // The click that follows a mouse-button assignment must not start listening again.
-  const assignedByMouseRef = useRef(false);
   const valueRef = useRef(value);
   valueRef.current = value;
   const onChangeRef = useRef(onChange);
@@ -73,8 +59,8 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
     [],
   );
 
-  const assign = (slot: KeyboardGamepadSlot, source: KeyboardGamepadSource | null) => {
-    onChangeRef.current(assignKeyboardGamepadBinding(valueRef.current, slot, source));
+  const addSource = (slot: KeyboardGamepadSlot, source: KeyboardGamepadSource) => {
+    onChangeRef.current(addKeyboardGamepadBinding(valueRef.current, slot, source));
   };
 
   // Pause global voice shortcuts so a key being assigned does not also toggle audio.
@@ -92,7 +78,7 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
       event.stopPropagation();
       event.stopImmediatePropagation?.();
       if (event.repeat || !event.code) return;
-      if (event.code !== 'Escape') assign(capturingSlot, { kind: 'key', code: event.code });
+      if (event.code !== 'Escape') addSource(capturingSlot, { kind: 'key', code: event.code });
       setCapturingSlot(null);
     };
     const swallowKeyUp = (event: KeyboardEvent) => {
@@ -251,73 +237,27 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
             <h4 className="input-bindings-group-title">{group.title}</h4>
             <div className="input-bindings-gamepad-grid">
               {group.targets.map(({ target, label }) => {
-                const binding = getKeyboardGamepadBinding(value, target);
-                const isListening = capturingSlot === target;
-                const isDefault = isSameKeyboardGamepadSource(binding, DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[target]);
-                const shownLabel = isListening ? t('keyboardGamepad.pressInputPrompt') : formatSource(binding);
+                const sources = getKeyboardGamepadBindings(value, target);
                 return (
-                  <div className="input-binding-row input-binding-pad-row" key={target}>
-                    <Tooltip content={label}>
-                      <span className="input-binding-pad-target">
-                        {target === 'slow' ? (
-                          <span className="gp-glyph gp-glyph-shoulder" aria-label={label}>
-                            {t('keyboardGamepad.slowShort')}
-                          </span>
-                        ) : (
-                          <GamepadTargetGlyph target={target} label={label} />
-                        )}
-                      </span>
-                    </Tooltip>
-                    <div className="input-binding-actions">
-                      <button
-                        type="button"
-                        ref={isListening ? listeningButtonRef : undefined}
-                        aria-label={`${label}: ${shownLabel}`}
-                        className={`btn btn-sm input-binding-capture-btn ${isListening ? 'is-listening' : ''}`}
-                        onClick={() => {
-                          if (assignedByMouseRef.current) {
-                            assignedByMouseRef.current = false;
-                            return;
-                          }
-                          if (!isListening) setCapturingSlot(target);
-                        }}
-                        onMouseDown={(event) => {
-                          // While listening, any mouse button pressed on this button is the new binding.
-                          if (!isListening) return;
-                          event.preventDefault();
-                          assignedByMouseRef.current = event.button === 0;
-                          assign(target, { kind: 'mouse', button: event.button });
-                          setCapturingSlot(null);
-                        }}
-                        onContextMenu={(event) => event.preventDefault()}
-                      >
-                        {shownLabel}
-                      </button>
-                      <Tooltip content={t('inputBindings.resetSingleBinding')}>
-                        <button
-                          type="button"
-                          className="btn-stream-pin"
-                          disabled={isDefault}
-                          aria-label={`${t('inputBindings.resetSingleBinding')}: ${label}`}
-                          onClick={() => assign(target, DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[target])}
-                        >
-                          <RotateCcw size={13} aria-hidden="true" />
-                        </button>
-                      </Tooltip>
-                      {binding !== null && (
-                        <Tooltip content={t('inputBindings.clearAction')}>
-                          <button
-                            type="button"
-                            className="btn-stream-pin"
-                            aria-label={`${t('inputBindings.clearAction')}: ${label}`}
-                            onClick={() => assign(target, null)}
-                          >
-                            <X size={13} aria-hidden="true" />
-                          </button>
-                        </Tooltip>
-                      )}
-                    </div>
-                  </div>
+                  <KeyboardGamepadBindingRow
+                    key={target}
+                    slot={target}
+                    label={label}
+                    sources={sources}
+                    isListening={capturingSlot === target}
+                    canAdd={sources.length < KEYBOARD_GAMEPAD_MAX_SOURCES_PER_SLOT}
+                    isDefault={isSameKeyboardGamepadSourceList(sources, DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[target])}
+                    listeningButtonRef={listeningButtonRef}
+                    onStartCapture={() => setCapturingSlot(target)}
+                    onMouseCapture={(button) => {
+                      addSource(target, { kind: 'mouse', button });
+                      setCapturingSlot(null);
+                    }}
+                    onRemove={(source) => onChange(removeKeyboardGamepadBinding(value, target, source))}
+                    onReset={() =>
+                      onChange(setKeyboardGamepadBindings(value, target, DEFAULT_KEYBOARD_GAMEPAD_BINDINGS[target]))
+                    }
+                  />
                 );
               })}
             </div>

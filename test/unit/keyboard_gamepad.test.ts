@@ -3,9 +3,10 @@ import test from 'node:test';
 import { createDefaultInputBindings, sanitizeInputBindingsConfig } from '../../src/core/ui/input_bindings.ts';
 import { isNeutralKeyboardGamepadState, KeyboardGamepadTranslator } from '../../src/core/ui/keyboard_gamepad.ts';
 import {
-  assignKeyboardGamepadBinding,
+  addKeyboardGamepadBinding,
   createDefaultKeyboardGamepadConfig,
-  getKeyboardGamepadBinding,
+  getKeyboardGamepadBindings,
+  removeKeyboardGamepadBinding,
 } from '../../src/core/ui/keyboard_gamepad_config.ts';
 
 const A_BIT = 0x1000;
@@ -24,26 +25,47 @@ test('Keyboard gamepad is off by default and survives storage round trips', () =
           ...defaults.keyboardGamepad,
           enabled: true,
           mouseSensitivity: 99,
-          bindings: { a: { kind: 'key', code: 'KeyW' }, b: { kind: 'mouse', button: 9 } },
+          // Earlier single-source format plus an invalid mouse button.
+          bindings: {
+            a: { kind: 'key', code: 'KeyW' },
+            b: [
+              { kind: 'mouse', button: 9 },
+              { kind: 'key', code: 'KeyB' },
+            ],
+          },
         },
       }),
     ),
   );
   assert.equal(stored.keyboardGamepad.enabled, true);
   assert.equal(stored.keyboardGamepad.mouseSensitivity, 3, 'sensitivity is clamped');
-  assert.deepEqual(getKeyboardGamepadBinding(stored.keyboardGamepad, 'a'), { kind: 'key', code: 'KeyW' });
+  assert.deepEqual(getKeyboardGamepadBindings(stored.keyboardGamepad, 'a'), [{ kind: 'key', code: 'KeyW' }]);
   // W now drives A, so the untouched default that also used W is dropped instead of firing twice.
-  assert.equal(getKeyboardGamepadBinding(stored.keyboardGamepad, 'lyPos'), null);
-  assert.deepEqual(getKeyboardGamepadBinding(stored.keyboardGamepad, 'b'), { kind: 'key', code: 'KeyK' });
+  assert.deepEqual(getKeyboardGamepadBindings(stored.keyboardGamepad, 'lyPos'), []);
+  assert.deepEqual(getKeyboardGamepadBindings(stored.keyboardGamepad, 'b'), [{ kind: 'key', code: 'KeyB' }]);
 });
 
-test('Assigning a key moves it away from the control that used it before', () => {
-  const config = assignKeyboardGamepadBinding(createDefaultKeyboardGamepadConfig(), 'a', {
-    kind: 'key',
-    code: 'KeyQ',
-  });
-  assert.deepEqual(getKeyboardGamepadBinding(config, 'a'), { kind: 'key', code: 'KeyQ' });
-  assert.equal(getKeyboardGamepadBinding(config, 'lb'), null);
+test('A control keeps several keys, and adding one moves it away from its previous control', () => {
+  let config = addKeyboardGamepadBinding(createDefaultKeyboardGamepadConfig(), 'a', { kind: 'key', code: 'KeyQ' });
+  assert.deepEqual(
+    getKeyboardGamepadBindings(config, 'a').map((source) => (source.kind === 'key' ? source.code : '')),
+    ['KeyJ', 'Space', 'KeyQ'],
+  );
+  assert.deepEqual(getKeyboardGamepadBindings(config, 'lb'), []);
+
+  // At the limit, the newest key replaces the last one instead of growing the list.
+  config = addKeyboardGamepadBinding(config, 'a', { kind: 'key', code: 'KeyZ' });
+  assert.equal(getKeyboardGamepadBindings(config, 'a').length, 3);
+  assert.equal(
+    getKeyboardGamepadBindings(config, 'a').some((s) => s.kind === 'key' && s.code === 'KeyZ'),
+    true,
+  );
+
+  config = removeKeyboardGamepadBinding(config, 'a', { kind: 'key', code: 'Space' });
+  assert.equal(
+    getKeyboardGamepadBindings(config, 'a').some((s) => s.kind === 'key' && s.code === 'Space'),
+    false,
+  );
 });
 
 test('Keys become buttons and sticks with last-input priority and normalized diagonals', () => {
@@ -52,6 +74,11 @@ test('Keys become buttons and sticks with last-input priority and normalized dia
   assert.equal(pad.key('KeyJ', true), true);
   assert.equal(pad.key('KeyQ', true), true);
   assert.equal(pad.snapshot(0).buttons, A_BIT | LB_BIT);
+  pad.key('KeyJ', false);
+  pad.key('Space', true);
+  assert.equal(pad.snapshot(8).buttons, A_BIT | LB_BIT, 'Space is also A by default');
+  pad.key('ArrowUp', true);
+  assert.equal(pad.snapshot(12).buttons & 0x0001, 0x0001, 'arrow keys drive the D-pad');
 
   pad.reset();
   pad.key('KeyA', true);
