@@ -52,6 +52,10 @@ necessários para funcionar, conforme suas próprias políticas de privacidade:
   Você pode alterá-los nas configurações.
 - Servidores STUN do Google e da Cloudflare, usados para descobrir uma rota de conexão
   direta, e qualquer servidor TURN que você configurar.
+- Servidores relay públicos do Iroh, operados pela n0, usados pelo app para Windows para
+  entregar arquivos do chat quando não há rota direta. Eles encaminham tráfego com
+  criptografia de ponta a ponta e veem seu endereço IP, uma chave de conexão temporária e
+  o volume de dados transferido.
 - Players do YouTube e da Twitch, consultas de títulos do YouTube, instâncias públicas
   do Invidious para busca e playlists, e o login da Twitch se você optar por usá-lo.
   Players incorporados podem definir seus próprios cookies.

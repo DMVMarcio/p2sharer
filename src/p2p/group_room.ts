@@ -100,6 +100,7 @@ import {
   type FileTransportDiagnostics,
   type NativeChatFile,
 } from './chat_file_transfer_types.ts';
+import { IROH_FILE_CAPABILITY, irohFileTransportAvailable } from '../core/chat/chat_file_iroh.ts';
 import {
   derivePeerLifecycle,
   PeerLifecycleTracker,
@@ -379,6 +380,7 @@ export class GroupRoomManager {
     getFileBulk: () => this.fileBulk,
     getPeerConnection: (peerId) => this.room?.getPeers?.()?.[peerId] as RTCPeerConnection | undefined,
     hasDirectConnectionSnapshot: () => Boolean(this.snapshot?.connection),
+    peerSupportsIrohFiles: (peerId) => this.peerSupportsIrohFiles(peerId),
     publishChatMessage: (msg) => this.publishChatMessage(msg),
     onFileRequest: (request) => this.callbacks?.onFileRequest?.(request),
     onFileRequestCancelled: (requestId) => this.callbacks?.onFileRequestCancelled?.(requestId),
@@ -388,6 +390,7 @@ export class GroupRoomManager {
   private profileAction: any = null;
   private peerNicknameStyles = new Map<string, NicknameStyle>();
   private peerVideoCodecs = new Map<string, string[]>();
+  private peerTransports = new Map<string, Set<string>>();
   private profileTransfer: ProfileTransfer | null = null;
   private bannerAction: any = null;
   private bannerTransfer: ProfileTransfer | null = null;
@@ -421,7 +424,13 @@ export class GroupRoomManager {
       watchRevision: this.watchRevision,
       platform: getLocalPlatform(),
       videoCodecs: detectLocalWebRtcReceiveCodecs(),
+      ...(irohFileTransportAvailable() ? { transports: [IROH_FILE_CAPABILITY] } : {}),
     };
+  }
+
+  /** Whether the peer announced it can receive chat files over Iroh QUIC. */
+  public peerSupportsIrohFiles(peerId: string): boolean {
+    return this.peerTransports.get(peerId)?.has(IROH_FILE_CAPABILITY) ?? false;
   }
 
   public getPeerVideoReceiveCodecs(): (readonly string[] | undefined)[] {
@@ -2885,6 +2894,7 @@ export class GroupRoomManager {
         watchRevision?: unknown;
         platform?: unknown;
         videoCodecs?: unknown;
+        transports?: unknown;
       },
       meta: { peerId: string },
     ) => {
@@ -2904,6 +2914,12 @@ export class GroupRoomManager {
           .filter((c: unknown): c is string => c === 'h264' || c === 'hevc' || c === 'av1')
           .slice(0, 4);
         if (sanitized.length > 0) this.peerVideoCodecs.set(peerId, sanitized);
+      }
+      if (Array.isArray(data.transports)) {
+        this.peerTransports.set(
+          peerId,
+          new Set(data.transports.filter((t: unknown): t is string => t === IROH_FILE_CAPABILITY).slice(0, 4)),
+        );
       }
       this.peerTracker.touchPeer(peerId);
 
@@ -4621,6 +4637,7 @@ export class GroupRoomManager {
     this.nativeVideo?.stop(undefined, peerId);
     this.nativeVideo?.clearBlocked(undefined, peerId);
     this.peerVideoCodecs.delete(peerId);
+    this.peerTransports.delete(peerId);
     for (const entry of this.localMedia.values()) {
       this.setSenderConsumer(entry.descriptor.id, peerId, 'off');
     }

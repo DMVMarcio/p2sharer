@@ -23,6 +23,15 @@ import {
   type DirectFileOffer,
 } from '../core/chat/chat_file_direct.ts';
 import {
+  cancelIrohFile,
+  irohFileSignature,
+  irohFileTransportAvailable,
+  offerIrohFile,
+  receiveIrohFile,
+  validIrohFileOffer,
+  type IrohFileOffer,
+} from '../core/chat/chat_file_iroh.ts';
+import {
   newFileTimings,
   type FilePacket,
   type FileProgress,
@@ -47,6 +56,7 @@ export interface RoomFileTransferHost {
   getFileBulk(): FileBulkChannelManager;
   getPeerConnection(peerId: string): RTCPeerConnection | undefined;
   hasDirectConnectionSnapshot(): boolean;
+  peerSupportsIrohFiles(peerId: string): boolean;
   publishChatMessage(msg: ChatMessage): Promise<ChatMessage>;
   onFileRequest(request: FileRequest): void;
   onFileRequestCancelled(requestId: string): void;
@@ -67,6 +77,8 @@ export class RoomFileTransferController {
   private fileSources = new Map<string, { file: NativeChatFile; autoAcceptUntil: number }>();
   private fileSessions = new Map<string, FileSession>();
   private fileDirectRetryAfter = new WeakMap<RTCPeerConnection, number>();
+  // Iroh failures are tracked per peer: its route does not depend on the WebRTC pair.
+  private fileIrohRetryAfter = new Map<string, number>();
   private pendingFileRequests = new Map<string, FileRequest>();
   private requestedImagePreviews = new Set<string>();
   private revokedFileMessages = new Set<string>();
@@ -92,6 +104,7 @@ export class RoomFileTransferController {
       if (session.peerId !== peerId) continue;
       this.fileSessions.delete(requestId);
       void cancelDirectFile(requestId).catch(() => {});
+      void cancelIrohFile(requestId).catch(() => {});
       if (session.preview) this.requestedImagePreviews.delete(session.messageId);
       if (session.direction === 'receive' && !session.preview) void invoke('cancel_chat_download', { id: requestId });
       this.emitFileProgress(
@@ -126,7 +139,7 @@ export class RoomFileTransferController {
 
   public async clearAll(): Promise<void> {
     this.fileSources.clear();
-    await Promise.allSettled([...this.fileSessions.keys()].map((id) => cancelDirectFile(id)));
+    await Promise.allSettled([...this.fileSessions.keys()].flatMap((id) => [cancelDirectFile(id), cancelIrohFile(id)]));
     await Promise.allSettled(
       [...this.fileSessions]
         .filter(([, session]) => session.direction === 'receive' && !session.preview)
@@ -339,9 +352,26 @@ export class RoomFileTransferController {
           console.debug('[Files] Direct transport unavailable:', error);
         }
       }
+      // Without a direct host route, Iroh can still hole-punch or relay a native stream.
+      let iroh: IrohFileOffer | undefined;
+      if (
+        !direct &&
+        checked.size > 0 &&
+        !request.preview &&
+        irohFileTransportAvailable() &&
+        this.host.peerSupportsIrohFiles(request.peerId) &&
+        (this.fileIrohRetryAfter.get(request.peerId) ?? 0) <= Date.now()
+      ) {
+        try {
+          iroh = await offerIrohFile(requestId, source.file.id, checked.size);
+        } catch (error) {
+          console.debug('[Files] Iroh transport unavailable:', error);
+        }
+      }
       if (checked.size > 0) this.host.getFileBulk().ensure(request.peerId);
       if (!this.host.getPeerTracker().isVerified(request.peerId) || this.revokedFileMessages.has(request.messageId)) {
         await cancelDirectFile(requestId);
+        await cancelIrohFile(requestId);
         throw new Error('File request is no longer available');
       }
       this.fileSessions.set(requestId, {
@@ -353,8 +383,9 @@ export class RoomFileTransferController {
         total: checked.size,
         direction: 'send',
         preview: request.preview,
-        direct: Boolean(direct),
-        sentOffset: direct ? checked.size : 0,
+        direct: Boolean(direct || iroh),
+        ...(direct ? { nativeTransport: 'tls' as const } : iroh ? { nativeTransport: 'iroh' as const } : {}),
+        sentOffset: direct || iroh ? checked.size : 0,
         timings: newFileTimings(),
       });
       this.emitFileProgress(requestId, 'active');
@@ -363,6 +394,7 @@ export class RoomFileTransferController {
         requestId,
         messageId: request.messageId,
         ...(direct ? { direct } : {}),
+        ...(iroh ? { iroh } : {}),
       });
       if (checked.size === 0) {
         this.fileSessions.delete(requestId);
@@ -371,6 +403,7 @@ export class RoomFileTransferController {
     } catch (error) {
       this.fileSessions.delete(requestId);
       await cancelDirectFile(requestId).catch(() => {});
+      await cancelIrohFile(requestId).catch(() => {});
       await this.sendFilePacket(request.peerId, { kind: 'deny', requestId, messageId: request.messageId });
       this.host.onFileProgress({
         requestId,
@@ -391,6 +424,7 @@ export class RoomFileTransferController {
     if (!session) return;
     this.fileSessions.delete(requestId);
     await cancelDirectFile(requestId).catch(() => {});
+    await cancelIrohFile(requestId).catch(() => {});
     if (session.preview && session.direction === 'receive') this.requestedImagePreviews.delete(session.messageId);
     if (session.direction === 'receive' && !session.preview) await invoke('cancel_chat_download', { id: requestId });
     try {
@@ -447,6 +481,7 @@ export class RoomFileTransferController {
       payload.offset ?? null,
       Boolean(payload.preview),
       directFileSignature(payload.direct),
+      ...(payload.iroh ? [irohFileSignature(payload.iroh)] : []),
     ];
     const signature = await chatAuth.signControl('chat-file-control-v3', signed);
     await fileAction.send({ ...payload, signature }, { target: peerId });
@@ -570,7 +605,9 @@ export class RoomFileTransferController {
       (packet.offset !== undefined && (!Number.isSafeInteger(packet.offset) || packet.offset < 0)) ||
       'data' in packet ||
       (packet.preview !== undefined && typeof packet.preview !== 'boolean') ||
-      (packet.direct !== undefined && (packet.kind !== 'accept' || !validDirectFileOffer(packet.direct)))
+      (packet.direct !== undefined && (packet.kind !== 'accept' || !validDirectFileOffer(packet.direct))) ||
+      (packet.iroh !== undefined &&
+        (packet.kind !== 'accept' || packet.direct !== undefined || !validIrohFileOffer(packet.iroh)))
     )
       return;
     const chatAuth = this.host.getChatAuth();
@@ -586,6 +623,7 @@ export class RoomFileTransferController {
           packet.offset ?? null,
           Boolean(packet.preview),
           directFileSignature(packet.direct),
+          ...(packet.iroh ? [irohFileSignature(packet.iroh)] : []),
         ],
         packet.signature,
         key,
@@ -644,6 +682,7 @@ export class RoomFileTransferController {
     if (packet.kind === 'cancel' || packet.kind === 'deny') {
       this.fileSessions.delete(packet.requestId);
       await cancelDirectFile(packet.requestId).catch(() => {});
+      await cancelIrohFile(packet.requestId).catch(() => {});
       if (session.preview && session.direction === 'receive') this.requestedImagePreviews.delete(session.messageId);
       if (session.direction === 'receive' && !session.preview)
         await invoke('cancel_chat_download', { id: packet.requestId });
@@ -671,6 +710,13 @@ export class RoomFileTransferController {
               (await this.tryReceiveDirectFile(packet.requestId, session, message, packet.direct))
             )
               return;
+            if (
+              packet.iroh &&
+              !session.preview &&
+              irohFileTransportAvailable() &&
+              (await this.tryReceiveIrohFile(packet.requestId, session, message, packet.iroh))
+            )
+              return;
             if (this.fileSessions.get(packet.requestId) !== session) return;
             this.host.getFileBulk().ensure(peerId);
             await this.host.getFileBulk().ready(peerId);
@@ -694,10 +740,16 @@ export class RoomFileTransferController {
           session.sessionToken = packet.signature;
         }
         if (session.direct) {
-          const pc = this.host.getPeerConnection(peerId);
-          if (pc) this.fileDirectRetryAfter.set(pc, Date.now() + 5 * 60_000);
-          await cancelDirectFile(packet.requestId);
+          if (session.nativeTransport === 'iroh') {
+            this.fileIrohRetryAfter.set(peerId, Date.now() + 5 * 60_000);
+            await cancelIrohFile(packet.requestId);
+          } else {
+            const pc = this.host.getPeerConnection(peerId);
+            if (pc) this.fileDirectRetryAfter.set(pc, Date.now() + 5 * 60_000);
+            await cancelDirectFile(packet.requestId);
+          }
           session.direct = false;
+          session.nativeTransport = undefined;
           session.sentOffset = 0;
         }
         await this.host.getFileBulk().ready(peerId);
@@ -736,9 +788,36 @@ export class RoomFileTransferController {
       this.host.hasDirectConnectionSnapshot(),
     );
     if (!address) return false;
+    return this.receiveNativeFile(requestId, session, message, 'Direct', (onProgress) =>
+      receiveDirectFile(requestId, address, offer, session.total, onProgress),
+    );
+  }
+
+  private tryReceiveIrohFile(
+    requestId: string,
+    session: FileSession,
+    message: ChatMessage,
+    offer: IrohFileOffer,
+  ): Promise<boolean> {
+    return this.receiveNativeFile(requestId, session, message, 'Iroh', (onProgress) =>
+      receiveIrohFile(requestId, offer, session.total, onProgress),
+    );
+  }
+
+  /**
+   * Runs a native disk-to-disk stream with signed progress acknowledgments. Returns false
+   * when it fails before any byte was written, so the caller falls back to WebRTC.
+   */
+  private async receiveNativeFile(
+    requestId: string,
+    session: FileSession,
+    message: ChatMessage,
+    label: string,
+    run: (onProgress: (bytes: number) => void) => Promise<{ bytes: number; error: string | null }>,
+  ): Promise<boolean> {
     session.direct = true;
     try {
-      const result = await receiveDirectFile(requestId, address, offer, session.total, (bytes) => {
+      const result = await run((bytes) => {
         if (this.fileSessions.get(requestId) !== session || bytes < session.offset || bytes > session.total) return;
         session.offset = bytes;
         this.emitFileProgress(requestId, 'active');
@@ -753,7 +832,7 @@ export class RoomFileTransferController {
       if (this.fileSessions.get(requestId) !== session) return true;
       session.offset = result.bytes;
       if (result.error) throw new Error(result.error);
-      if (result.bytes !== session.total) throw new Error('Incomplete direct file transfer');
+      if (result.bytes !== session.total) throw new Error(`Incomplete ${label} file transfer`);
       await this.finishReceivedFile(requestId, session, message);
       await this.sendFilePacket(session.peerId, {
         kind: 'ack',
@@ -765,7 +844,7 @@ export class RoomFileTransferController {
     } catch (error) {
       if (this.fileSessions.get(requestId) !== session) return true;
       if (session.offset !== 0) throw error;
-      console.debug('[Files] Direct connection failed; using WebRTC:', error);
+      console.debug(`[Files] ${label} connection failed; using WebRTC:`, error);
       session.direct = false;
       return false;
     }

@@ -16,6 +16,8 @@ pub mod youtube_playlist;
 pub mod chat_files;
 #[path = "files/chat_file_direct.rs"]
 mod chat_file_direct;
+#[path = "files/chat_file_iroh.rs"]
+mod chat_file_iroh;
 #[path = "app/pip_manager.rs"]
 pub mod pip_manager;
 #[path = "input/stream_pointer.rs"]
@@ -220,6 +222,7 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .manage(ChatFileState::default())
         .manage(chat_file_direct::DirectFileState::default())
+        .manage(chat_file_iroh::IrohFileState::default())
         .manage(shared_browser::BrowserState::default())
         .manage(profile_image::ProfileImageState::default())
         .manage(lan_signaling::LanSignalingState::default())
@@ -421,6 +424,9 @@ pub fn run() {
             chat_file_direct::offer_direct_chat_file,
             chat_file_direct::receive_direct_chat_file,
             chat_file_direct::cancel_direct_chat_file,
+            chat_file_iroh::offer_iroh_chat_file,
+            chat_file_iroh::receive_iroh_chat_file,
+            chat_file_iroh::cancel_iroh_chat_file,
             write_chat_download_bytes,
             choose_chat_download,
             write_chat_download_chunk,

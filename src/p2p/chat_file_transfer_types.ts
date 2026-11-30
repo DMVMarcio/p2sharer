@@ -1,4 +1,5 @@
 import type { DirectFileOffer } from '../core/chat/chat_file_direct.ts';
+import type { IrohFileOffer } from '../core/chat/chat_file_iroh.ts';
 
 export interface NativeChatFile {
   id: string;
@@ -70,6 +71,7 @@ export type FilePacket = {
   offset?: number;
   preview?: boolean;
   direct?: DirectFileOffer;
+  iroh?: IrohFileOffer;
   signature: string;
 };
 export type FileSession = {
@@ -83,6 +85,8 @@ export type FileSession = {
   sessionToken?: string;
   ackedOnce?: boolean;
   direct?: boolean;
+  /** Which native stream carries `direct` bytes; failures suppress only that transport. */
+  nativeTransport?: 'tls' | 'iroh';
   startedTransfer?: boolean;
   sending?: boolean;
   receiving?: boolean;

@@ -52,6 +52,7 @@ fast_image_resize = "5.1"
 tauri-plugin-updater = "2.13.1"
 tauri-plugin-process = "2.4.0"
 semver = "1"
+iroh = { version = "1.5", default-features = false, features = ["tls-ring", "portmapper"] }
 
 
 [target.'cfg(windows)'.dependencies]

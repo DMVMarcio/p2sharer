@@ -11,7 +11,7 @@ The Tauri v2 host combines native Windows integration with a React interface and
   - **Host Framework**: Tauri v2 (`@tauri-apps/api: ^2`, `@tauri-apps/cli: ^2`, `tauri-plugin-opener: ^2`)
   - **Backend**: Rust 2021 edition (`src-tauri/`), Windows Win32 / Core Audio APIs (`windows: 0.58`), `xcap: 0.9.8`, `tokio: 1`, `tokio-tungstenite: 0.24`, `rayon: 1.10`, `sysinfo: 0.32`, `image: 0.25`
   - **Frontend**: React 19, TypeScript 5.6, Vite 6 (`src/`), Web Audio API, Lucide icons (`lucide: ^1.31.0`, `lucide-react`), Pako compression (`pako: ^3.0.1`)
-  - **Networking & P2P**: Trystero (`@trystero-p2p/core` with a first-party MQTT strategy, `@trystero-p2p/nostr`, `@trystero-p2p/torrent`, `trystero: ^0.25.3`), WebRTC mesh with multi-transport signaling failover
+  - **Networking & P2P**: Trystero (`@trystero-p2p/core` with a first-party MQTT strategy, `@trystero-p2p/nostr`, `@trystero-p2p/torrent`, `trystero: ^0.25.3`), WebRTC mesh with multi-transport signaling failover; Iroh 1.5 QUIC (Rust) for native chat file streams
 - **Primary Design Pattern**:
   - Event-driven, decoupled modular architecture.
   - Rust side: Asynchronous Tokio runtime, event-driven audio loopback, thread-safe broadcast channels for video streaming.
