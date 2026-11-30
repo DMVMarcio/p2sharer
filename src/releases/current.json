@@ -1,18 +1,44 @@
 {
   "version": "1.8.10",
   "translations": {
-    "en": [],
-    "pt-BR": [],
-    "es": [],
-    "fr": [],
-    "de": [],
-    "it": [],
-    "zh-CN": [],
-    "zh-TW": [],
-    "ja": [],
-    "ko": [],
-    "hi": [],
-    "fi": [],
-    "ru": []
+    "en": [
+      "**Your mouse stays yours.** After Ctrl+Shift+Q, or while Settings is open, remote control no longer grabs the mouse back — click the stream to resume."
+    ],
+    "pt-BR": [
+      "**Seu mouse fica com você.** Depois do Ctrl+Shift+Q, ou com as Configurações abertas, o controle remoto não puxa mais o mouse — clique no stream para voltar."
+    ],
+    "es": [
+      "**Tu ratón sigue siendo tuyo.** Tras Ctrl+Shift+Q, o con Ajustes abierto, el control remoto ya no recupera el ratón: haz clic en el stream para volver."
+    ],
+    "fr": [
+      "**Votre souris reste à vous.** Après Ctrl+Maj+Q, ou avec les Paramètres ouverts, le contrôle à distance ne reprend plus la souris : cliquez sur le flux."
+    ],
+    "de": [
+      "**Deine Maus bleibt deine.** Nach Strg+Umschalt+Q oder bei offenen Einstellungen holt sich die Fernsteuerung die Maus nicht mehr – klicke zum Fortsetzen ins Bild."
+    ],
+    "it": [
+      "**Il mouse resta tuo.** Dopo Ctrl+Maiusc+Q, o con le Impostazioni aperte, il controllo remoto non si riprende più il mouse: clicca sullo stream per tornare."
+    ],
+    "zh-CN": [
+      "**鼠标归你掌控。** 按下 Ctrl+Shift+Q 后或打开设置时，远程控制不再抢回鼠标——点击画面即可继续控制。"
+    ],
+    "zh-TW": [
+      "**滑鼠由你掌控。** 按下 Ctrl+Shift+Q 後或開啟設定時，遠端控制不再搶回滑鼠——點擊畫面即可繼續控制。"
+    ],
+    "ja": [
+      "**マウスはあなたのもの。** Ctrl+Shift+Q の後や設定を開いている間、リモート操作がマウスを奪い返さなくなりました。再開は画面をクリック。"
+    ],
+    "ko": [
+      "**마우스는 당신 것.** Ctrl+Shift+Q 후나 설정이 열려 있을 때 원격 제어가 더 이상 마우스를 다시 가져가지 않아요. 화면을 클릭하면 재개됩니다."
+    ],
+    "hi": [
+      "**माउस आपके पास रहता है।** Ctrl+Shift+Q के बाद या सेटिंग्स खुली होने पर रिमोट कंट्रोल अब माउस वापस नहीं खींचता — फिर से चलाने के लिए स्ट्रीम पर क्लिक करें।"
+    ],
+    "fi": [
+      "**Hiiri pysyy sinulla.** Ctrl+Shift+Q:n jälkeen tai asetusten ollessa auki etäohjaus ei enää nappaa hiirtä takaisin – jatka napsauttamalla kuvaa."
+    ],
+    "ru": [
+      "**Мышь остаётся вашей.** После Ctrl+Shift+Q или при открытых настройках удалённое управление больше не забирает мышь — щёлкните по трансляции, чтобы продолжить."
+    ]
   }
 }

@@ -146,8 +146,12 @@ function isVideoInteractionTarget(target: EventTarget | null, container: HTMLEle
   if (!(target instanceof Element) || !container) return false;
   if (!container.contains(target)) return false;
   return !target.closest(
-    '.remote-control-floating-overlay, .remote-control-elevation-banner, .modal-backdrop, .chat-file-toasts',
+    '.remote-control-floating-overlay, .remote-control-elevation-banner, .modal-backdrop, .modal-overlay, .chat-file-toasts',
   );
+}
+
+function isLocalDialogOpen(): boolean {
+  return typeof document !== 'undefined' && Boolean(document.querySelector('.modal-overlay, [aria-modal="true"]'));
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -732,13 +736,11 @@ export function useRemoteControl(
       releasePointerLock();
       return;
     }
-    if (isTauri()) {
-      if (pointerInsideRef.current || manualMouseLock || effectiveMouseLock) {
-        tryAcquirePointerLock();
-      }
-      return;
-    }
-    if (!lockPausedByEscapeRef.current && (pointerInsideRef.current || manualMouseLock)) {
+    // Only take the mouse back while the person is on the stream: not after they released it
+    // (Escape or the release-focus shortcut) until they click the stream again, and never while
+    // a dialog such as Settings covers the app. Explicit toggles acquire the lock themselves.
+    if (lockPausedByEscapeRef.current || isLocalDialogOpen()) return;
+    if (pointerInsideRef.current || (!isTauri() && manualMouseLock)) {
       tryAcquirePointerLock();
     }
   }, [
