@@ -214,3 +214,7 @@ Screen and tab replacement uses `useContentPresence` and `ContentTransition`: th
 
 
 `useAudioFilter` owns an isolated modal draft with full, exclude, include, and explicit mute-all choices. Mute-all commits native include mode with empty names/PIDs; draft app selections survive mode switching until Apply. Process ordering snapshots the opening selection once and retains those ranks across toggles, mode changes, and refreshes; new apps append. Executable aliases share `audioProcessKey` normalization, and `StateStore` loads default exclusions only when no valid saved list exists, preserving intentional empty lists. The filter dialog reuses `ModalDialog`, `Select`, themed inputs, and switch rows.
+
+## Hidden main window
+
+Wry leaves the WebView2 controller visible while its window is minimized, so the page would never report `document.hidden`. `browser_shortcuts::sync_main_webview_visibility` mirrors the main window's minimized state to `ICoreWebView2Controller::SetIsVisible` on resize events. The resulting `visibilitychange` lets `startWindowVisibilityTracking` lower the WebView2 memory target and set `data-window-hidden` (pausing decorative animations), and pauses home saved-room probing. Renderer backgrounding and timer throttling stay disabled by browser flags, so WebRTC, audio and room heartbeats keep running; animation frames stop while hidden, so send-critical paths must not depend on `requestAnimationFrame`.

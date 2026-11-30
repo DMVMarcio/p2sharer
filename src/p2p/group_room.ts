@@ -102,6 +102,10 @@ import {
 } from './chat_file_transfer_types.ts';
 
 const APP_ID = 'p2sharer-multi-stream-v5';
+// A short ICE hiccup usually recovers on its own; past this, ask Trystero for a fresh edge.
+const EDGE_RECOVERY_ANNOUNCE_AFTER_MS = 6000;
+// After the local network changes, down edges are re-announced immediately for this long.
+const NETWORK_CHANGE_RECOVERY_WINDOW_MS = 30_000;
 
 export interface RoomCallbacks {
   onPreview?: (preview: RoomPreview, peerId: string) => void;
@@ -330,6 +334,11 @@ export class GroupRoomManager {
   private remoteMediaRevisions = new Map<string, number>();
   private lastDisconnectedPing = new Map<string, number>();
   private disconnectedPeers = new Set<string>();
+  // When each live edge first lost ICE connectivity; drives broker re-announcement so
+  // Trystero can replace an edge that stays down instead of waiting for silence pruning.
+  private disconnectedSince = new Map<string, number>();
+  private unsubscribeNetworkChange: (() => void) | null = null;
+  private lastNetworkChangeAt = 0;
   private mediaRevision = 0;
   private mediaDispatches = new Map<
     string,
@@ -4297,6 +4306,13 @@ export class GroupRoomManager {
 
   private startHeartbeatLoop(): void {
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.unsubscribeNetworkChange?.();
+    // Interface or route changes invalidate ICE paths; announce at once so peers re-offer.
+    this.unsubscribeNetworkChange = signalingManager.onNetworkChange(() => {
+      this.lastNetworkChangeAt = Date.now();
+      this.lastRumorReannounceTime = 0;
+      if (this.signalingTopic && !this.previewOnly) void signalingManager.reannounce(this.signalingTopic);
+    });
     const intervalMs = 2000;
     const staleTimeoutMs = 25000;
     const hardZombieTimeoutMs = 45000;
@@ -4322,7 +4338,9 @@ export class GroupRoomManager {
         const disconnected = this.isPeerTransportDisconnected(peerId);
         if (disconnected) {
           this.disconnectedPeers.add(peerId);
+          if (!this.disconnectedSince.has(peerId)) this.disconnectedSince.set(peerId, now);
         } else if (this.disconnectedPeers.delete(peerId)) {
+          this.disconnectedSince.delete(peerId);
           this.lastDisconnectedPing.delete(peerId);
           if (
             this.isLivePeerTarget(peerId) &&
@@ -4438,13 +4456,21 @@ export class GroupRoomManager {
           console.warn('[Rooms] Authority reconciliation failed:', error),
         );
       }
+      // Trystero replaces an edge that has been down for over 6s only when that peer's
+      // broker message arrives, so both sides re-announce while an edge stays down.
+      const recoveryDelay =
+        now - this.lastNetworkChangeAt < NETWORK_CHANGE_RECOVERY_WINDOW_MS ? 0 : EDGE_RECOVERY_ANNOUNCE_AFTER_MS;
+      const recoveringPeers = [...this.disconnectedSince]
+        .filter(([, since]) => now - since >= recoveryDelay)
+        .map(([peerId]) => peerId);
       if (
-        (hasNoDirectPeers || pendingAdmission || rumors.length > 0) &&
+        (hasNoDirectPeers || pendingAdmission || rumors.length > 0 || recoveringPeers.length > 0) &&
         this.signalingTopic &&
         now - this.lastRumorReannounceTime > 2500
       ) {
         this.lastRumorReannounceTime = now;
         signalingManager.reannounce(this.signalingTopic);
+        recoveringPeers.forEach((peerId) => signalingManager.reannounce(this.signalingTopic, peerId));
         rumors.forEach((rId) => {
           const intermediary = this.rumorIntermediaries.get(rId);
           if (intermediary && this.peerTracker.isVerified(intermediary)) {
@@ -4563,6 +4589,7 @@ export class GroupRoomManager {
     this.remoteDescriptors.delete(peerId);
     this.remoteMediaRevisions.delete(peerId);
     this.disconnectedPeers.delete(peerId);
+    this.disconnectedSince.delete(peerId);
     this.lastDisconnectedPing.delete(peerId);
     for (const key of this.remoteDescriptorFirstSeen.keys()) {
       if (key.startsWith(`${peerId}/`)) this.remoteDescriptorFirstSeen.delete(key);
@@ -6036,7 +6063,10 @@ export class GroupRoomManager {
     this.remoteDescriptorFirstSeen.clear();
     this.remoteMediaRevisions.clear();
     this.disconnectedPeers.clear();
+    this.disconnectedSince.clear();
     this.lastDisconnectedPing.clear();
+    this.unsubscribeNetworkChange?.();
+    this.unsubscribeNetworkChange = null;
     this.mediaStatsSamples.clear();
     this.localMedia.clear();
     this.lastBroadcasterStreamIds.clear();

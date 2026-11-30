@@ -8,7 +8,9 @@ import { GroupRoomManager } from '../p2p/group_room.ts';
 import { roomService } from './room_service.ts';
 
 export const HOME_ROOM_PRESENCE_INTERVAL_MS = 5 * 60 * 1000;
-const PROBE_CONCURRENCY = 8;
+// Every probe is a full signaling room with prewarmed WebRTC offers; a small pool
+// avoids bursts of dozens of peer connections when many rooms are saved.
+const PROBE_CONCURRENCY = 3;
 const PROBE_EMPTY_MS = 5500;
 const PROBE_MAX_MS = 11000;
 const PROBE_RETRY_MS = 1200;
@@ -39,10 +41,13 @@ export function createHomeRoomPresenceService(probeFn?: ProbeRoomFn) {
     listeners.forEach((listener) => listener());
   };
 
+  const isWindowHidden = (): boolean => typeof document !== 'undefined' && document.hidden === true;
+
   const canPoll = (): boolean => {
     const activeModal = modalManager.getActive();
     return (
       stateStore.homeRoomPresencePolling &&
+      !isWindowHidden() &&
       !stateStore.currentRoomCode &&
       !roomService.roomManager &&
       !roomService.hasActiveRoomPreview() &&
@@ -274,9 +279,14 @@ export function createHomeRoomPresenceService(probeFn?: ProbeRoomFn) {
     }
   };
 
+  // Nobody sees the room cards while the window is hidden; probing then only costs
+  // connections for this client and the probed rooms. Due rooms refresh on return.
+  const handleVisibilityChange = () => handleStateChange();
+
   const start = (): (() => void) => {
     activeConsumers++;
     if (activeConsumers === 1) {
+      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', handleVisibilityChange);
       storeUnsubscribe = stateStore.subscribe(handleStateChange);
       modalUnsubscribe = modalManager.subscribe(handleStateChange);
       savedUnsubscribe = savedRooms.subscribe(() => {
@@ -291,6 +301,7 @@ export function createHomeRoomPresenceService(probeFn?: ProbeRoomFn) {
       activeConsumers = Math.max(0, activeConsumers - 1);
       if (activeConsumers === 0) {
         abortCurrent();
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', handleVisibilityChange);
         if (intervalTimer) {
           clearInterval(intervalTimer);
           intervalTimer = null;

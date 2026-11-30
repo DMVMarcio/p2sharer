@@ -301,3 +301,53 @@ test('abortAndWait waits for in-flight probe cleanup before resolving', async ()
     await savedRooms.remove(invite.roomId);
   }
 });
+
+test('home room presence pauses while the window is hidden and resumes due rooms when visible again', async () => {
+  const created = await createAuthenticatedInvite('Hidden window room');
+  const invite = parseRoomInvite(created.invite);
+  await savedRooms.put({
+    roomId: invite.roomId,
+    invite: created.invite,
+    name: 'Hidden window room',
+    saved: true,
+    owned: false,
+  });
+  let hidden = true;
+  Object.defineProperty(dom.window.document, 'hidden', { configurable: true, get: () => hidden });
+  let probes = 0;
+  let aborted = 0;
+  const service = createHomeRoomPresenceService(async (_room, signal) => {
+    probes++;
+    await new Promise((resolve) => {
+      if (signal.aborted) resolve(undefined);
+      else
+        signal.addEventListener(
+          'abort',
+          () => {
+            aborted++;
+            resolve(undefined);
+          },
+          { once: true },
+        );
+    });
+    return [];
+  });
+  stateStore.savePrivacyPreferences({ homeRoomPresencePolling: true });
+  const stop = service.start();
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(probes, 0, 'does not probe saved rooms while the window is hidden');
+    hidden = false;
+    dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(probes, 1, 'probes due rooms once the window becomes visible');
+    hidden = true;
+    dom.window.document.dispatchEvent(new dom.window.Event('visibilitychange'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(aborted, 1, 'aborts in-flight probes when the window is hidden again');
+  } finally {
+    stop();
+    delete dom.window.document.hidden;
+    await savedRooms.remove(invite.roomId);
+  }
+});

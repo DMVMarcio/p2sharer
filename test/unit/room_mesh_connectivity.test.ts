@@ -48,16 +48,30 @@ test('a banner offer negotiates binary transfer before any avatar offer arrives'
   internal.bindRoomActions();
   internal.peerTracker.receivePeerExchange('peer', true);
   const requests: any[] = [];
-  mock.actions.get('profile_banner_v1')!.send = async packet => { requests.push(packet); };
+  mock.actions.get('profile_banner_v1')!.send = async (packet) => {
+    requests.push(packet);
+  };
   try {
-    await mock.actions.get('profile_banner_v1')!.onMessage!({ kind: 'offer', binary: true,
-      hash: '5'.repeat(64), size: 4, color: '#123456', bannerEnabled: true, bannerBlur: false }, { peerId: 'peer' });
-    const request = requests.find(packet => packet.kind === 'request');
+    await mock.actions.get('profile_banner_v1')!.onMessage!(
+      {
+        kind: 'offer',
+        binary: true,
+        hash: '5'.repeat(64),
+        size: 4,
+        color: '#123456',
+        bannerEnabled: true,
+        bannerBlur: false,
+      },
+      { peerId: 'peer' },
+    );
+    const request = requests.find((packet) => packet.kind === 'request');
     assert.ok(request);
     assert.equal(request.binary, true);
   } finally {
-    internal.profileTransfer.close(); internal.bannerTransfer.close();
-    internal.nativeVideo.close(); internal.room = null;
+    internal.profileTransfer.close();
+    internal.bannerTransfer.close();
+    internal.nativeVideo.close();
+    internal.room = null;
   }
 });
 
@@ -70,9 +84,13 @@ test('a direct handshake does not erase the known creator role', () => {
   assert.equal(tracker.isPeerCreator('creator-peer'), true);
 });
 
-test('silent room connections survive ICE recovery and continue accepting presence', async context => {
+test('silent room connections survive ICE recovery and continue accepting presence', async (context) => {
   context.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 10000 });
-  const original = { join: signalingManager.joinRoom, leave: signalingManager.leaveRoom, announce: signalingManager.reannounce };
+  const original = {
+    join: signalingManager.joinRoom,
+    leave: signalingManager.leaveRoom,
+    announce: signalingManager.reannounce,
+  };
   const mock = mockRoom();
   const connections: Record<string, any> = {
     recovering: { connectionState: 'disconnected', iceConnectionState: 'disconnected' },
@@ -86,33 +104,47 @@ test('silent room connections survive ICE recovery and continue accepting presen
   const left: string[] = [];
   const manager = new GroupRoomManager('Viewer', 'heartbeat-recovery-fixture', '', true);
   try {
-    await manager.join({ ...callbacks(), onPeerLeft: id => left.push(id) });
+    await manager.join({ ...callbacks(), onPeerLeft: (id) => left.push(id) });
     const presence = mock.actions.get('presence')!.onMessage!;
     for (const id of Object.keys(connections)) {
       mock.room.onPeerJoin(id);
       presence({ username: id }, { peerId: id });
     }
     for (let tick = 0; tick < 13; tick++) context.mock.timers.tick(2000);
-    assert.deepEqual(manager.getConnectedPeers().map(peer => peer.id).sort(), ['completed', 'recovering']);
+    assert.deepEqual(
+      manager
+        .getConnectedPeers()
+        .map((peer) => peer.id)
+        .sort(),
+      ['completed', 'recovering'],
+    );
     assert.deepEqual(left, ['failed'], 'terminal connections still retire normally');
     connections.recovering.connectionState = 'connected';
     connections.recovering.iceConnectionState = 'connected';
     presence({ username: 'Recovered participant' }, { peerId: 'recovering' });
-    assert.equal(manager.getConnectedPeers().find(peer => peer.id === 'recovering')?.username, 'Recovered participant',
-      'same-edge presence must remain authorized after a heartbeat gap');
+    assert.equal(
+      manager.getConnectedPeers().find((peer) => peer.id === 'recovering')?.username,
+      'Recovered participant',
+      'same-edge presence must remain authorized after a heartbeat gap',
+    );
     delete connections.recovering;
     mock.room.onPeerLeave('recovering');
     assert.deepEqual(left, ['failed', 'recovering'], 'transport-confirmed departures remain immediate');
   } finally {
     await manager.leave();
-    signalingManager.joinRoom = original.join; signalingManager.leaveRoom = original.leave;
+    signalingManager.joinRoom = original.join;
+    signalingManager.leaveRoom = original.leave;
     signalingManager.reannounce = original.announce;
   }
 });
 
-test('a stalled local event loop gets time to drain presence before pruning absent peers', async context => {
+test('a stalled local event loop gets time to drain presence before pruning absent peers', async (context) => {
   context.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 10000 });
-  const original = { join: signalingManager.joinRoom, leave: signalingManager.leaveRoom, announce: signalingManager.reannounce };
+  const original = {
+    join: signalingManager.joinRoom,
+    leave: signalingManager.leaveRoom,
+    announce: signalingManager.reannounce,
+  };
   const mock = mockRoom();
   signalingManager.joinRoom = () => mock.room;
   signalingManager.leaveRoom = async () => {};
@@ -120,7 +152,7 @@ test('a stalled local event loop gets time to drain presence before pruning abse
   const manager = new GroupRoomManager('Viewer', 'heartbeat-stall-fixture', '', true);
   const left: string[] = [];
   try {
-    await manager.join({ ...callbacks(), onPeerLeft: id => left.push(id) });
+    await manager.join({ ...callbacks(), onPeerLeft: (id) => left.push(id) });
     const presence = mock.actions.get('presence')!.onMessage!;
     for (const id of ['recovering', 'gone']) {
       mock.room.onPeerJoin(id);
@@ -139,7 +171,8 @@ test('a stalled local event loop gets time to drain presence before pruning abse
     assert.equal(manager.getConnectedPeers()[0]?.id, 'recovering');
   } finally {
     await manager.leave();
-    signalingManager.joinRoom = original.join; signalingManager.leaveRoom = original.leave;
+    signalingManager.joinRoom = original.join;
+    signalingManager.leaveRoom = original.leave;
     signalingManager.reannounce = original.announce;
   }
 });
@@ -201,10 +234,15 @@ test('a joiner treats the first peer roster as existing room membership', async 
     mock.room.onPeerJoin('host');
     presence({ username: 'Robert', isCreator: true }, { peerId: 'host' });
     assert.deepEqual(notices, [], 'host presence can precede the initial roster');
-    pex({ peers: [
-      { peerId: 'host', username: 'Robert', isCreator: true, joinedAt: 1 },
-      { peerId: 'other', username: 'NormadM', isCreator: false, joinedAt: 2 },
-    ] }, { peerId: 'host' });
+    pex(
+      {
+        peers: [
+          { peerId: 'host', username: 'Robert', isCreator: true, joinedAt: 1 },
+          { peerId: 'other', username: 'NormadM', isCreator: false, joinedAt: 2 },
+        ],
+      },
+      { peerId: 'host' },
+    );
     assert.deepEqual(notices, [{ name: 'Robert', initial: true }]);
     assert.equal(manager.getConnectedPeers().find((peer) => peer.id === 'host')?.isCreator, true);
 
@@ -237,7 +275,9 @@ test('creator and joiner both advertise so joiners can pair directly', async () 
     return rooms[configs.length - 1]!.room;
   };
   (signalingManager as any).leaveRoom = async () => {};
-  (signalingManager as any).reannounce = async () => { announcements++; };
+  (signalingManager as any).reannounce = async () => {
+    announcements++;
+  };
   const creator = new GroupRoomManager('Creator', 'room-test', '', true);
   const joiner = new GroupRoomManager('Joiner', 'room-test', '', false);
   try {
@@ -277,17 +317,25 @@ test('PEX reveals a missing third peer and direct handshake promotes it', async 
       onSlotsUpdate: (slots) => slotUpdates.push(slots.map((slot) => slot.peerId)),
     });
     mock.room.onPeerJoin('peer-b');
-    mock.actions.get('peer_exchange')!.onMessage!({
-      peers: [{ peerId: 'peer-c', username: 'Carol', isCreator: false, joinedAt: 10 }],
-    }, { peerId: 'peer-b' });
+    mock.actions.get('peer_exchange')!.onMessage!(
+      {
+        peers: [{ peerId: 'peer-c', username: 'Carol', isCreator: false, joinedAt: 10 }],
+      },
+      { peerId: 'peer-b' },
+    );
     assert.equal(manager.getConnectedPeers().find((peer) => peer.id === 'peer-c')?.connectionState, 'connecting');
-    assert.ok(slotUpdates.some((ids) => ids.includes('peer-c')), 'rumor must appear in the central view immediately');
+    assert.ok(
+      slotUpdates.some((ids) => ids.includes('peer-c')),
+      'rumor must appear in the central view immediately',
+    );
     const pendingSlot = manager.getAllRoomSlots().find((slot) => slot.peerId === 'peer-c');
     assert.equal(pendingSlot?.connectionState, 'connecting');
     assert.equal(pendingSlot?.stream, null);
     assert.equal(pendingSlot?.isStreaming, false);
     let mediaDispatches = 0;
-    (mock.room as any).addStream = () => { mediaDispatches++; };
+    (mock.room as any).addStream = () => {
+      mediaDispatches++;
+    };
     (manager as any).localStream = { id: 'local-test-stream' };
     manager.sendStreamToPeer('peer-c');
     assert.equal(mediaDispatches, 0, 'PEX rumors must never receive media before direct verification');
@@ -303,7 +351,10 @@ test('PEX reveals a missing third peer and direct handshake promotes it', async 
     oldLeave('peer-c');
     oldPex({ peers: [{ peerId: 'stale-peer', username: 'Stale', joinedAt: 20 }] }, { peerId: 'peer-b' });
     assert.equal(manager.getConnectedPeers().find((peer) => peer.id === 'peer-c')?.connectionState, 'connected');
-    assert.equal(manager.getConnectedPeers().find((peer) => peer.id === 'stale-peer'), undefined);
+    assert.equal(
+      manager.getConnectedPeers().find((peer) => peer.id === 'stale-peer'),
+      undefined,
+    );
   } finally {
     await manager.leave();
     (signalingManager as any).joinRoom = originalJoin;
@@ -321,7 +372,9 @@ test('audio-only recovery never restarts a healthy native video route and keeps 
   const sent: Array<{ name: string; data: any; options: any }> = [];
   mock.room.makeAction = (name: string) => {
     const action: MockAction = {
-      send: async (data, options) => { sent.push({ name, data, options }); },
+      send: async (data, options) => {
+        sent.push({ name, data, options });
+      },
     };
     mock.actions.set(name, action);
     return action;
@@ -351,7 +404,15 @@ test('audio-only recovery never restarts a healthy native video route and keeps 
       getVideoTracks: () => [videoTrack],
       getAudioTracks: () => [audioTrack],
     } as unknown as MediaStream;
-    const descriptor = { id: 'screen-1', kind: 'screen' as const, label: 'Screen', videoTrackId: 'video-1', fps: 60, bitrate: 15000, hasAudio: true };
+    const descriptor = {
+      id: 'screen-1',
+      kind: 'screen' as const,
+      label: 'Screen',
+      videoTrackId: 'video-1',
+      fps: 60,
+      bitrate: 15000,
+      hasAudio: true,
+    };
     internal.localMedia.set('screen-1', { descriptor, stream: localStream });
     internal.localStream = localStream;
 
@@ -363,7 +424,15 @@ test('audio-only recovery never restarts a healthy native video route and keeps 
     assert.equal(dispatchCalls[0].forceRestart, false, 'audio-only recovery must not tear down native video');
 
     // 2. Viewer side: video-only attach while screen expects audio must keep the 8s recovery cooldown.
-    const remoteDesc = { id: 'remote-screen', kind: 'screen' as const, label: 'Remote', videoTrackId: 'rv-1', fps: 60, bitrate: 15000, hasAudio: true };
+    const remoteDesc = {
+      id: 'remote-screen',
+      kind: 'screen' as const,
+      label: 'Remote',
+      videoTrackId: 'rv-1',
+      fps: 60,
+      bitrate: 15000,
+      hasAudio: true,
+    };
     internal.remoteDescriptors.set('peer', [remoteDesc]);
     internal.remoteMediaRevisions.set('peer', 1);
     internal.remoteDescriptorFirstSeen.set('peer/remote-screen', Date.now() - 5000);
@@ -376,14 +445,21 @@ test('audio-only recovery never restarts a healthy native video route and keeps 
       getAudioTracks: () => [],
     } as unknown as MediaStream;
     internal.receivePeerStream(videoOnlyStream, 'peer', remoteDesc, false);
-    assert.ok(internal.lastStreamRecoveryRequests.has('peer'), 'cooldown must remain active while required audio is still missing');
+    assert.ok(
+      internal.lastStreamRecoveryRequests.has('peer'),
+      'cooldown must remain active while required audio is still missing',
+    );
 
     const beforeReqCount = sent.filter((item) => item.name === 'stream_req').length;
     mock.actions.get('stream_status')!.onMessage!(
       { isStreaming: true, revision: 1, streams: [remoteDesc], timestamp: Date.now() },
       { peerId: 'peer' },
     );
-    assert.equal(sent.filter((item) => item.name === 'stream_req').length, beforeReqCount, 'manifest heartbeat inside cooldown must not spam stream_req');
+    assert.equal(
+      sent.filter((item) => item.name === 'stream_req').length,
+      beforeReqCount,
+      'manifest heartbeat inside cooldown must not spam stream_req',
+    );
   } finally {
     internal.profileTransfer?.close();
     internal.bannerTransfer?.close();
@@ -394,7 +470,11 @@ test('audio-only recovery never restarts a healthy native video route and keeps 
 
 test('half-open silent peer transport is closed and pruned after extended silence', async (context) => {
   context.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 10_000 });
-  const original = { join: signalingManager.joinRoom, leave: signalingManager.leaveRoom, announce: signalingManager.reannounce };
+  const original = {
+    join: signalingManager.joinRoom,
+    leave: signalingManager.leaveRoom,
+    announce: signalingManager.reannounce,
+  };
   const mock = mockRoom();
   let closed = false;
   const connections: Record<string, any> = {
@@ -402,7 +482,10 @@ test('half-open silent peer transport is closed and pruned after extended silenc
       connectionState: 'connected',
       iceConnectionState: 'connected',
       createDataChannel: () => ({ readyState: 'open', close() {} }),
-      close() { closed = true; this.connectionState = 'closed'; },
+      close() {
+        closed = true;
+        this.connectionState = 'closed';
+      },
     },
   };
   mock.room.getPeers = () => connections;
@@ -425,6 +508,65 @@ test('half-open silent peer transport is closed and pruned after extended silenc
     for (let tick = 0; tick < 10; tick++) context.mock.timers.tick(2000);
     assert.equal(closed, true);
     assert.deepEqual(left, ['zombie']);
+  } finally {
+    await manager.leave();
+    signalingManager.joinRoom = original.join;
+    signalingManager.leaveRoom = original.leave;
+    signalingManager.reannounce = original.announce;
+  }
+});
+
+test('an edge that stays disconnected is re-announced on the broker, immediately after a network change', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 50000 });
+  const original = {
+    join: signalingManager.joinRoom,
+    leave: signalingManager.leaveRoom,
+    announce: signalingManager.reannounce,
+  };
+  const mock = mockRoom();
+  const connections: Record<string, any> = {
+    healthy: { connectionState: 'connecting', iceConnectionState: 'connected' },
+    dropped: { connectionState: 'connecting', iceConnectionState: 'connected' },
+  };
+  mock.room.getPeers = () => connections;
+  signalingManager.joinRoom = () => mock.room;
+  signalingManager.leaveRoom = async () => {};
+  const announced: Array<string | undefined> = [];
+  signalingManager.reannounce = async (_topic: string, target?: string) => {
+    announced.push(target);
+  };
+  const manager = new GroupRoomManager('Viewer', 'edge-recovery-fixture', '', true);
+  try {
+    await manager.join(callbacks());
+    const presence = mock.actions.get('presence')!.onMessage!;
+    for (const id of Object.keys(connections)) {
+      mock.room.onPeerJoin(id);
+      presence({ username: id }, { peerId: id });
+    }
+    context.mock.timers.tick(6000);
+    announced.length = 0;
+    connections.dropped.connectionState = 'disconnected';
+    connections.dropped.iceConnectionState = 'disconnected';
+    context.mock.timers.tick(4000);
+    assert.equal(announced.includes('dropped'), false, 'a short ICE hiccup is left to recover by itself');
+    context.mock.timers.tick(6000);
+    assert.equal(announced.includes('dropped'), true, 'a prolonged outage re-announces to the affected peer');
+    assert.equal(announced.includes('healthy'), false, 'healthy edges are not re-announced');
+
+    connections.dropped.connectionState = 'connecting';
+    connections.dropped.iceConnectionState = 'connected';
+    context.mock.timers.tick(4000);
+    announced.length = 0;
+    (signalingManager as any).emitNetworkChange();
+    assert.deepEqual(announced, [undefined], 'a network change announces presence at once');
+    connections.healthy.connectionState = 'disconnected';
+    connections.healthy.iceConnectionState = 'disconnected';
+    context.mock.timers.tick(4000);
+    assert.equal(
+      announced.includes('healthy'),
+      true,
+      'after a network change a down edge is re-announced without the hiccup delay',
+    );
   } finally {
     await manager.leave();
     signalingManager.joinRoom = original.join;

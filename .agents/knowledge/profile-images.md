@@ -22,7 +22,7 @@ travels as optional offer metadata, independent of hash-based image transfers.
 profile card colors. `ParticipantCard` derives readable text from its background
 through the shared contrast helper. `ProfileAvatar` renders the
 same circular image/initial and contrast-aware fallback color across participants,
-the header, watchers and activity participants. Profile settings retain image,
+the header, watchers and activity participants. Repeated small avatars show a first-frame copy produced by `core/profile/profile_still.ts` (released with its source URL) and animate on hover; focal avatars (participant card badge, profile view) pass `animated`. Profile settings retain image,
 crop, removal and fallback-color drafts until Save. The crop stage supports
 wheel zoom, pointer dragging and keyboard zoom/panning. An extended preview
 viewport shows source overflow; image geometry and drag scale remain anchored to

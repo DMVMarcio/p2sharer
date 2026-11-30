@@ -1,22 +1,8 @@
-import mqtt from 'mqtt';
-import {
-  getRelaySockets as getMqttRelaySockets,
-  joinRoom as joinMqttRoom,
-  selfId as mqttSelfId,
-} from '@trystero-p2p/mqtt';
-import {
-  getRelaySockets as getNostrRelaySockets,
-  joinRoom as joinNostrRoom,
-} from '@trystero-p2p/nostr';
-import {
-  getRelaySockets as getTorrentRelaySockets,
-  joinRoom as joinTorrentRoom,
-} from '@trystero-p2p/torrent';
-import type {
-  SignalingStatus,
-  SignalingTransport,
-  TransportStatusInfo,
-} from '../core/types.ts';
+import { selfId as trysteroSelfId } from '@trystero-p2p/core';
+import { acquireMqttClient, getMqttRelaySockets, joinMqttRoom } from './mqtt_signaling.ts';
+import { getRelaySockets as getNostrRelaySockets, joinRoom as joinNostrRoom } from '@trystero-p2p/nostr';
+import { getRelaySockets as getTorrentRelaySockets, joinRoom as joinTorrentRoom } from '@trystero-p2p/torrent';
+import type { SignalingStatus, SignalingTransport, TransportStatusInfo } from '../core/types.ts';
 import {
   enabledRendezvousUrls,
   loadRendezvousPreferences,
@@ -43,7 +29,9 @@ export async function computeTrysteroSha1(str: string): Promise<string> {
     const encoder = new TextEncoder();
     const data = encoder.encode(str);
     const hashBuffer = await crypto.subtle.digest('SHA-1', data);
-    return Array.from(new Uint8Array(hashBuffer)).map((b) => b.toString(36)).join('');
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(36))
+      .join('');
   } catch {
     let hash = 0;
     for (let i = 0; i < str.length; i++) {
@@ -57,7 +45,7 @@ export async function computeTrysteroSha1(str: string): Promise<string> {
 /**
  * SignalingManager provides resilient multi-transport WebRTC signaling failover.
  * It manages seamless failover across:
- *   1. MQTT (@trystero-p2p/mqtt) - Primary low-latency transport (~50-150ms)
+ *   1. MQTT (shared broker clients, mqtt_signaling.ts) - Primary low-latency transport (~50-150ms)
  *   2. Nostr (@trystero-p2p/nostr) - Secondary decentralized relay mesh (~200-500ms)
  *   3. WebTorrent (@trystero-p2p/torrent) - Tertiary tracker fallback (~1-3s)
  *
@@ -90,8 +78,12 @@ export class SignalingManager {
   private directConnectedPeers: Set<string> = new Set();
   private lanRoom: LanSignalingRoom | null = null;
 
-  public async prepareLan(connection: LanRoomConnection, room: string, host: boolean,
-    status: (connected: boolean) => void): Promise<void> {
+  public async prepareLan(
+    connection: LanRoomConnection,
+    room: string,
+    host: boolean,
+    status: (connected: boolean) => void,
+  ): Promise<void> {
     this.stopMqttRelayMonitoring();
     this.stopWatchdog();
     this.lanRoom = await prepareLanSignaling(connection, room, host, (connected) => {
@@ -104,10 +96,13 @@ export class SignalingManager {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private monitoredMqttSockets: Map<string, any> = new Map();
   private mqttSocketStatuses: Map<string, { readyState: number; connected: boolean }> = new Map();
+  private mqttMonitorDisposers: Map<string, () => void> = new Map();
 
   constructor() {
     this.setupNetworkEventListeners();
   }
+
+  private networkChangeListeners = new Set<() => void>();
 
   private setupNetworkEventListeners(): void {
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -115,12 +110,36 @@ export class SignalingManager {
         console.log('[SignalingManager] Network online event detected. Probing relay sockets...');
         this.consecutiveStalls = 0;
         this.checkRelayHealth();
+        this.emitNetworkChange();
       });
 
       window.addEventListener('offline', () => {
         console.warn('[SignalingManager] Network offline event detected.');
       });
     }
+    // Chromium reports interface switches (Wi-Fi to cable, VPN up/down) without an
+    // offline/online pair, so watch the connection type as well.
+    const connection =
+      typeof navigator !== 'undefined' ? (navigator as Navigator & { connection?: EventTarget }).connection : undefined;
+    connection?.addEventListener?.('change', () => this.emitNetworkChange());
+  }
+
+  private emitNetworkChange(): void {
+    this.networkChangeListeners.forEach((listener) => {
+      try {
+        listener();
+      } catch (err) {
+        console.error('[SignalingManager] Error in network change listener:', err);
+      }
+    });
+  }
+
+  /** Notifies room managers when the local network path may have changed. */
+  public onNetworkChange(listener: () => void): () => void {
+    this.networkChangeListeners.add(listener);
+    return () => {
+      this.networkChangeListeners.delete(listener);
+    };
   }
 
   public getActiveTransport(): SignalingTransport {
@@ -132,7 +151,7 @@ export class SignalingManager {
   }
 
   public getSelfId(): string {
-    return mqttSelfId;
+    return trysteroSelfId;
   }
 
   public setRoomReconnectionHandler(handler: RoomReconnectionHandler | null): void {
@@ -148,82 +167,36 @@ export class SignalingManager {
   }
 
   private initMqttProbeSocket(url: string): void {
-    try {
-      if (typeof mqtt !== 'undefined' && typeof mqtt.connect === 'function') {
-        const client = mqtt.connect(url, {
-          connectTimeout: 7000,
-          keepalive: 20,
-          reconnectPeriod: 4000,
-        });
-
-        this.monitoredMqttSockets.set(url, client);
-        this.mqttSocketStatuses.set(url, {
-          readyState: client.connected ? 1 : 0,
-          connected: Boolean(client.connected),
-        });
-
-        client.on('connect', () => {
-          this.mqttSocketStatuses.set(url, { readyState: 1, connected: true });
-          this.notifyStatusChange();
-        });
-
-        client.on('close', () => {
-          this.mqttSocketStatuses.set(url, { readyState: 3, connected: false });
-        });
-
-        client.on('offline', () => {
-          this.mqttSocketStatuses.set(url, { readyState: 3, connected: false });
-        });
-
-        client.on('error', () => {
-          this.mqttSocketStatuses.set(url, { readyState: 3, connected: false });
-        });
-        return;
-      }
-    } catch {
-      // Fallback to WebSocket below
-    }
-
-    if (typeof WebSocket === 'undefined') return;
-    try {
-      const ws = new WebSocket(url, 'mqtt');
-      this.monitoredMqttSockets.set(url, ws);
-      this.mqttSocketStatuses.set(url, { readyState: ws.readyState, connected: ws.readyState === 1 });
-
-      ws.onopen = () => {
-        this.mqttSocketStatuses.set(url, { readyState: 1, connected: true });
-        this.notifyStatusChange();
-      };
-
-      ws.onclose = () => {
-        this.mqttSocketStatuses.set(url, { readyState: 3, connected: false });
-        if (this.activeRoom && this.activeTransport === 'mqtt') {
-          setTimeout(() => {
-            if (this.activeRoom && this.activeTransport === 'mqtt' && this.monitoredMqttSockets.has(url)) {
-              this.initMqttProbeSocket(url);
-            }
-          }, 3000);
-        }
-      };
-
-      ws.onerror = () => {
-        this.mqttSocketStatuses.set(url, { readyState: 3, connected: false });
-      };
-    } catch {
+    // Observe the broker client shared with Trystero instead of opening a second connection.
+    const client = acquireMqttClient(url);
+    this.monitoredMqttSockets.set(url, client);
+    this.mqttSocketStatuses.set(url, {
+      readyState: client.connected ? 1 : 0,
+      connected: Boolean(client.connected),
+    });
+    const onConnect = () => {
+      this.mqttSocketStatuses.set(url, { readyState: 1, connected: true });
+      this.notifyStatusChange();
+    };
+    const onDisconnected = () => {
       this.mqttSocketStatuses.set(url, { readyState: 3, connected: false });
-    }
+    };
+    client.on('connect', onConnect);
+    client.on('close', onDisconnected);
+    client.on('offline', onDisconnected);
+    client.on('error', onDisconnected);
+    this.mqttMonitorDisposers.set(url, () => {
+      client.off('connect', onConnect);
+      client.off('close', onDisconnected);
+      client.off('offline', onDisconnected);
+      client.off('error', onDisconnected);
+    });
   }
 
   private stopMqttRelayMonitoring(): void {
-    this.monitoredMqttSockets.forEach((client) => {
-      try {
-        if (typeof client.end === 'function') {
-          client.end(true);
-        } else if (typeof client.close === 'function') {
-          client.close();
-        }
-      } catch {}
-    });
+    // Shared broker clients stay connected for the signaling adapter; only detach observers.
+    this.mqttMonitorDisposers.forEach((dispose) => dispose());
+    this.mqttMonitorDisposers.clear();
     this.monitoredMqttSockets.clear();
     this.mqttSocketStatuses.clear();
   }
@@ -233,9 +206,12 @@ export class SignalingManager {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   public getRelaySockets(transport: SignalingTransport = this.activeTransport): Record<string, any> {
-    if (transport === 'lan') return this.lanRoom ? {
-      lan: { connected: this.lanRoom.relay.connected, readyState: this.lanRoom.relay.connected ? 1 : 3 },
-    } : {};
+    if (transport === 'lan')
+      return this.lanRoom
+        ? {
+            lan: { connected: this.lanRoom.relay.connected, readyState: this.lanRoom.relay.connected ? 1 : 3 },
+          }
+        : {};
     try {
       if (transport === 'mqtt') {
         const raw = getMqttRelaySockets() || {};
@@ -324,7 +300,13 @@ export class SignalingManager {
    * Internal room instantiation delegator for active transport.
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  protected createRoomForTransport(transport: SignalingTransport, config: any, topic: string, callbacks?: any, preserveMonitoring = false): any {
+  protected createRoomForTransport(
+    transport: SignalingTransport,
+    config: any,
+    topic: string,
+    callbacks?: any,
+    preserveMonitoring = false,
+  ): any {
     const urls = enabledRendezvousUrls(this.roomPreferences, transport);
     const redundancy = Math.min(urls.length, MAX_RENDEZVOUS_SERVERS_PER_TRANSPORT);
     const relayConfig = { ...config.relayConfig, urls, redundancy };
@@ -375,8 +357,9 @@ export class SignalingManager {
       this.availableTransports = ['lan'];
     } else if (!this.isFailingOver) {
       this.roomPreferences = loadRendezvousPreferences();
-      this.availableTransports = (['mqtt', 'nostr', 'torrent'] as const)
-        .filter((transport) => enabledRendezvousUrls(this.roomPreferences, transport).length > 0);
+      this.availableTransports = (['mqtt', 'nostr', 'torrent'] as const).filter(
+        (transport) => enabledRendezvousUrls(this.roomPreferences, transport).length > 0,
+      );
       this.activeTransport = this.availableTransports[0] ?? 'mqtt';
     }
     this.lastRoomParams = { config, topic, callbacks };
@@ -385,8 +368,9 @@ export class SignalingManager {
 
     console.log(`[SignalingManager] Joining room on transport "${this.activeTransport}" (topic: ${topic})`);
 
-    const room = this.lanRoom ? this.lanRoom.join(config, topic, callbacks) :
-      this.createRoomForTransport(this.activeTransport, config, topic, callbacks);
+    const room = this.lanRoom
+      ? this.lanRoom.join(config, topic, callbacks)
+      : this.createRoomForTransport(this.activeTransport, config, topic, callbacks);
 
     if (this.activeRoom && this.activeRoom !== room) {
       const oldRoom = this.activeRoom;
@@ -457,8 +441,9 @@ export class SignalingManager {
     this.consecutiveStalls = 0;
     this.activeTransport = 'mqtt';
     this.roomPreferences = loadRendezvousPreferences();
-    this.availableTransports = (['mqtt', 'nostr', 'torrent'] as const)
-      .filter((transport) => enabledRendezvousUrls(this.roomPreferences, transport).length > 0);
+    this.availableTransports = (['mqtt', 'nostr', 'torrent'] as const).filter(
+      (transport) => enabledRendezvousUrls(this.roomPreferences, transport).length > 0,
+    );
     this.isFailingOver = false;
     this.notifyStatusChange();
   }
@@ -484,8 +469,13 @@ export class SignalingManager {
       }
       return;
     }
-    if (this.activeTransport !== 'mqtt' || !this.activeRoom ||
-        topic !== this.lastRoomParams?.topic || typeof appId !== 'string') return;
+    if (
+      this.activeTransport !== 'mqtt' ||
+      !this.activeRoom ||
+      topic !== this.lastRoomParams?.topic ||
+      typeof appId !== 'string'
+    )
+      return;
     const room = this.activeRoom;
     try {
       const rootTopic = await computeTrysteroSha1(`Trystero@${appId}@${topic}`);
@@ -501,9 +491,7 @@ export class SignalingManager {
       });
 
       if (targetPeerId) {
-        const peerTopic = await computeTrysteroSha1(
-          `Trystero@${appId}@${topic}@${targetPeerId}`
-        );
+        const peerTopic = await computeTrysteroSha1(`Trystero@${appId}@${topic}@${targetPeerId}`);
         if (this.activeRoom !== room || this.activeTransport !== 'mqtt') return;
         this.monitoredMqttSockets.forEach((client) => {
           if (client && (client.connected || client.readyState === 1) && typeof client.publish === 'function') {
@@ -543,7 +531,7 @@ export class SignalingManager {
     });
 
     console.warn(
-      `[SignalingManager] Signaling failover triggered: ${previousTransport} -> ${nextTransport} (Reason: ${reason})`
+      `[SignalingManager] Signaling failover triggered: ${previousTransport} -> ${nextTransport} (Reason: ${reason})`,
     );
 
     this.activeTransport = nextTransport;
@@ -570,7 +558,7 @@ export class SignalingManager {
 
   private async executeRoomFailover(
     nextTransport: SignalingTransport,
-    previousTransport: SignalingTransport
+    previousTransport: SignalingTransport,
   ): Promise<void> {
     this.isFailingOver = true;
     try {
@@ -655,17 +643,22 @@ export class SignalingManager {
     // MQTT.js can hide Trystero's internal WebSocket. A connected MQTT probe
     // means the broker is reachable, so let Trystero reconnect instead of
     // moving only this client to another signaling network.
-    if (this.activeTransport === 'mqtt' && (relay.connected > 0 ||
-        [...this.mqttSocketStatuses.values()].some((status) => status.connected))) {
+    if (
+      this.activeTransport === 'mqtt' &&
+      (relay.connected > 0 || [...this.mqttSocketStatuses.values()].some((status) => status.connected))
+    ) {
       this.consecutiveStalls = 0;
       return;
     }
 
     // Wait for slow MQTT TLS/WebSocket handshakes up to the 7s connectTimeout
     // (plus 1s margin) before counting stalls on weak PCs or slow networks.
-    if (this.activeTransport === 'mqtt' && now - this.roomJoinedTimestamp < 8000 &&
-        this.monitoredMqttSockets.size > 0 &&
-        [...this.mqttSocketStatuses.values()].some((status) => status.readyState === 0)) {
+    if (
+      this.activeTransport === 'mqtt' &&
+      now - this.roomJoinedTimestamp < 8000 &&
+      this.monitoredMqttSockets.size > 0 &&
+      [...this.mqttSocketStatuses.values()].some((status) => status.readyState === 0)
+    ) {
       return;
     }
 
@@ -680,7 +673,7 @@ export class SignalingManager {
     if (relay.connected === 0) {
       this.consecutiveStalls++;
       console.warn(
-        `[SignalingManager/Watchdog] 0 relays connected on ${this.activeTransport} (stall count: ${this.consecutiveStalls}/${this.maxConsecutiveStalls})`
+        `[SignalingManager/Watchdog] 0 relays connected on ${this.activeTransport} (stall count: ${this.consecutiveStalls}/${this.maxConsecutiveStalls})`,
       );
 
       if (this.consecutiveStalls >= this.maxConsecutiveStalls && !this.isFailingOver) {

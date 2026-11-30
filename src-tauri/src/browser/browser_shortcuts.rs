@@ -50,3 +50,41 @@ pub fn set_webview_memory_usage(window: tauri::WebviewWindow, low: bool) -> Resu
         .map_err(|error| error.to_string())?;
     Ok(())
 }
+
+/// Last WebView2 visibility applied to the main window (0 unknown, 1 visible, 2 hidden).
+#[cfg(windows)]
+static MAIN_WEBVIEW_VISIBILITY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Wry keeps the WebView2 controller visible while its window is minimized, so the page
+/// never reports `document.hidden`. Mirroring the minimized state lets the frontend lower
+/// the memory target, pause decorative animations and stop background room polling.
+/// WebRTC, audio and timers keep running because renderer backgrounding stays disabled.
+pub fn sync_main_webview_visibility(window: &tauri::Window, event: &tauri::WindowEvent) {
+    #[cfg(windows)]
+    {
+        use std::sync::atomic::Ordering;
+        use tauri::Manager;
+        if window.label() != "main" || !matches!(event, tauri::WindowEvent::Resized(_)) {
+            return;
+        }
+        let visible = !window.is_minimized().unwrap_or(false);
+        let state = if visible { 1 } else { 2 };
+        if MAIN_WEBVIEW_VISIBILITY.swap(state, Ordering::SeqCst) == state {
+            return;
+        }
+        let Some(webview) = window.app_handle().get_webview_window("main") else {
+            return;
+        };
+        let _ = webview.with_webview(move |webview| unsafe {
+            if let Err(error) = webview.controller().SetIsVisible(visible) {
+                crate::logger::log_msg(
+                    "WARN",
+                    "webview.visibility",
+                    &format!("Could not update WebView visibility: {error:?}"),
+                );
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = (window, event);
+}

@@ -1,4 +1,4 @@
-import { joinRoom as joinMqttRoom } from '@trystero-p2p/mqtt';
+import { joinMqttRoom } from '../p2p/mqtt_signaling.ts';
 import { buildRtcConfiguration, resolveTurnConfig } from '../p2p/ice_config.ts';
 import { stateStore } from '../core/state_store.ts';
 import { enabledRendezvousUrls, loadRendezvousPreferences } from '../p2p/relay_preferences.ts';
@@ -120,7 +120,10 @@ export class P2PConnectionTester {
   public async start(code: string, isHost: boolean) {
     this.cleanup();
     const sessionToken = ++this.startSeq;
-    const cleanCode = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const cleanCode = code
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '');
     if (!cleanCode) return;
 
     this.destroyed = false;
@@ -146,7 +149,7 @@ export class P2PConnectionTester {
           relayConfig,
           rtcConfig: buildRtcConfiguration(turnConfig),
         },
-        topic
+        topic,
       );
 
       this.state.stepSignaling = 'success';
@@ -197,7 +200,9 @@ export class P2PConnectionTester {
     this.candInfoAction.onMessage = (info: any) => {
       if (info && info.candidates) {
         this.state.metrics.remoteCandidates = { ...info.candidates };
-        this.addLog(`[Remote Candidates] Host: ${info.candidates.host}, STUN (srflx): ${info.candidates.srflx}, Relay: ${info.candidates.relay}`);
+        this.addLog(
+          `[Remote Candidates] Host: ${info.candidates.host}, STUN (srflx): ${info.candidates.srflx}, Relay: ${info.candidates.relay}`,
+        );
         this.notify();
       }
     };
@@ -259,7 +264,9 @@ export class P2PConnectionTester {
     pc.addEventListener('icecandidateerror', (event: Event) => {
       const err = event as RTCPeerConnectionIceErrorEvent;
       const host = err.url ? ` (${err.url})` : '';
-      this.addLog(`[WebRTC ICE Error] Failed to query STUN/TURN endpoint${host}: Code ${err.errorCode} - ${err.errorText || 'unknown'}`);
+      this.addLog(
+        `[WebRTC ICE Error] Failed to query STUN/TURN endpoint${host}: Code ${err.errorCode} - ${err.errorText || 'unknown'}`,
+      );
     });
 
     pc.addEventListener('icecandidate', (e) => {
@@ -270,7 +277,9 @@ export class P2PConnectionTester {
         else if (type === 'srflx') this.state.metrics.localCandidates.srflx++;
         else if (type === 'relay') this.state.metrics.localCandidates.relay++;
 
-        this.addLog(`[ICE Local] Candidate discovered: ${type} ${address}:${e.candidate.port ?? ''} (${e.candidate.protocol ?? 'udp'})`);
+        this.addLog(
+          `[ICE Local] Candidate discovered: ${type} ${address}:${e.candidate.port ?? ''} (${e.candidate.protocol ?? 'udp'})`,
+        );
         this.notify();
       } else {
         this.addLog('[ICE Local] Local candidate gathering completed.');
@@ -294,7 +303,10 @@ export class P2PConnectionTester {
         this.runDataChannelMeasurements();
       } else if (state === 'failed') {
         this.state.stepIceHandshake = 'failed';
-        this.finishWithVerdict('failed', 'ICE handshake failed: firewall or symmetric NAT dropped direct UDP connections.');
+        this.finishWithVerdict(
+          'failed',
+          'ICE handshake failed: firewall or symmetric NAT dropped direct UDP connections.',
+        );
       }
     });
 
@@ -393,7 +405,11 @@ export class P2PConnectionTester {
           else if (t === 'srflx') this.state.metrics.localCandidates.srflx = 1;
           else if (t === 'relay') this.state.metrics.localCandidates.relay = 1;
         }
-        if (this.state.metrics.remoteCandidates.host === 0 && this.state.metrics.remoteCandidates.srflx === 0 && remote) {
+        if (
+          this.state.metrics.remoteCandidates.host === 0 &&
+          this.state.metrics.remoteCandidates.srflx === 0 &&
+          remote
+        ) {
           const t = remote.candidateType;
           if (t === 'host') this.state.metrics.remoteCandidates.host = 1;
           else if (t === 'srflx') this.state.metrics.remoteCandidates.srflx = 1;
@@ -404,13 +420,24 @@ export class P2PConnectionTester {
         this.state.metrics.localSelectedCandidate = `${localType} (${localAddr || 'protected'})`;
         this.state.metrics.remoteSelectedCandidate = `${remoteType} (${remoteAddr || 'protected'})`;
 
-        this.addLog(`[Selected Route] Local: ${this.state.metrics.localSelectedCandidate} <-> Remote: ${this.state.metrics.remoteSelectedCandidate}`);
+        this.addLog(
+          `[Selected Route] Local: ${this.state.metrics.localSelectedCandidate} <-> Remote: ${this.state.metrics.remoteSelectedCandidate}`,
+        );
 
         const isVpn = localAddr.startsWith('26.') || remoteAddr.startsWith('26.');
         const isRelay = localType === 'relay' || remoteType === 'relay';
-        const isIpv6Global = (localAddr.includes(':') && !localAddr.startsWith('fe80') && !localAddr.startsWith('fc') && !localAddr.startsWith('fd') && !localAddr.startsWith('::1')) ||
-                             (remoteAddr.includes(':') && !remoteAddr.startsWith('fe80') && !remoteAddr.startsWith('fc') && !remoteAddr.startsWith('fd') && !remoteAddr.startsWith('::1'));
-        const isLan = (localType === 'host' && remoteType === 'host') && !isIpv6Global;
+        const isIpv6Global =
+          (localAddr.includes(':') &&
+            !localAddr.startsWith('fe80') &&
+            !localAddr.startsWith('fc') &&
+            !localAddr.startsWith('fd') &&
+            !localAddr.startsWith('::1')) ||
+          (remoteAddr.includes(':') &&
+            !remoteAddr.startsWith('fe80') &&
+            !remoteAddr.startsWith('fc') &&
+            !remoteAddr.startsWith('fd') &&
+            !remoteAddr.startsWith('::1'));
+        const isLan = localType === 'host' && remoteType === 'host' && !isIpv6Global;
 
         if (isVpn) {
           this.state.metrics.connectionType = 'virtual_vpn';
@@ -420,13 +447,19 @@ export class P2PConnectionTester {
           this.finishWithVerdict('optimal', 'Connection established via TURN relay server.');
         } else if (isIpv6Global) {
           this.state.metrics.connectionType = 'direct_ipv6';
-          this.finishWithVerdict('optimal', 'Direct P2P Internet connection via IPv6 (Global Unicast). Bypasses CGNAT completely with optimal end-to-end routing!');
+          this.finishWithVerdict(
+            'optimal',
+            'Direct P2P Internet connection via IPv6 (Global Unicast). Bypasses CGNAT completely with optimal end-to-end routing!',
+          );
         } else if (isLan) {
           this.state.metrics.connectionType = 'local_lan';
           this.finishWithVerdict('optimal', 'Direct local network connection (LAN).');
         } else {
           this.state.metrics.connectionType = 'direct_stun';
-          this.finishWithVerdict('optimal', 'Direct P2P Internet connection (STUN / Server-Reflexive). Optimal compatibility.');
+          this.finishWithVerdict(
+            'optimal',
+            'Direct P2P Internet connection (STUN / Server-Reflexive). Optimal compatibility.',
+          );
         }
       } else {
         this.state.stepIceGathering = 'success';
@@ -455,7 +488,10 @@ export class P2PConnectionTester {
     if (!this.state.remotePeerId) {
       this.finishWithVerdict('timeout', 'The other user did not join the test room with the provided session code.');
     } else {
-      this.finishWithVerdict('failed', 'Both users joined the room, but routers dropped direct path negotiation (typical of double CGNAT or Symmetric NAT without UPnP). Recommendation: use VPN mode (Radmin) or TURN relay.');
+      this.finishWithVerdict(
+        'failed',
+        'Both users joined the room, but routers dropped direct path negotiation (typical of double CGNAT or Symmetric NAT without UPnP). Recommendation: use VPN mode (Radmin) or TURN relay.',
+      );
     }
   }
 

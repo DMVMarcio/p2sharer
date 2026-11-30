@@ -69,7 +69,6 @@
     "@tiptap/react": "^3.31.3",
     "@tiptap/starter-kit": "^3.31.3",
     "@trystero-p2p/core": "0.25.3",
-    "@trystero-p2p/mqtt": "^0.25.3",
     "@trystero-p2p/nostr": "^0.25.3",
     "@trystero-p2p/torrent": "^0.25.3",
     "@types/react": "^19.3.0",

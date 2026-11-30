@@ -248,6 +248,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             #[cfg(windows)]
             window_placement::on_event(window, event);
+            browser_shortcuts::sync_main_webview_visibility(window, event);
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 let label = window.label();
                 if label == "main" {

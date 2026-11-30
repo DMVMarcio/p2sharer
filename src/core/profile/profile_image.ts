@@ -1,6 +1,7 @@
 import { invoke } from '../../platform/commands.ts';
 import { automaticCardColor } from './profile_card_color.ts';
 import { hsvToHex } from '../appearance/hsv_color.ts';
+import { ProfileStillFrames } from './profile_still.ts';
 
 export interface ProfileImage {
   hash: string;
@@ -57,6 +58,7 @@ class ProfileImages {
   private localUrlKey = '';
   private listeners = new Set<() => void>();
   private revision = 0;
+  private stills = new ProfileStillFrames(() => this.notify());
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
     return () => {
@@ -71,6 +73,7 @@ class ProfileImages {
   private resolveLocalUrl(): string | undefined {
     const data = this.local.data;
     if (!data) {
+      this.stills.release(this.localUrl);
       if (this.localUrl?.startsWith('blob:')) URL.revokeObjectURL(this.localUrl);
       this.localUrl = undefined;
       this.localUrlKey = '';
@@ -78,6 +81,7 @@ class ProfileImages {
     }
     const key = this.local.hash || `${data.length}:${data.slice(0, 32)}`;
     if (this.localUrl && this.localUrlKey === key) return this.localUrl;
+    this.stills.release(this.localUrl);
     if (this.localUrl?.startsWith('blob:')) URL.revokeObjectURL(this.localUrl);
     if (typeof URL?.createObjectURL === 'function' && typeof atob === 'function') {
       try {
@@ -142,6 +146,10 @@ class ProfileImages {
     const entry = this.peers.get(peerId) ?? this.peerCache.get(peerId);
     return this.cache.get(entry?.hash ?? '');
   }
+  /** First animation frame of a profile image URL, for repeated small avatars. */
+  still(url: string | undefined) {
+    return this.stills.get(url);
+  }
   color(peerId: string, local = false) {
     return local || peerId === 'local'
       ? this.local.color
@@ -199,6 +207,7 @@ class ProfileImages {
   }
   private evict(hash: string) {
     const url = this.cache.get(hash);
+    if (url !== this.localUrl) this.stills.release(url);
     if (url?.startsWith('blob:') && url !== this.localUrl) URL.revokeObjectURL(url);
     this.cache.delete(hash);
     this.cacheSizes.delete(hash);

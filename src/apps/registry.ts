@@ -12,7 +12,10 @@ import { TunnelModel } from './tunnels/tunnel_model.ts';
 import { BrowserModel } from './browser/browser_model.ts';
 import { TicTacToeModel, ChessModel, CheckersModel } from './games/board_game_model.ts';
 
-export interface RoomAppViewProps { instanceId: string; compact?: boolean }
+export interface RoomAppViewProps {
+  instanceId: string;
+  compact?: boolean;
+}
 export interface RoomAppDefinition {
   kind: string;
   label: string;
@@ -25,6 +28,8 @@ export interface RoomAppDefinition {
   bannerImage?: string;
   detachable?: boolean;
   desktopOnly?: boolean;
+  /** The view keeps no state outside its room model, so it may unmount while no slot shows it. */
+  hibernateWhenHidden?: boolean;
   createModel(context: RoomAppModelContext): RoomAppModel;
   loadView(): Promise<{ default: React.ComponentType<RoomAppViewProps> }>;
 }
@@ -44,49 +49,147 @@ export function onRoomAppRegistryChange(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function getRoomApp(kind: string): RoomAppDefinition | undefined { return definitions.get(kind); }
-export function listRoomApps(): RoomAppDefinition[] { return [...definitions.values()]; }
+export function getRoomApp(kind: string): RoomAppDefinition | undefined {
+  return definitions.get(kind);
+}
+export function listRoomApps(): RoomAppDefinition[] {
+  return [...definitions.values()];
+}
 export function isRoomAppKind(value: unknown): value is string {
   return typeof value === 'string' && definitions.has(value);
 }
 
-registerRoomApp({ kind: 'notepad', protocolLabel: protocolLabels.notepad, get label() { return t("message.753e28f9f62e"); },
-  get description() { return t("message.db228884dc9d"); },
-  icon: FileText, bannerClass: 'notepad', createModel: (context) => new NotepadModel(context),
-  loadView: () => import('./notepad/NotepadApp').then((module) => ({ default: module.NotepadApp })) });
-registerRoomApp({ kind: 'youtube', label: 'YouTube',
-  get description() { return t("message.22dea6587836"); },
-  icon: SiYoutube, iconStyle: 'filled', bannerClass: 'youtube', createModel: (context) => new YouTubeModel(context),
-  loadView: () => import('./youtube/YouTubeApp').then((module) => ({ default: module.YouTubeApp })) });
-registerRoomApp({ kind: 'twitch', label: 'Twitch',
-  get description() { return t('twitch.description'); },
-  icon: SiTwitch, iconStyle: 'filled', bannerClass: 'twitch', createModel: (context) => new TwitchModel(context),
-  loadView: () => import('./twitch/TwitchApp').then((module) => ({ default: module.TwitchApp })) });
-registerRoomApp({ kind: 'tunnels', protocolLabel: 'Tunnels', get label() { return t('tunnels.title'); },
-  get description() { return t('tunnels.description'); }, icon: Network, bannerClass: 'tunnels', detachable: false, desktopOnly: true,
+registerRoomApp({
+  kind: 'notepad',
+  protocolLabel: protocolLabels.notepad,
+  get label() {
+    return t('message.753e28f9f62e');
+  },
+  get description() {
+    return t('message.db228884dc9d');
+  },
+  icon: FileText,
+  bannerClass: 'notepad',
+  hibernateWhenHidden: true,
+  createModel: (context) => new NotepadModel(context),
+  loadView: () => import('./notepad/NotepadApp').then((module) => ({ default: module.NotepadApp })),
+});
+registerRoomApp({
+  kind: 'youtube',
+  label: 'YouTube',
+  get description() {
+    return t('message.22dea6587836');
+  },
+  icon: SiYoutube,
+  iconStyle: 'filled',
+  bannerClass: 'youtube',
+  createModel: (context) => new YouTubeModel(context),
+  loadView: () => import('./youtube/YouTubeApp').then((module) => ({ default: module.YouTubeApp })),
+});
+registerRoomApp({
+  kind: 'twitch',
+  label: 'Twitch',
+  get description() {
+    return t('twitch.description');
+  },
+  icon: SiTwitch,
+  iconStyle: 'filled',
+  bannerClass: 'twitch',
+  createModel: (context) => new TwitchModel(context),
+  loadView: () => import('./twitch/TwitchApp').then((module) => ({ default: module.TwitchApp })),
+});
+registerRoomApp({
+  kind: 'tunnels',
+  protocolLabel: 'Tunnels',
+  get label() {
+    return t('tunnels.title');
+  },
+  get description() {
+    return t('tunnels.description');
+  },
+  icon: Network,
+  bannerClass: 'tunnels',
+  detachable: false,
+  desktopOnly: true,
   createModel: (context) => new TunnelModel(context),
-  loadView: () => import('./tunnels/TunnelApp').then((module) => ({ default: module.TunnelApp })) });
-registerRoomApp({ kind: 'browser', protocolLabel: 'Browser', get label() { return t('browser.title'); },
-  get description() { return t('browser.description'); }, icon: Globe, bannerClass: 'browser', desktopOnly: true,
-  createModel: context => new BrowserModel(context),
-  loadView: () => import('./browser/BrowserApp').then(module => ({ default: module.BrowserApp })) });
+  loadView: () => import('./tunnels/TunnelApp').then((module) => ({ default: module.TunnelApp })),
+});
+registerRoomApp({
+  kind: 'browser',
+  protocolLabel: 'Browser',
+  get label() {
+    return t('browser.title');
+  },
+  get description() {
+    return t('browser.description');
+  },
+  icon: Globe,
+  bannerClass: 'browser',
+  desktopOnly: true,
+  createModel: (context) => new BrowserModel(context),
+  loadView: () => import('./browser/BrowserApp').then((module) => ({ default: module.BrowserApp })),
+});
 
-registerRoomApp({ kind: 'whiteboard', protocolLabel: 'Whiteboard', get label() { return t('whiteboard.title'); },
-  get description() { return t('whiteboard.description'); }, icon: Palette, bannerClass: 'whiteboard',
-  createModel: context => new WhiteboardModel(context),
-  loadView: () => import('./whiteboard/WhiteboardApp').then(module => ({ default: module.WhiteboardApp })) });
+registerRoomApp({
+  kind: 'whiteboard',
+  protocolLabel: 'Whiteboard',
+  get label() {
+    return t('whiteboard.title');
+  },
+  get description() {
+    return t('whiteboard.description');
+  },
+  icon: Palette,
+  bannerClass: 'whiteboard',
+  hibernateWhenHidden: true,
+  createModel: (context) => new WhiteboardModel(context),
+  loadView: () => import('./whiteboard/WhiteboardApp').then((module) => ({ default: module.WhiteboardApp })),
+});
 
-registerRoomApp({ kind: 'tictactoe', protocolLabel: 'Tic-Tac-Toe', get label() { return t('tictactoe.title'); },
-  get description() { return t('tictactoe.description'); }, icon: Grid3x3, bannerClass: 'tictactoe',
-  createModel: context => new TicTacToeModel(context),
-  loadView: () => import('./games/tictactoe/TicTacToeApp').then(module => ({ default: module.TicTacToeApp })) });
+registerRoomApp({
+  kind: 'tictactoe',
+  protocolLabel: 'Tic-Tac-Toe',
+  get label() {
+    return t('tictactoe.title');
+  },
+  get description() {
+    return t('tictactoe.description');
+  },
+  icon: Grid3x3,
+  bannerClass: 'tictactoe',
+  hibernateWhenHidden: true,
+  createModel: (context) => new TicTacToeModel(context),
+  loadView: () => import('./games/tictactoe/TicTacToeApp').then((module) => ({ default: module.TicTacToeApp })),
+});
 
-registerRoomApp({ kind: 'chess', protocolLabel: 'Chess', get label() { return t('chess.title'); },
-  get description() { return t('chess.description'); }, icon: Crown, bannerClass: 'chess',
-  createModel: context => new ChessModel(context),
-  loadView: () => import('./games/chess/ChessApp').then(module => ({ default: module.ChessApp })) });
+registerRoomApp({
+  kind: 'chess',
+  protocolLabel: 'Chess',
+  get label() {
+    return t('chess.title');
+  },
+  get description() {
+    return t('chess.description');
+  },
+  icon: Crown,
+  bannerClass: 'chess',
+  hibernateWhenHidden: true,
+  createModel: (context) => new ChessModel(context),
+  loadView: () => import('./games/chess/ChessApp').then((module) => ({ default: module.ChessApp })),
+});
 
-registerRoomApp({ kind: 'checkers', protocolLabel: 'Checkers', get label() { return t('checkers.title'); },
-  get description() { return t('checkers.description'); }, icon: CircleDot, bannerClass: 'checkers',
-  createModel: context => new CheckersModel(context),
-  loadView: () => import('./games/checkers/CheckersApp').then(module => ({ default: module.CheckersApp })) });
+registerRoomApp({
+  kind: 'checkers',
+  protocolLabel: 'Checkers',
+  get label() {
+    return t('checkers.title');
+  },
+  get description() {
+    return t('checkers.description');
+  },
+  icon: CircleDot,
+  bannerClass: 'checkers',
+  hibernateWhenHidden: true,
+  createModel: (context) => new CheckersModel(context),
+  loadView: () => import('./games/checkers/CheckersApp').then((module) => ({ default: module.CheckersApp })),
+});
