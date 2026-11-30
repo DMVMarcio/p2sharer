@@ -131,6 +131,8 @@ interface RemoteControlFloatingOverlayProps {
   onToggleMute: () => void;
   onOverlayHoverChange: (hovered: boolean) => void;
   onOverlayMenuOpenChange?: (open: boolean) => void;
+  /** Opens or closes the menu from outside, e.g. the release-focus shortcut. */
+  menuRequest?: { open: boolean; seq: number } | null;
   qualityText: string;
   liveBitrateKbps: number;
   configuredBitrateKbps: number;
@@ -173,6 +175,7 @@ export function RemoteControlFloatingOverlay({
   onToggleMute,
   onOverlayHoverChange,
   onOverlayMenuOpenChange,
+  menuRequest = null,
   qualityText,
   liveBitrateKbps,
   configuredBitrateKbps,
@@ -191,6 +194,10 @@ export function RemoteControlFloatingOverlay({
   onOverlayMenuOpenChangeRef.current = onOverlayMenuOpenChange;
 
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (menuRequest) setOpen(menuRequest.open);
+  }, [menuRequest]);
   const [anchor, setAnchor] = useState<{ rx: number; ry: number }>(
     () => persistedOverlayAnchors.get(persistKey) ?? DEFAULT_ANCHOR,
   );

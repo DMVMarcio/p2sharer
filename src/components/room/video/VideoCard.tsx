@@ -892,6 +892,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             onToggleMute={handleToggleMute}
             onOverlayHoverChange={remoteControl.setOverlayHovered}
             onOverlayMenuOpenChange={remoteControl.setOverlayMenuOpen}
+            menuRequest={remoteControl.overlayMenuRequest}
             qualityText={`${remoteResolution} ${formatFrameRate(liveFps)} FPS`}
             liveBitrateKbps={liveBitrate}
             configuredBitrateKbps={currentBitrate}

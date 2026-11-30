@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "원격 제어 종료",
   "inputBindings.shortcutExitControlHint": "활성 원격 제어 세션을 즉시 종료합니다.",
   "inputBindings.shortcutReleaseFocus": "원격 제어 포커스 해제",
-  "inputBindings.shortcutReleaseFocusHint": "세션은 유지한 채 마우스와 키보드를 놓고, 전체 화면을 끝낸 뒤 P2Sharer를 최소화합니다.",
+  "inputBindings.shortcutReleaseFocusHint": "마우스, 키보드, 컨트롤러 입력을 놓고 오버레이를 열어 P2Sharer를 쓸 수 있게 합니다. 세션은 계속됩니다.",
   "inputBindings.voiceShortcutsHeading": "전역 음성 단축키",
   "inputBindings.voiceShortcutsDesc": "앱이 최소화되었거나 백그라운드에 있을 때도 작동합니다.",
   "inputBindings.shortcutVoiceMute": "마이크 음소거 전환",

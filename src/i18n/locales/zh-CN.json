@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "退出远程控制",
   "inputBindings.shortcutExitControlHint": "立即结束当前的远程控制会话。",
   "inputBindings.shortcutReleaseFocus": "退出远程控制焦点",
-  "inputBindings.shortcutReleaseFocusHint": "释放鼠标和键盘、退出全屏并最小化 P2Sharer，不会结束会话。",
+  "inputBindings.shortcutReleaseFocusHint": "释放鼠标、键盘和手柄输入并打开悬浮菜单，方便你使用 P2Sharer；会话会继续进行。",
   "inputBindings.voiceShortcutsHeading": "全局语音快捷键",
   "inputBindings.voiceShortcutsDesc": "即使应用最小化或在后台运行时也能生效。",
   "inputBindings.shortcutVoiceMute": "切换麦克风静音",

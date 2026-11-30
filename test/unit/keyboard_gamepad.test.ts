@@ -217,3 +217,13 @@ test('The release-focus shortcut is on by default and can be cleared', () => {
   const cleared = sanitizeInputBindingsConfig({ shortcuts: { releaseRemoteControlFocus: null } });
   assert.equal(cleared.shortcuts.releaseRemoteControlFocus, null);
 });
+
+test('The adventure preset turns the camera with T/F/G/H and keeps the arrows on the D-pad', () => {
+  const pad = new KeyboardGamepadTranslator(createKeyboardGamepadPresetLayout('adventure'));
+  pad.key('KeyH', true);
+  pad.key('ArrowUp', true);
+  const state = pad.snapshot(0);
+  assert.equal(state.thumbRx, 32767, 'H turns the camera right');
+  assert.equal(state.buttons & DPAD_UP_BIT, DPAD_UP_BIT, 'the up arrow is D-pad up');
+  assert.equal(state.thumbRy, 0);
+});

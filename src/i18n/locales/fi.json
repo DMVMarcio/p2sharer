@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "Poistu etähallinnasta",
   "inputBindings.shortcutExitControlHint": "Lopettaa aktiivisen etähallintaistunnon välittömästi.",
   "inputBindings.shortcutReleaseFocus": "Poistu etäohjauksen kohdistuksesta",
-  "inputBindings.shortcutReleaseFocusHint": "Vapauttaa hiiren ja näppäimistön, poistuu koko näytöstä ja pienentää P2Sharerin lopettamatta istuntoa.",
+  "inputBindings.shortcutReleaseFocusHint": "Vapauttaa hiiren, näppäimistön ja ohjaimen ja avaa peittovalikon, jotta voit käyttää P2Shareria; istunto jatkuu.",
   "inputBindings.voiceShortcutsHeading": "Yleiset puhepikanäppäimet",
   "inputBindings.voiceShortcutsDesc": "Toimii myös sovelluksen ollessa pienennettynä tai taustalla.",
   "inputBindings.shortcutVoiceMute": "Mikrofonin mykistys",

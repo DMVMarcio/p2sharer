@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "リモート操作を終了",
   "inputBindings.shortcutExitControlHint": "現在のリモート操作セッションを終了します。",
   "inputBindings.shortcutReleaseFocus": "リモート操作のフォーカスを外す",
-  "inputBindings.shortcutReleaseFocusHint": "マウスとキーボードを解放し、全画面を終了して P2Sharer を最小化します。セッションは終了しません。",
+  "inputBindings.shortcutReleaseFocusHint": "マウス・キーボード・コントローラーの入力を解放してオーバーレイを開き、P2Sharer を操作できるようにします。セッションは続きます。",
   "inputBindings.voiceShortcutsHeading": "グローバル音声ショートカット",
   "inputBindings.voiceShortcutsDesc": "アプリが最小化されているときやバックグラウンドでも動作します。",
   "inputBindings.shortcutVoiceMute": "マイクのミュート切り替え",

@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "Sair do controle remoto",
   "inputBindings.shortcutExitControlHint": "Encerra imediatamente sua sessão atual de controle remoto.",
   "inputBindings.shortcutReleaseFocus": "Sair do foco do controle remoto",
-  "inputBindings.shortcutReleaseFocusHint": "Solta mouse e teclado, sai da tela cheia e minimiza o P2Sharer sem encerrar a sessão.",
+  "inputBindings.shortcutReleaseFocusHint": "Solta mouse, teclado e controle e abre o overlay para você usar o P2Sharer; a sessão continua ativa.",
   "inputBindings.voiceShortcutsHeading": "Atalhos globais de voz",
   "inputBindings.voiceShortcutsDesc": "Funciona mesmo com o aplicativo minimizado ou em segundo plano.",
   "inputBindings.shortcutVoiceMute": "Alternar microfone mudo",

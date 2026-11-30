@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "Exit remote control",
   "inputBindings.shortcutExitControlHint": "Stops your active remote control session cleanly.",
   "inputBindings.shortcutReleaseFocus": "Leave remote control focus",
-  "inputBindings.shortcutReleaseFocusHint": "Releases mouse and keyboard, exits fullscreen and minimizes P2Sharer without ending the session.",
+  "inputBindings.shortcutReleaseFocusHint": "Frees mouse, keyboard and controller input and opens the overlay so you can use P2Sharer; the session keeps running.",
   "inputBindings.voiceShortcutsHeading": "Global voice shortcuts",
   "inputBindings.voiceShortcutsDesc": "Works even when the app is minimized or in the background.",
   "inputBindings.shortcutVoiceMute": "Toggle microphone mute",

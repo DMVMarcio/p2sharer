@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "退出遠端控制",
   "inputBindings.shortcutExitControlHint": "立即結束目前的遠端控制工作階段。",
   "inputBindings.shortcutReleaseFocus": "離開遠端控制焦點",
-  "inputBindings.shortcutReleaseFocusHint": "釋放滑鼠和鍵盤、離開全螢幕並最小化 P2Sharer，不會結束工作階段。",
+  "inputBindings.shortcutReleaseFocusHint": "釋放滑鼠、鍵盤和手把輸入並開啟浮動選單，方便你使用 P2Sharer；工作階段會持續進行。",
   "inputBindings.voiceShortcutsHeading": "全域語音快速鍵",
   "inputBindings.voiceShortcutsDesc": "即使應用程式最小化或在背景執行時也能生效。",
   "inputBindings.shortcutVoiceMute": "切換麥克風靜音",

@@ -181,21 +181,24 @@ const PRESET_LAYOUTS: Record<KeyboardGamepadPresetId, () => KeyboardGamepadLayou
     mouseSensitivity: 1,
     slowFactor: 0.5,
   }),
-  // Adventure and platformers, keyboard only: WASD moves, the arrows turn the camera, U/O are
-  // the triggers and the mouse stays free.
+  // Adventure and platformers, keyboard only: WASD moves, T/F/G/H turn the camera, the arrows
+  // drive the D-pad, U/O are the triggers and the mouse stays free.
   adventure: () => ({
     bindings: {
       lyPos: key('KeyW'),
       lyNeg: key('KeyS'),
       lxNeg: key('KeyA'),
       lxPos: key('KeyD'),
-      ryPos: key('ArrowUp'),
-      ryNeg: key('ArrowDown'),
-      rxNeg: key('ArrowLeft'),
-      rxPos: key('ArrowRight'),
+      ryPos: key('KeyT'),
+      ryNeg: key('KeyG'),
+      rxNeg: key('KeyF'),
+      rxPos: key('KeyH'),
       leftTrigger: key('KeyU'),
       rightTrigger: key('KeyO'),
-      ...tfghDpad(),
+      dpadUp: key('ArrowUp'),
+      dpadDown: key('ArrowDown'),
+      dpadLeft: key('ArrowLeft'),
+      dpadRight: key('ArrowRight'),
       ...faceButtons(),
       lb: key('KeyQ'),
       rb: key('KeyE'),

@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "रिमोट कंट्रोल से बाहर निकलें",
   "inputBindings.shortcutExitControlHint": "सक्रिय रिमोट कंट्रोल सत्र तुरंत समाप्त करता है।",
   "inputBindings.shortcutReleaseFocus": "रिमोट कंट्रोल फ़ोकस छोड़ें",
-  "inputBindings.shortcutReleaseFocusHint": "सेशन खत्म किए बिना माउस और कीबोर्ड छोड़ता है, फ़ुलस्क्रीन से बाहर आता है और P2Sharer को छोटा करता है।",
+  "inputBindings.shortcutReleaseFocusHint": "माउस, कीबोर्ड और कंट्रोलर इनपुट छोड़कर ओवरले खोलता है, ताकि आप P2Sharer इस्तेमाल कर सकें; सेशन चलता रहता है।",
   "inputBindings.voiceShortcutsHeading": "ग्लोबल वॉइस शॉर्टकट",
   "inputBindings.voiceShortcutsDesc": "ऐप के मिनिमाइज़ होने या बैकग्राउंड में चलने पर भी काम करता है।",
   "inputBindings.shortcutVoiceMute": "माइक म्यूट टॉगल करें",

@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "Fernsteuerung beenden",
   "inputBindings.shortcutExitControlHint": "Beendet die aktive Fernsteuerung sofort.",
   "inputBindings.shortcutReleaseFocus": "Fernsteuerungsfokus verlassen",
-  "inputBindings.shortcutReleaseFocusHint": "Gibt Maus und Tastatur frei, beendet den Vollbildmodus und minimiert P2Sharer, ohne die Sitzung zu beenden.",
+  "inputBindings.shortcutReleaseFocusHint": "Gibt Maus, Tastatur und Controller frei und öffnet das Overlay, damit du P2Sharer nutzen kannst; die Sitzung läuft weiter.",
   "inputBindings.voiceShortcutsHeading": "Globale Sprach-Tastenkürzel",
   "inputBindings.voiceShortcutsDesc": "Funktioniert auch, wenn die App minimiert oder im Hintergrund ist.",
   "inputBindings.shortcutVoiceMute": "Mikrofon stummschalten",

@@ -26,7 +26,6 @@ import {
 } from '../../core/ui/input_bindings.ts';
 import { isNeutralKeyboardGamepadState } from '../../core/ui/keyboard_gamepad.ts';
 import { KEYBOARD_GAMEPAD_PAD_INDEX } from '../../core/ui/keyboard_gamepad_config.ts';
-import { leaveRemoteControlWindow } from '../../core/stream/remote_control_focus.ts';
 import { invoke } from '../../platform/commands.ts';
 import { logDiagnostic } from '../../core/logger.ts';
 import { roomService } from '../../services/room_service.ts';
@@ -110,6 +109,13 @@ export interface RemoteControlHookState {
   toggleManualMouseLock: () => void;
   setOverlayHovered: (hovered: boolean) => void;
   setOverlayMenuOpen: (open: boolean) => void;
+  /** Asks the floating overlay to open or close its menu (from the release-focus shortcut). */
+  overlayMenuRequest: OverlayMenuRequest | null;
+}
+
+export interface OverlayMenuRequest {
+  open: boolean;
+  seq: number;
 }
 
 function sameGamepadSnapshot(a: GamepadSnapshotState, b: GamepadSnapshotState): boolean {
@@ -194,6 +200,7 @@ export function useRemoteControl(
   );
   const [mouseLockOverride, setMouseLockOverride] = useState<'auto' | 'locked' | 'unlocked'>('auto');
   const [overlayMenuOpen, setOverlayMenuOpen] = useState(false);
+  const [overlayMenuRequest, setOverlayMenuRequest] = useState<OverlayMenuRequest | null>(null);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [pointerInside, setPointerInside] = useState(false);
   const [containerHovered, setContainerHovered] = useState(false);
@@ -476,18 +483,25 @@ export function useRemoteControl(
     roomService.stopRemoteControlViewer(slotPeerId);
   }, [releasePointerLock, sendReleaseAll, slotPeerId]);
 
-  // Hands the desktop back without ending the session; the mouse stays free until the person
-  // clicks the stream again.
+  // Frees mouse, keyboard and virtual pad and opens the overlay so the UI can be used without
+  // ending the session. The mouse stays free until the person clicks the stream again; pressing
+  // the shortcut with the overlay open closes it.
   const releaseFocus = useCallback(() => {
+    if (overlayMenuOpenRef.current) {
+      setOverlayMenuRequest((prev) => ({ open: false, seq: (prev?.seq ?? 0) + 1 }));
+      return;
+    }
+    // Set right away so keys pressed before the next render already stay local.
+    overlayMenuOpenRef.current = true;
     lockPausedByEscapeRef.current = true;
     releasePointerLock();
     sendReleaseAll();
     keyboardPadTranslatorRef.current.reset();
-    setOverlayMenuOpen(false);
     setPointerInside(false);
-    setOverlayHovered(false);
-    void leaveRemoteControlWindow();
-  }, [keyboardPadTranslatorRef, releasePointerLock, sendReleaseAll]);
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && containerRef.current?.contains(focused)) focused.blur();
+    setOverlayMenuRequest((prev) => ({ open: true, seq: (prev?.seq ?? 0) + 1 }));
+  }, [containerRef, keyboardPadTranslatorRef, releasePointerLock, sendReleaseAll]);
 
   const toggleImmersive = useCallback(() => {
     setImmersive((prev) => {
@@ -794,6 +808,7 @@ export function useRemoteControl(
         releaseFocusRef.current();
         return;
       }
+      if (overlayMenuOpenRef.current) return;
       const keyboardPadTranslator = keyboardPadTranslatorRef.current;
       if (keyboardPadActiveRef.current && keyboardPadTranslator.handlesKey(payload.code)) {
         // Gamepad input is independent of host keyboard permission and priority.
@@ -1419,6 +1434,8 @@ export function useRemoteControl(
         releaseFocusRef.current();
         return;
       }
+      // With the overlay open, keys belong to the local UI, not the host or the virtual pad.
+      if (overlayMenuOpenRef.current) return;
       if (
         down &&
         !event.repeat &&
@@ -1649,5 +1666,6 @@ export function useRemoteControl(
     toggleManualMouseLock,
     setOverlayHovered,
     setOverlayMenuOpen,
+    overlayMenuRequest,
   };
 }

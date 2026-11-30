@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "Esci dal controllo remoto",
   "inputBindings.shortcutExitControlHint": "Termina immediatamente la sessione di controllo attivo.",
   "inputBindings.shortcutReleaseFocus": "Esci dal focus del controllo remoto",
-  "inputBindings.shortcutReleaseFocusHint": "Rilascia mouse e tastiera, esce dallo schermo intero e riduce a icona P2Sharer senza terminare la sessione.",
+  "inputBindings.shortcutReleaseFocusHint": "Rilascia mouse, tastiera e controller e apre l'overlay per usare P2Sharer; la sessione resta attiva.",
   "inputBindings.voiceShortcutsHeading": "Scorciatoie vocali globali",
   "inputBindings.voiceShortcutsDesc": "Funziona anche quando l'applicazione è ridotta a icona o in background.",
   "inputBindings.shortcutVoiceMute": "Attiva/disattiva microfono",

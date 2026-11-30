@@ -1754,7 +1754,7 @@
   "inputBindings.shortcutExitControl": "Выйти из управления",
   "inputBindings.shortcutExitControlHint": "Немедленно завершает текущий сеанс удалённого управления.",
   "inputBindings.shortcutReleaseFocus": "Выйти из фокуса удалённого управления",
-  "inputBindings.shortcutReleaseFocusHint": "Освобождает мышь и клавиатуру, выходит из полноэкранного режима и сворачивает P2Sharer, не завершая сеанс.",
+  "inputBindings.shortcutReleaseFocusHint": "Освобождает мышь, клавиатуру и геймпад и открывает оверлей, чтобы вы могли пользоваться P2Sharer; сеанс продолжается.",
   "inputBindings.voiceShortcutsHeading": "Глобальные голосовые сочетания",
   "inputBindings.voiceShortcutsDesc": "Работает даже когда приложение свёрнуто или находится в фоне.",
   "inputBindings.shortcutVoiceMute": "Отключить или включить микрофон",
