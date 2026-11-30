@@ -244,6 +244,9 @@
 .settings-subtabs {
   height: 40px;
 }
+.settings-subtabs .tab-btn {
+  gap: 6px;
+}
 .rendezvous-panel {
   display: flex;
   flex-direction: column;

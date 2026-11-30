@@ -1678,21 +1678,26 @@
   color: var(--accent-color);
 }
 
-/* Several keys can drive one control, so the action area wraps its key chips. */
-.input-binding-actions.keyboard-gamepad-profile-actions {
+/* Profile select with its actions on the same line. */
+.keyboard-gamepad-profile-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
 .keyboard-gamepad-profile-select,
 .keyboard-gamepad-profile-name {
-  flex: 1 1 180px;
+  flex: 1 1 auto;
+  width: auto;
   min-width: 0;
 }
 
-.input-binding-actions-multi {
+.keyboard-gamepad-profile-actions > :not(.keyboard-gamepad-profile-select, .keyboard-gamepad-profile-name) {
+  flex: 0 0 auto;
+}
+
+/* Several keys can drive one control, so the action area wraps its key chips. */
+.input-binding-actions.input-binding-actions-multi {
   flex: 1 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
