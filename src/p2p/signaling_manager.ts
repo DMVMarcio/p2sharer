@@ -1,5 +1,7 @@
 import { selfId as trysteroSelfId } from '@trystero-p2p/core';
 import { acquireMqttClient, getMqttRelaySockets, joinMqttRoom } from './mqtt_signaling.ts';
+import { joinHybridRoom } from './hybrid_signaling.ts';
+import { getNostrHybridSockets, publishOnNostrRelays } from './nostr_relays.ts';
 import { getRelaySockets as getNostrRelaySockets, joinRoom as joinNostrRoom } from '@trystero-p2p/nostr';
 import { getRelaySockets as getTorrentRelaySockets, joinRoom as joinTorrentRoom } from '@trystero-p2p/torrent';
 import type { SignalingStatus, SignalingTransport, TransportStatusInfo } from '../core/types.ts';
@@ -214,7 +216,12 @@ export class SignalingManager {
         : {};
     try {
       if (transport === 'mqtt') {
-        const raw = getMqttRelaySockets() || {};
+        // The primary transport also signals on Nostr relays; count only those in use.
+        const hybridNostr = this.hybridNostrUrls();
+        const nostrSockets = Object.fromEntries(
+          Object.entries(getNostrHybridSockets() || {}).filter(([url]) => hybridNostr.includes(url)),
+        );
+        const raw = { ...(getMqttRelaySockets() || {}), ...nostrSockets };
         if (Object.keys(raw).length > 0) {
           return raw;
         }
@@ -236,6 +243,16 @@ export class SignalingManager {
       console.warn(`[SignalingManager] Error retrieving sockets for ${transport}:`, err);
     }
     return {};
+  }
+
+  private transportUrls(transport: SignalingTransport): string[] {
+    if (transport === 'lan') return [];
+    return enabledRendezvousUrls(this.roomPreferences, transport).slice(0, MAX_RENDEZVOUS_SERVERS_PER_TRANSPORT);
+  }
+
+  /** Nostr relays that the primary MQTT transport also signals on. */
+  private hybridNostrUrls(): string[] {
+    return this.transportUrls('nostr');
   }
 
   /**
@@ -262,7 +279,10 @@ export class SignalingManager {
       }
     }
 
-    const defaultUrlsCount = transport === 'lan' ? 1 : enabledRendezvousUrls(this.roomPreferences, transport).length;
+    const defaultUrlsCount =
+      transport === 'lan'
+        ? 1
+        : this.transportUrls(transport).length + (transport === 'mqtt' ? this.hybridNostrUrls().length : 0);
 
     const effectiveTotal = Math.max(total, defaultUrlsCount);
     const ratio = effectiveTotal > 0 ? connected / effectiveTotal : 0;
@@ -307,16 +327,18 @@ export class SignalingManager {
     callbacks?: any,
     preserveMonitoring = false,
   ): any {
-    const urls = enabledRendezvousUrls(this.roomPreferences, transport);
-    const redundancy = Math.min(urls.length, MAX_RENDEZVOUS_SERVERS_PER_TRANSPORT);
+    const urls = this.transportUrls(transport);
+    const redundancy = urls.length;
     const relayConfig = { ...config.relayConfig, urls, redundancy };
     if (transport === 'mqtt') {
-      const mqttConfig = {
+      const nostrUrls = this.hybridNostrUrls();
+      const hybridUrls = [...urls, ...nostrUrls];
+      const hybridConfig = {
         ...config,
-        relayConfig,
+        relayConfig: { ...config.relayConfig, urls: hybridUrls, nostrUrls, redundancy: hybridUrls.length },
       };
       if (!preserveMonitoring) this.startMqttRelayMonitoring();
-      return joinMqttRoom(mqttConfig, topic, callbacks);
+      return joinHybridRoom(hybridConfig, topic, callbacks);
     } else if (transport === 'nostr') {
       if (!preserveMonitoring) this.stopMqttRelayMonitoring();
       return joinNostrRoom({ ...config, relayConfig }, topic, callbacks);
@@ -489,6 +511,7 @@ export class SignalingManager {
           } catch {}
         }
       });
+      void publishOnNostrRelays(this.hybridNostrUrls(), rootTopic, payload).catch(() => {});
 
       if (targetPeerId) {
         const peerTopic = await computeTrysteroSha1(`Trystero@${appId}@${topic}@${targetPeerId}`);
@@ -500,6 +523,7 @@ export class SignalingManager {
             } catch {}
           }
         });
+        void publishOnNostrRelays(this.hybridNostrUrls(), peerTopic, payload).catch(() => {});
       }
     } catch (err) {
       console.warn('[SignalingManager] Reannounce error:', err);

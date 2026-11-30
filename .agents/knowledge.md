@@ -93,6 +93,7 @@ Use pnpm 10.30.1 and Node.js 22.14+ as pinned in `package.json`. Install with `p
 | `pnpm run test` | Frontend behavior and invariant regressions |
 | `pnpm run test:native --release` | Windows library and integration regressions; hardware checks opt-in |
 | `pnpm run tauri:build` | Production desktop executable and installer bundles |
+| `pnpm run memory:snapshot -- --port 9222 [--gc] [--heap <file>]` | Memory breakdown of a running app started with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222` (opt-in diagnostics) |
 | `pnpm run check:repository --staged` | Proposed commit hygiene |
 | `pnpm run check:repository` | Full tracked-tree hygiene for audits |
 | `pnpm run format <files>` | Prettier on the given files (TS/TSX/JS/CSS/JSON) |

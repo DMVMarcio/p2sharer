@@ -28,7 +28,8 @@
     "web:build": "pnpm --filter @p2sharer/web build",
     "web:start": "pnpm --filter @p2sharer/server start",
     "server:dev": "pnpm --filter @p2sharer/server dev",
-    "test:web": "pnpm --filter @p2sharer/server test"
+    "test:web": "pnpm --filter @p2sharer/server test",
+    "memory:snapshot": "node tools/memory-snapshot.mjs"
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",

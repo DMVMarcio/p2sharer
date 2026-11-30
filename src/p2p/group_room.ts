@@ -100,12 +100,20 @@ import {
   type FileTransportDiagnostics,
   type NativeChatFile,
 } from './chat_file_transfer_types.ts';
+import {
+  derivePeerLifecycle,
+  PeerLifecycleTracker,
+  type PeerLifecycleState,
+  type PeerTransportState,
+} from './peer_lifecycle.ts';
 
 const APP_ID = 'p2sharer-multi-stream-v5';
 // A short ICE hiccup usually recovers on its own; past this, ask Trystero for a fresh edge.
 const EDGE_RECOVERY_ANNOUNCE_AFTER_MS = 6000;
 // After the local network changes, down edges are re-announced immediately for this long.
 const NETWORK_CHANGE_RECOVERY_WINDOW_MS = 30_000;
+// A directly connected peer still short of presence after this long is reported once.
+const PEER_LIFECYCLE_STUCK_MS = 20_000;
 
 export interface RoomCallbacks {
   onPreview?: (preview: RoomPreview, peerId: string) => void;
@@ -339,6 +347,7 @@ export class GroupRoomManager {
   private disconnectedSince = new Map<string, number>();
   private unsubscribeNetworkChange: (() => void) | null = null;
   private lastNetworkChangeAt = 0;
+  private peerLifecycle = new PeerLifecycleTracker();
   private mediaRevision = 0;
   private mediaDispatches = new Map<
     string,
@@ -4354,6 +4363,8 @@ export class GroupRoomManager {
         }
       }
 
+      this.observePeerLifecycles(now);
+
       // A peer may connect before the other side finishes binding its action
       // handlers. Retry the challenge until its key is pinned.
       if (this.authority && this.chatAuth) {
@@ -4521,6 +4532,58 @@ export class GroupRoomManager {
         this.sendRoomAction(this.presenceAction, this.buildPresencePayload());
       }
     }, 400);
+  }
+
+  private peerTransportState(peerId: string): PeerTransportState {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const peerObj: any = this.room?.getPeers?.()?.[peerId];
+    const pc: RTCPeerConnection | undefined = peerObj?.connection || peerObj?.pc || peerObj;
+    if (!pc || typeof pc !== 'object') return 'none';
+    const states = [pc.connectionState, pc.iceConnectionState];
+    if (states.some((state) => state === 'failed' || state === 'closed')) return 'failed';
+    if (states.includes('disconnected')) return 'disconnected';
+    if (pc.connectionState === 'connected' || ['connected', 'completed'].includes(pc.iceConnectionState)) {
+      return 'connected';
+    }
+    return 'connecting';
+  }
+
+  /** Derives each participant's lifecycle stage and logs transitions and stalls. */
+  private observePeerLifecycles(now: number): void {
+    if (this.previewOnly || this.backgroundProbe) return;
+    const rumors = new Set(this.peerTracker.getPendingRumors());
+    const peerIds = new Set<string>([
+      ...this.peerTracker.getAllRoomPeers().map((peer) => peer.id),
+      ...Object.keys(this.room?.getPeers?.() ?? {}),
+      ...this.peerLifecycle.knownPeers(),
+    ]);
+    peerIds.delete(selfId);
+    const describe = (state: PeerLifecycleState | null) =>
+      state ? `${state.stage}${state.degraded ? ' (degraded)' : ''}` : 'gone';
+    for (const peerId of peerIds) {
+      const state = derivePeerLifecycle({
+        rumored: rumors.has(peerId),
+        transport: this.peerTransportState(peerId),
+        authenticatedRoom: Boolean(this.authority),
+        identified: Boolean(this.chatAuth?.getKnownKey(peerId)),
+        admitted: this.isAdmittedPeer(peerId),
+        announced: this.announcedPeerNames.has(peerId),
+      });
+      const transition = this.peerLifecycle.observe(peerId, state, now);
+      if (transition) {
+        console.log(
+          `[P2P] Peer lifecycle ${peerId}: ${describe(transition.from)} -> ${describe(transition.to)} after ${transition.elapsedMs}ms`,
+        );
+      }
+    }
+    for (const stuck of this.peerLifecycle.takeStuck(now, PEER_LIFECYCLE_STUCK_MS)) {
+      console.warn(`[P2P] Peer lifecycle stuck ${stuck.peerId}: ${describe(stuck.state)} for ${stuck.sinceMs}ms`);
+    }
+  }
+
+  /** Current lifecycle stage of every known participant, for diagnostics. */
+  public getPeerLifecycles() {
+    return this.peerLifecycle.snapshot(Date.now());
   }
 
   private removePeer(peerId: string) {
@@ -6064,6 +6127,7 @@ export class GroupRoomManager {
     this.remoteMediaRevisions.clear();
     this.disconnectedPeers.clear();
     this.disconnectedSince.clear();
+    this.peerLifecycle.clear();
     this.lastDisconnectedPing.clear();
     this.unsubscribeNetworkChange?.();
     this.unsubscribeNetworkChange = null;

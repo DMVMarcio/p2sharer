@@ -218,3 +218,7 @@ Screen and tab replacement uses `useContentPresence` and `ContentTransition`: th
 ## Hidden main window
 
 Wry leaves the WebView2 controller visible while its window is minimized, so the page would never report `document.hidden`. `browser_shortcuts::sync_main_webview_visibility` mirrors the main window's minimized state to `ICoreWebView2Controller::SetIsVisible` on resize events. The resulting `visibilitychange` lets `startWindowVisibilityTracking` lower the WebView2 memory target and set `data-window-hidden` (pausing decorative animations), and pauses home saved-room probing. Renderer backgrounding and timer throttling stay disabled by browser flags, so WebRTC, audio and room heartbeats keep running; animation frames stop while hidden, so send-critical paths must not depend on `requestAnimationFrame`.
+
+## Memory diagnostics
+
+`tools/memory-snapshot.mjs` (`pnpm run memory:snapshot`) attaches to a WebView started with a remote debugging port (the host appends `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` to its own flags). It reports per-process private memory for the host and WebView2 processes, renderer JS heap and DOM counters, decoded image, canvas and video surface estimates, and optionally forces GC or writes a heap snapshot. The report has sizes and counts only. A small JS heap with a large renderer points at media, decoded images or canvases rather than script leaks. Keep heap snapshots private: they contain room content.

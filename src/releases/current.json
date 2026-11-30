@@ -5,79 +5,92 @@
       "**Your mouse stays yours.** After Ctrl+Shift+Q, or while Settings is open, remote control no longer grabs the mouse back — click the stream to resume.",
       "**Smoother mouse aim on the virtual gamepad.** Slow, precise mouse movements now turn the camera instead of vanishing in the game’s deadzone, and it reacts faster.",
       "**Quicker comebacks after network hiccups.** Switch Wi-Fi, plug in a cable or toggle a VPN and people reconnect in seconds instead of freezing for half a minute.",
-      "**A lighter P2Sharer.** It eases off memory and background work while minimized, keeps fewer connections open, and animated avatars only move where it counts."
+      "**A lighter P2Sharer.** It eases off memory and background work while minimized, keeps fewer connections open, and animated avatars only move where it counts.",
+      "**Rooms find each other even when a server stumbles.** Signaling now runs over two independent networks at once, so one outage no longer hides people from each other."
     ],
     "pt-BR": [
       "**Seu mouse fica com você.** Depois do Ctrl+Shift+Q, ou com as Configurações abertas, o controle remoto não puxa mais o mouse — clique no stream para voltar.",
       "**Mira com mouse mais suave no controle virtual.** Movimentos lentos e precisos agora giram a câmera em vez de sumir na zona morta do jogo, e a resposta ficou mais rápida.",
       "**Volta mais rápida depois de quedas de rede.** Trocou de Wi-Fi, ligou o cabo ou a VPN? A galera reconecta em segundos, sem ficar meio minuto congelada.",
-      "**Um P2Sharer mais leve.** Minimizado, ele economiza memória e trabalho em segundo plano, abre menos conexões e avatares animados só se mexem onde importa — ou no hover."
+      "**Um P2Sharer mais leve.** Minimizado, ele economiza memória e trabalho em segundo plano, abre menos conexões e avatares animados só se mexem onde importa — ou no hover.",
+      "**As salas se encontram mesmo quando um servidor tropeça.** A sinalização agora usa duas redes independentes ao mesmo tempo, então uma queda não esconde mais ninguém."
     ],
     "es": [
       "**Tu ratón sigue siendo tuyo.** Tras Ctrl+Shift+Q, o con Ajustes abierto, el control remoto ya no recupera el ratón: haz clic en el stream para volver.",
       "**Puntería con ratón más suave en el mando virtual.** Los movimientos lentos y precisos ya giran la cámara en vez de perderse en la zona muerta del juego.",
       "**Vuelta más rápida tras cortes de red.** ¿Cambiaste de Wi-Fi, conectaste el cable o la VPN? Todos se reconectan en segundos, sin quedarse congelados medio minuto.",
-      "**Un P2Sharer más ligero.** Minimizado ahorra memoria y trabajo en segundo plano, abre menos conexiones y los avatares animados solo se mueven donde importa."
+      "**Un P2Sharer más ligero.** Minimizado ahorra memoria y trabajo en segundo plano, abre menos conexiones y los avatares animados solo se mueven donde importa.",
+      "**Las salas se encuentran aunque un servidor tropiece.** La señalización usa dos redes independientes a la vez, así que una caída ya no esconde a nadie."
     ],
     "fr": [
       "**Votre souris reste à vous.** Après Ctrl+Maj+Q, ou avec les Paramètres ouverts, le contrôle à distance ne reprend plus la souris : cliquez sur le flux.",
       "**Visée à la souris plus fluide sur la manette virtuelle.** Les gestes lents et précis tournent enfin la caméra au lieu de disparaître dans la zone morte du jeu.",
       "**Retour plus rapide après une coupure réseau.** Changement de Wi-Fi, câble branché ou VPN activé ? Tout le monde se reconnecte en quelques secondes, sans geler.",
-      "**Un P2Sharer plus léger.** Réduit, il économise mémoire et travail en arrière-plan, ouvre moins de connexions, et les avatars animés ne bougent que là où ça compte."
+      "**Un P2Sharer plus léger.** Réduit, il économise mémoire et travail en arrière-plan, ouvre moins de connexions, et les avatars animés ne bougent que là où ça compte.",
+      "**Les salons se retrouvent même quand un serveur flanche.** La signalisation passe par deux réseaux indépendants à la fois : une panne ne cache plus personne."
     ],
     "de": [
       "**Deine Maus bleibt deine.** Nach Strg+Umschalt+Q oder bei offenen Einstellungen holt sich die Fernsteuerung die Maus nicht mehr – klicke zum Fortsetzen ins Bild.",
       "**Weicheres Zielen mit der Maus am virtuellen Gamepad.** Langsame, präzise Bewegungen drehen jetzt die Kamera, statt in der Totzone des Spiels zu verschwinden.",
       "**Schneller zurück nach Netzaussetzern.** WLAN gewechselt, Kabel eingesteckt oder VPN an? Alle verbinden sich in Sekunden neu, statt eine halbe Minute einzufrieren.",
-      "**Ein leichteres P2Sharer.** Minimiert spart es Speicher und Hintergrundarbeit, hält weniger Verbindungen offen, und animierte Avatare bewegen sich nur, wo es zählt."
+      "**Ein leichteres P2Sharer.** Minimiert spart es Speicher und Hintergrundarbeit, hält weniger Verbindungen offen, und animierte Avatare bewegen sich nur, wo es zählt.",
+      "**Räume finden sich, auch wenn ein Server strauchelt.** Die Signalisierung läuft jetzt über zwei unabhängige Netze, ein Ausfall versteckt niemanden mehr."
     ],
     "it": [
       "**Il mouse resta tuo.** Dopo Ctrl+Maiusc+Q, o con le Impostazioni aperte, il controllo remoto non si riprende più il mouse: clicca sullo stream per tornare.",
       "**Mira col mouse più fluida sul controller virtuale.** I movimenti lenti e precisi ora ruotano la telecamera invece di sparire nella zona morta del gioco.",
       "**Ritorno più rapido dopo i cali di rete.** Cambi Wi-Fi, colleghi il cavo o attivi una VPN? Tutti si riconnettono in pochi secondi, senza restare congelati.",
-      "**Un P2Sharer più leggero.** Ridotto a icona risparmia memoria e lavoro in background, apre meno connessioni e gli avatar animati si muovono solo dove serve."
+      "**Un P2Sharer più leggero.** Ridotto a icona risparmia memoria e lavoro in background, apre meno connessioni e gli avatar animati si muovono solo dove serve.",
+      "**Le stanze si trovano anche quando un server inciampa.** La segnalazione usa due reti indipendenti insieme, quindi un guasto non nasconde più nessuno."
     ],
     "zh-CN": [
       "**鼠标归你掌控。** 按下 Ctrl+Shift+Q 后或打开设置时，远程控制不再抢回鼠标——点击画面即可继续控制。",
       "**虚拟手柄的鼠标瞄准更顺滑。** 缓慢精细的鼠标移动现在能转动视角，不再被游戏死区吞掉，响应也更快。",
       "**网络波动后恢复更快。** 切换 Wi-Fi、插上网线或开关 VPN 后，大家几秒内就能重新连上，不再卡住半分钟。",
-      "**P2Sharer 更轻快了。** 最小化时会节省内存和后台工作，保持更少的连接，动态头像只在关键位置或鼠标悬停时播放。"
+      "**P2Sharer 更轻快了。** 最小化时会节省内存和后台工作，保持更少的连接，动态头像只在关键位置或鼠标悬停时播放。",
+      "**即使某台服务器出问题，房间也能互相找到。** 信令现在同时走两个独立网络，单个故障不会再让大家互相看不见。"
     ],
     "zh-TW": [
       "**滑鼠由你掌控。** 按下 Ctrl+Shift+Q 後或開啟設定時，遠端控制不再搶回滑鼠——點擊畫面即可繼續控制。",
       "**虛擬手把的滑鼠瞄準更順暢。** 緩慢精細的滑鼠移動現在能轉動視角，不再被遊戲死區吞掉，反應也更快。",
       "**網路波動後恢復更快。** 切換 Wi-Fi、插上網路線或開關 VPN 後，大家幾秒內就能重新連上，不再卡住半分鐘。",
-      "**P2Sharer 更輕快了。** 最小化時會節省記憶體與背景工作，保持更少的連線，動態頭像只在重點位置或滑鼠停留時播放。"
+      "**P2Sharer 更輕快了。** 最小化時會節省記憶體與背景工作，保持更少的連線，動態頭像只在重點位置或滑鼠停留時播放。",
+      "**即使某台伺服器出問題，房間也能互相找到。** 信令現在同時走兩個獨立網路，單一故障不會再讓大家互相看不見。"
     ],
     "ja": [
       "**マウスはあなたのもの。** Ctrl+Shift+Q の後や設定を開いている間、リモート操作がマウスを奪い返さなくなりました。再開は画面をクリック。",
       "**仮想ゲームパッドのマウスエイムがなめらかに。** ゆっくり細かい動きもゲームのデッドゾーンに消されずカメラが回り、反応も速くなりました。",
       "**ネットワークが乱れても素早く復帰。** Wi-Fi の切り替えやケーブル接続、VPN のオン・オフ後も、数秒で再接続。30 秒固まることはもうありません。",
-      "**P2Sharer がより軽く。** 最小化中はメモリとバックグラウンド処理を節約し、接続数も減らしました。動くアバターは大事な場所かホバー時だけ動きます。"
+      "**P2Sharer がより軽く。** 最小化中はメモリとバックグラウンド処理を節約し、接続数も減らしました。動くアバターは大事な場所かホバー時だけ動きます。",
+      "**サーバーがつまずいてもルーム同士が見つかります。** シグナリングが 2 つの独立したネットワークを同時に使うので、1 つ障害が起きても誰も見えなくなりません。"
     ],
     "ko": [
       "**마우스는 당신 것.** Ctrl+Shift+Q 후나 설정이 열려 있을 때 원격 제어가 더 이상 마우스를 다시 가져가지 않아요. 화면을 클릭하면 재개됩니다.",
       "**가상 게임패드의 마우스 조준이 더 부드러워졌어요.** 느리고 정밀한 움직임도 게임 데드존에 묻히지 않고 카메라를 돌리며, 반응도 빨라졌어요.",
       "**네트워크가 흔들려도 빠르게 복귀.** Wi-Fi를 바꾸거나 케이블을 꽂거나 VPN을 켜도 몇 초 만에 다시 연결돼요. 30초씩 멈추는 일은 이제 없어요.",
-      "**더 가벼워진 P2Sharer.** 최소화하면 메모리와 백그라운드 작업을 아끼고 연결도 덜 열어요. 움직이는 아바타는 중요한 곳이나 마우스를 올렸을 때만 움직여요."
+      "**더 가벼워진 P2Sharer.** 최소화하면 메모리와 백그라운드 작업을 아끼고 연결도 덜 열어요. 움직이는 아바타는 중요한 곳이나 마우스를 올렸을 때만 움직여요.",
+      "**서버 하나가 삐끗해도 방끼리 서로 찾아요.** 신호가 이제 독립된 두 네트워크를 동시에 쓰니, 한 곳이 멈춰도 서로 안 보이는 일이 없어요."
     ],
     "hi": [
       "**माउस आपके पास रहता है।** Ctrl+Shift+Q के बाद या सेटिंग्स खुली होने पर रिमोट कंट्रोल अब माउस वापस नहीं खींचता — फिर से चलाने के लिए स्ट्रीम पर क्लिक करें।",
       "**वर्चुअल गेमपैड पर माउस से निशाना अब ज़्यादा स्मूद।** धीमी, बारीक हलचल अब गेम के डेडज़ोन में गुम होने के बजाय कैमरा घुमाती है, और जवाब भी तेज़ है।",
       "**नेटवर्क गड़बड़ी के बाद तेज़ वापसी।** वाई-फ़ाई बदला, केबल लगाई या VPN चालू किया? सब कुछ सेकंडों में फिर जुड़ जाता है, आधा मिनट अटके बिना।",
-      "**हल्का P2Sharer।** मिनिमाइज़ होने पर यह मेमोरी और बैकग्राउंड काम बचाता है, कम कनेक्शन रखता है, और एनिमेटेड अवतार सिर्फ़ ज़रूरी जगह या होवर पर चलते हैं।"
+      "**हल्का P2Sharer।** मिनिमाइज़ होने पर यह मेमोरी और बैकग्राउंड काम बचाता है, कम कनेक्शन रखता है, और एनिमेटेड अवतार सिर्फ़ ज़रूरी जगह या होवर पर चलते हैं।",
+      "**सर्वर लड़खड़ाए तब भी रूम एक-दूसरे को ढूँढ लेते हैं।** सिग्नलिंग अब दो अलग नेटवर्क पर साथ चलती है, इसलिए एक रुकावट किसी को छिपाती नहीं।"
     ],
     "fi": [
       "**Hiiri pysyy sinulla.** Ctrl+Shift+Q:n jälkeen tai asetusten ollessa auki etäohjaus ei enää nappaa hiirtä takaisin – jatka napsauttamalla kuvaa.",
       "**Sulavampi hiiritähtäys virtuaaliohjaimella.** Hitaat ja tarkat liikkeet kääntävät nyt kameraa sen sijaan, että katoaisivat pelin kuolleeseen alueeseen.",
       "**Nopeampi paluu verkkokatkosten jälkeen.** Vaihdoitko Wi-Fiä, kytkit kaapelin tai VPN:n? Kaikki yhdistyvät sekunneissa eivätkä jäädy puoleksi minuutiksi.",
-      "**Kevyempi P2Sharer.** Pienennettynä se säästää muistia ja taustatyötä, pitää vähemmän yhteyksiä auki, ja animoidut avatarit liikkuvat vain siellä, missä on väliä."
+      "**Kevyempi P2Sharer.** Pienennettynä se säästää muistia ja taustatyötä, pitää vähemmän yhteyksiä auki, ja animoidut avatarit liikkuvat vain siellä, missä on väliä.",
+      "**Huoneet löytävät toisensa, vaikka palvelin kompastuisi.** Signalointi kulkee nyt kahden erillisen verkon kautta, joten yksi katkos ei enää piilota ketään."
     ],
     "ru": [
       "**Мышь остаётся вашей.** После Ctrl+Shift+Q или при открытых настройках удалённое управление больше не забирает мышь — щёлкните по трансляции, чтобы продолжить.",
       "**Плавнее прицеливание мышью на виртуальном геймпаде.** Медленные точные движения теперь поворачивают камеру, а не тонут в мёртвой зоне игры.",
       "**Быстрое восстановление после сбоев сети.** Сменили Wi-Fi, подключили кабель или VPN? Все переподключаются за секунды, а не зависают на полминуты.",
-      "**P2Sharer стал легче.** В свёрнутом виде он экономит память и фоновую работу, держит меньше соединений, а анимированные аватары двигаются только там, где важно."
+      "**P2Sharer стал легче.** В свёрнутом виде он экономит память и фоновую работу, держит меньше соединений, а анимированные аватары двигаются только там, где важно.",
+      "**Комнаты находят друг друга, даже если сервер споткнулся.** Сигнализация идёт через две независимые сети сразу, и один сбой больше никого не прячет."
     ]
   }
 }

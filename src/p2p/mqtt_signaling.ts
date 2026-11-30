@@ -51,31 +51,41 @@ export function getSharedMqttClient(url: string): MqttClient | undefined {
 
 export const getMqttRelaySockets = relayManager.getSockets;
 
+/** Resolves the shared client for a broker once it is connected. */
+export function connectedMqttClient(url: string): Promise<MqttClient> {
+  const client = acquireMqttClient(url);
+  return client.connected
+    ? Promise.resolve(client)
+    : new Promise<MqttClient>((resolve) => client.once('connect', () => resolve(client)));
+}
+
+export function subscribeMqttTopic(
+  client: MqttClient,
+  topic: string,
+  onMessage: (topic: string, data: string) => void,
+): () => void {
+  const handlers = messageHandlers.forRelay(client) as Record<string, (topic: string, data: string) => void>;
+  const refs = subscriptionRefs.forRelay(client) as Record<string, number>;
+  const handler = (incomingTopic: string, data: string) => onMessage(incomingTopic, data);
+  handlers[topic] = handler;
+  refs[topic] = (refs[topic] ?? 0) + 1;
+  if (refs[topic] === 1) client.subscribe(topic);
+  return () => {
+    refs[topic] = Math.max(0, (refs[topic] ?? 1) - 1);
+    if (refs[topic] === 0) {
+      client.unsubscribe(topic);
+      delete refs[topic];
+    }
+    if (handlers[topic] === handler) delete handlers[topic];
+  };
+}
+
+export function publishMqttTopic(client: MqttClient, topic: string, message: unknown): void {
+  client.publish(topic, typeof message === 'string' ? message : toJson(message));
+}
+
 export const joinMqttRoom = createTopicStrategy<MqttClient>({
-  init: (config) =>
-    getRelays(config, [], 4).map((url) => {
-      const client = acquireMqttClient(url);
-      return client.connected
-        ? Promise.resolve(client)
-        : new Promise<MqttClient>((resolve) => client.once('connect', () => resolve(client)));
-    }),
-  subscribeTopic: (client, topic, onMessage) => {
-    const handlers = messageHandlers.forRelay(client) as Record<string, (topic: string, data: string) => void>;
-    const refs = subscriptionRefs.forRelay(client) as Record<string, number>;
-    const handler = (incomingTopic: string, data: string) => onMessage(incomingTopic, data);
-    handlers[topic] = handler;
-    refs[topic] = (refs[topic] ?? 0) + 1;
-    if (refs[topic] === 1) client.subscribe(topic);
-    return () => {
-      refs[topic] = Math.max(0, (refs[topic] ?? 1) - 1);
-      if (refs[topic] === 0) {
-        client.unsubscribe(topic);
-        delete refs[topic];
-      }
-      if (handlers[topic] === handler) delete handlers[topic];
-    };
-  },
-  publishTopic: (client, topic, message) => {
-    client.publish(topic, typeof message === 'string' ? message : toJson(message));
-  },
+  init: (config) => getRelays(config, [], 4).map(connectedMqttClient),
+  subscribeTopic: (client, topic, onMessage) => subscribeMqttTopic(client, topic, onMessage),
+  publishTopic: (client, topic, message) => publishMqttTopic(client, topic, message),
 });

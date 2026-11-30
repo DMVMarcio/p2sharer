@@ -574,3 +574,41 @@ test('an edge that stays disconnected is re-announced on the broker, immediately
     signalingManager.reannounce = original.announce;
   }
 });
+
+test('participants are tracked through lifecycle stages until they leave', async (context) => {
+  context.mock.timers.enable({ apis: ['setInterval', 'Date'], now: 90000 });
+  const original = {
+    join: signalingManager.joinRoom,
+    leave: signalingManager.leaveRoom,
+    announce: signalingManager.reannounce,
+  };
+  const mock = mockRoom();
+  const connections: Record<string, any> = { alice: { connectionState: 'connecting', iceConnectionState: 'checking' } };
+  mock.room.getPeers = () => connections;
+  signalingManager.joinRoom = () => mock.room;
+  signalingManager.leaveRoom = async () => {};
+  signalingManager.reannounce = async () => {};
+  const manager = new GroupRoomManager('Viewer', 'lifecycle-fixture', '', true);
+  try {
+    await manager.join(callbacks());
+    context.mock.timers.tick(2000);
+    assert.deepEqual(
+      manager.getPeerLifecycles().map(({ peerId, stage }) => [peerId, stage]),
+      [['alice', 'connecting']],
+    );
+    connections.alice.iceConnectionState = 'connected';
+    mock.room.onPeerJoin('alice');
+    mock.actions.get('presence')!.onMessage!({ username: 'Alice' }, { peerId: 'alice' });
+    context.mock.timers.tick(2000);
+    assert.equal(manager.getPeerLifecycles()[0]?.stage, 'present');
+    delete connections.alice;
+    mock.room.onPeerLeave('alice');
+    context.mock.timers.tick(2000);
+    assert.deepEqual(manager.getPeerLifecycles(), []);
+  } finally {
+    await manager.leave();
+    signalingManager.joinRoom = original.join;
+    signalingManager.leaveRoom = original.leave;
+    signalingManager.reannounce = original.announce;
+  }
+});
