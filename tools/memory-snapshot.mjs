@@ -2,7 +2,8 @@
 // Captures a memory breakdown of a running P2Sharer WebView through the Chrome DevTools
 // Protocol. Start the app with remote debugging enabled first, for example in PowerShell:
 //   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'; & "$env:LOCALAPPDATA\P2Sharer\p2sharer.exe"
-// Then run: pnpm run memory:snapshot [-- --port 9222] [--gc] [--heap <file.heapsnapshot>]
+// Then run: pnpm run memory:snapshot [-- --port 9222] [--gc] [--dump] [--heap <file.heapsnapshot>]
+// --dump asks Chromium for a per-allocator breakdown (V8, Blink, PartitionAlloc, Skia, GPU...).
 // The report contains sizes and counts only: no room IDs, names, messages or URLs.
 import { execFileSync } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
@@ -15,6 +16,7 @@ const option = (name, fallback) => {
 const port = Number(option('--port', '9222'));
 const heapFile = option('--heap', null);
 const collectGarbage = args.includes('--gc');
+const allocatorDump = args.includes('--dump');
 const mb = (bytes) => Math.round((bytes / 1048576) * 10) / 10;
 
 async function mainTarget() {
@@ -66,8 +68,15 @@ const pageSummary = `(() => {
   const imgs = [...document.images];
   const canvases = [...document.querySelectorAll('canvas')];
   const videos = [...document.querySelectorAll('video')];
-  const animations = typeof document.getAnimations === 'function'
-    ? document.getAnimations().filter((animation) => animation.playState === 'running').length : null;
+  const running = typeof document.getAnimations === 'function'
+    ? document.getAnimations().filter((animation) => animation.playState === 'running') : [];
+  const animationNames = {};
+  for (const animation of running) {
+    const target = animation.effect && animation.effect.target;
+    const owner = target && target.classList ? [...target.classList].slice(0, 2).join('.') : '';
+    const key = (animation.animationName || 'transition') + (owner ? ' @ ' + owner : '');
+    animationNames[key] = (animationNames[key] || 0) + 1;
+  }
   const sum = (items, size) => items.reduce((total, item) => total + size(item), 0);
   return {
     hidden: document.hidden,
@@ -79,7 +88,8 @@ const pageSummary = `(() => {
     videos: { count: videos.length, playing: videos.filter((v) => !v.paused).length,
       frameBytes: sum(videos, (v) => v.videoWidth * v.videoHeight * 4) },
     iframes: document.querySelectorAll('iframe').length,
-    runningAnimations: animations,
+    runningAnimations: running.length,
+    animationNames,
   };
 })()`;
 
@@ -113,6 +123,43 @@ async function processMemory() {
   } catch {
     return null;
   }
+}
+
+const hexBytes = (attribute) => (attribute ? Number.parseInt(attribute.value, 16) : 0);
+
+/** Chromium memory-infra dump, summarized per process by allocator (effective sizes). */
+async function chromiumAllocatorDump() {
+  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const browser = connect(version.webSocketDebuggerUrl);
+  await browser.ready;
+  const events = [];
+  const complete = new Promise((resolve) => browser.on('Tracing.tracingComplete', resolve));
+  browser.on('Tracing.dataCollected', ({ value }) => events.push(...value));
+  await browser.send('Tracing.start', {
+    transferMode: 'ReportEvents',
+    traceConfig: { includedCategories: ['disabled-by-default-memory-infra'], memoryDumpConfig: { triggers: [] } },
+  });
+  await browser.send('Tracing.requestMemoryDump', { deterministic: true, levelOfDetail: 'detailed' });
+  await browser.send('Tracing.end');
+  await complete;
+  browser.close();
+  const names = {};
+  for (const event of events) {
+    if (event.ph === 'M' && event.name === 'process_name') names[event.pid] = event.args?.name;
+  }
+  const result = {};
+  for (const event of events) {
+    const allocators = event.ph === 'v' ? event.args?.dumps?.allocators : null;
+    if (!allocators) continue;
+    const label = `${names[event.pid] ?? 'process'} ${event.pid}`;
+    const entries = Object.entries(allocators)
+      .map(([name, node]) => [name, hexBytes(node.attrs?.effective_size) || hexBytes(node.attrs?.size)])
+      .filter(([name, bytes]) => bytes >= 1048576 && name.split('/').length <= 2)
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, 25);
+    if (entries.length) result[label] = Object.fromEntries(entries.map(([name, bytes]) => [name, mb(bytes)]));
+  }
+  return result;
 }
 
 async function metrics(client) {
@@ -150,6 +197,7 @@ async function main() {
     await client.send('HeapProfiler.collectGarbage');
     report.afterGc = await metrics(client);
   }
+  if (allocatorDump) report.allocators = await chromiumAllocatorDump();
   if (heapFile) {
     const file = createWriteStream(heapFile);
     client.on('HeapProfiler.addHeapSnapshotChunk', ({ chunk }) => file.write(chunk));

@@ -64,6 +64,13 @@
   }
 }
 
+.nickname-static:not(:hover) .nickname-effect-rainbow,
+.nickname-static:not(:hover) .nickname-effect-glow,
+.nickname-static:not(:hover) .nickname-effect-shine,
+.nickname-static[data-font='honk']:not(:hover) .nickname-effect-shine::after,
+.nickname-static:not(:hover) .nickname-animation-float,
+.nickname-static:not(:hover) .nickname-animation-pulse,
+.nickname-static:not(:hover) .nickname-animation-wave .nickname-letter,
 :root[data-window-hidden='true'] .nickname-effect-rainbow,
 :root[data-window-hidden='true'] .nickname-effect-glow,
 :root[data-window-hidden='true'] .nickname-effect-shine,

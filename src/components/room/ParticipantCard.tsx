@@ -203,7 +203,7 @@ export const ParticipantCard: React.FC<ParticipantCardProps> = ({
 
       <div className="participant-name-row">
         <span className="participant-avatar-label">
-          <Nickname name={slot.senderName} peerId={ownerPeerId} isLocal={slot.isLocal} />
+          <Nickname name={slot.senderName} peerId={ownerPeerId} isLocal={slot.isLocal} animated />
           {slot.mediaLabel ? ` · ${slot.mediaLabel}` : ''}
         </span>
         <PlatformBadge platform={slot.platform ?? (slot.isLocal ? getLocalPlatform() : 'desktop')} size={11} />

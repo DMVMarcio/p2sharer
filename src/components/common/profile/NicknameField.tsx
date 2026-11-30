@@ -90,7 +90,7 @@ export function NicknameField({
       />
       <div className="nickname-field-appearance" role="group" aria-label={t('nickname.preview')}>
         <span className="nickname-field-preview">
-          <Nickname name={name.trim() || previewFallback || t('common.participant')} appearance={appearance} />
+          <Nickname name={name.trim() || previewFallback || t('common.participant')} appearance={appearance} animated />
         </span>
         <TooltipButton
           tooltip={t('nickname.customize')}

@@ -72,7 +72,7 @@ export function ProfileModal() {
             animated
           />
           <h3>
-            <Nickname name={name} peerId={target.peerId} isLocal={target.isLocal} />
+            <Nickname name={name} peerId={target.peerId} isLocal={target.isLocal} animated />
           </h3>
         </div>
         {!target.hideStats && stats !== null && (
