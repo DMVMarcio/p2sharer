@@ -23,24 +23,52 @@ const MAX_FRAME: usize = 128 * 1024;
 
 /// Virtual LANs do not necessarily forward multicast DNS. Use numeric ICE host candidates.
 pub fn browser_arguments(current: &str) -> String {
-    const FEATURE: &str = "WebRtcHideLocalIpsWithMdns";
-    if let Some(disabled) = current
-        .split_whitespace()
-        .find(|arg| arg.starts_with("--disable-features="))
-    {
-        if !disabled
-            .trim_start_matches("--disable-features=")
-            .split(',')
-            .any(|name| name == FEATURE)
-        {
-            return current.replacen(disabled, &format!("{disabled},{FEATURE}"), 1);
-        }
-        current.to_owned()
-    } else {
-        format!("{current} --disable-features={FEATURE}")
-            .trim_start()
-            .to_owned()
+    merge_feature_switches(&format!(
+        "{current} --disable-features=WebRtcHideLocalIpsWithMdns"
+    ))
+}
+
+/// Chromium keeps only the last occurrence of a repeated switch, so a second
+/// `--disable-features=` silently drops every feature listed in the first one. Combine
+/// all occurrences of each feature-list switch into one, keeping first-seen order.
+pub fn merge_feature_switches(arguments: &str) -> String {
+    const LISTS: [&str; 3] = [
+        "--disable-features=",
+        "--enable-features=",
+        "--enable-blink-features=",
+    ];
+    enum Part<'a> {
+        Plain(&'a str),
+        List(usize),
     }
+    let mut merged: Vec<Vec<&str>> = vec![Vec::new(); LISTS.len()];
+    let mut parts = Vec::new();
+    for argument in arguments.split_whitespace() {
+        let Some(index) = LISTS.iter().position(|prefix| argument.starts_with(prefix)) else {
+            parts.push(Part::Plain(argument));
+            continue;
+        };
+        if merged[index].is_empty() {
+            parts.push(Part::List(index));
+        }
+        for name in argument[LISTS[index].len()..]
+            .split(',')
+            .filter(|name| !name.is_empty())
+        {
+            if !merged[index].contains(&name) {
+                merged[index].push(name);
+            }
+        }
+    }
+    parts
+        .into_iter()
+        .filter_map(|part| match part {
+            Part::Plain(argument) => Some(argument.to_owned()),
+            Part::List(index) => (!merged[index].is_empty())
+                .then(|| format!("{}{}", LISTS[index], merged[index].join(","))),
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 type Hub = Arc<Mutex<HashMap<u64, Subscriber>>>;
 struct Subscriber {
@@ -464,6 +492,27 @@ mod tests {
         assert!(output.contains("--enable-zero-copy"));
         assert!(output.contains("--remote-debugging-port=0"));
         assert_eq!(browser_arguments(&output), output);
+    }
+
+    #[test]
+    fn repeated_feature_switches_are_merged_so_none_is_dropped() {
+        let merged = browser_arguments(
+            "--remote-debugging-port=9222 --enable-features=A --disable-features=CalculateNativeWinOcclusion --enable-features=B,A",
+        );
+        let disabled: Vec<_> = merged
+            .split_whitespace()
+            .filter(|arg| arg.starts_with("--disable-features="))
+            .collect();
+        assert_eq!(
+            disabled,
+            ["--disable-features=CalculateNativeWinOcclusion,WebRtcHideLocalIpsWithMdns"]
+        );
+        let enabled: Vec<_> = merged
+            .split_whitespace()
+            .filter(|arg| arg.starts_with("--enable-features="))
+            .collect();
+        assert_eq!(enabled, ["--enable-features=A,B"]);
+        assert!(merged.starts_with("--remote-debugging-port=9222"));
     }
 
     #[tokio::test]

@@ -20,7 +20,7 @@ LAN uses signed `p2s5` snapshots containing `{ mode, endpoint, token }`. The tok
 
 Rendezvous WebSocket is unencrypted on an ordinary physical LAN; its capability does not replace TLS. VPN encryption depends on the VPN. WebRTC media/data retains encrypted transport and existing admission/authorization. LAN excludes public STUN/TURN servers. ICE may select any reachable local interface, not exclusively the interface selected for rendezvous. A VPN may itself use a relay; a host candidate does not prove a direct physical internet path.
 
-Virtual LANs may not forward mDNS. Startup disables Chromium's `WebRtcHideLocalIpsWithMdns` feature while preserving GPU and preexisting browser flags. Numeric local ICE addresses become visible to signaling peers in both connection modes; private keys remain private and transport encryption remains enabled. Browser flags are runtime-dependent and need real remote WebView2 validation.
+Virtual LANs may not forward mDNS. Startup disables Chromium's `WebRtcHideLocalIpsWithMdns` feature while preserving GPU and preexisting browser flags. Chromium keeps only the last occurrence of a repeated switch, so `lan_signaling::merge_feature_switches` combines every `--disable-features`, `--enable-features` and `--enable-blink-features` occurrence into one list for the main WebView and the shared browser; before this, the host's later `--disable-features` silently dropped the mDNS opt-out. Numeric local ICE addresses become visible to signaling peers in both connection modes; private keys remain private and transport encryption remains enabled. Browser flags are runtime-dependent and need real remote WebView2 validation.
 
 ## Same-host IPv4 discovery
 

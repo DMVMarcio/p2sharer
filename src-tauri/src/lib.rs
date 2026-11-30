@@ -192,17 +192,23 @@ pub fn run() {
     #[cfg(windows)]
     {
         // Enable GPU hardware rasterization, zero-copy video pipeline, WebCodecs & WebRTC HW acceleration in WebView2
+        // SkiaGraphite is disabled: measured on WebView2 158, its Dawn backend held ~50 MB more GPU
+        // memory at rest and grew past 200 MB in long room sessions; Ganesh over ANGLE/D3D11 does not.
         let current_args = lan_signaling::browser_arguments(
             &std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").unwrap_or_default());
         std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", &current_args);
         if !current_args.contains("--enable-blink-features=MediaStreamTrackGenerator") {
-            let extra_args = "--ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy --enable-accelerated-video-decode --enable-accelerated-video-encode --enable-webrtc-hw-h264-encoding --enable-webrtc-hw-vp8-encoding --enable-gpu-memory-buffer-video-frames --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion --autoplay-policy=no-user-gesture-required --enable-features=WebRtcHardwareVideoEncoding,WebRtcHardwareVideoDecoding,AcceleratedVideoEncoder,AcceleratedVideoDecoder,MediaStreamTrackGenerator --enable-blink-features=MediaStreamTrackGenerator";
+            let extra_args = "--ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy --enable-accelerated-video-decode --enable-accelerated-video-encode --enable-webrtc-hw-h264-encoding --enable-webrtc-hw-vp8-encoding --enable-gpu-memory-buffer-video-frames --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion,SkiaGraphite --autoplay-policy=no-user-gesture-required --enable-features=WebRtcHardwareVideoEncoding,WebRtcHardwareVideoDecoding,AcceleratedVideoEncoder,AcceleratedVideoDecoder,MediaStreamTrackGenerator --enable-blink-features=MediaStreamTrackGenerator";
             let new_args = if current_args.is_empty() {
                 extra_args.to_string()
             } else {
                 format!("{} {}", current_args, extra_args)
             };
-            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", new_args);
+            // Merge repeated feature lists; Chromium would otherwise keep only the last one.
+            std::env::set_var(
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                lan_signaling::merge_feature_switches(&new_args),
+            );
         }
     }
 
