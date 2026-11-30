@@ -59,7 +59,7 @@ import { StatusNotice } from '../../common/feedback/StatusNotice';
 import { useRoom } from '../../../hooks/useRoom';
 import { loadRemoteControlHostDefaults, saveRemoteControlHostDefaults } from '../../../core/stream/remote_control';
 import { loadInputBindings, saveInputBindings } from '../../../core/ui/input_bindings';
-import { KeybindingsSettingsPane } from './KeybindingsSettingsPane';
+import { KeybindingsSettingsPane, type InputBindingsSubTab } from './KeybindingsSettingsPane';
 import { CommunicationSettingsPane } from './CommunicationSettingsPane';
 import {
   loadVoicePreferences,
@@ -123,7 +123,7 @@ export const SettingsModal: React.FC = () => {
   const [homeRoomPresencePolling, setHomeRoomPresencePolling] = useState(() => stateStore.homeRoomPresencePolling);
   const [turnFallbackEnabled, setTurnFallbackEnabled] = useState(() => stateStore.turnFallbackEnabled);
   const [inputBindingsDraft, setInputBindingsDraft] = useState(loadInputBindings);
-  const [inputBindingsSubTab, setInputBindingsSubTab] = useState<'keyboard' | 'gamepad'>('keyboard');
+  const [inputBindingsSubTab, setInputBindingsSubTab] = useState<InputBindingsSubTab>('keyboard');
   const {
     remoteControlGamepadDriverAvailable,
     remoteControlGamepadDriverInstallStage,

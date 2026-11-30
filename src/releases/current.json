@@ -3,55 +3,68 @@
   "translations": {
     "en": [
       "**PlayStation adapters play by the rules again.** L1/R1 no longer swap with L2/R2, and ✕, ○, □ and △ land on the right buttons in remote control.",
-      "**Analog sticks glide freely.** A bigger deadzone no longer makes the stick snap to straight up, down, left or right — fine aiming stays precise in every direction."
+      "**Analog sticks glide freely.** A bigger deadzone no longer makes the stick snap to straight up, down, left or right — fine aiming stays precise in every direction.",
+      "**No controller? No problem.** Turn your keyboard and mouse into a virtual gamepad for remote play — WASD to move, mouse to aim, every key remappable."
     ],
     "pt-BR": [
       "**Adaptadores de PlayStation de volta aos eixos.** L1/R1 não trocam mais com L2/R2, e ✕, ○, □ e △ caem nos botões certos no controle remoto.",
-      "**Analógicos deslizando livres.** Uma zona morta maior não faz mais o analógico grudar no topo, embaixo ou nas laterais — a mira fina segue precisa."
+      "**Analógicos deslizando livres.** Uma zona morta maior não faz mais o analógico grudar no topo, embaixo ou nas laterais — a mira fina segue precisa.",
+      "**Sem controle? Sem problema.** Transforme teclado e mouse num controle virtual no controle remoto — WASD para andar, mouse para mirar e tudo remapeável."
     ],
     "es": [
       "**Los adaptadores de PlayStation vuelven al orden.** L1/R1 ya no se cambian con L2/R2, y ✕, ○, □ y △ caen en los botones correctos en el control remoto.",
-      "**Sticks que se deslizan libres.** Una zona muerta mayor ya no pega el stick arriba, abajo o a los lados — la puntería fina sigue precisa en todas direcciones."
+      "**Sticks que se deslizan libres.** Una zona muerta mayor ya no pega el stick arriba, abajo o a los lados — la puntería fina sigue precisa en todas direcciones.",
+      "**¿Sin mando? Sin problema.** Convierte teclado y ratón en un mando virtual en el control remoto: WASD para moverte, ratón para apuntar y todo reasignable."
     ],
     "fr": [
       "**Les adaptateurs PlayStation rentrent dans le rang.** L1/R1 ne s'inversent plus avec L2/R2, et ✕, ○, □ et △ tombent sur les bons boutons en contrôle à distance.",
-      "**Des sticks qui glissent librement.** Une zone morte plus grande ne colle plus le stick en haut, en bas ou sur les côtés — la visée fine reste précise partout."
+      "**Des sticks qui glissent librement.** Une zone morte plus grande ne colle plus le stick en haut, en bas ou sur les côtés — la visée fine reste précise partout.",
+      "**Pas de manette ? Pas de souci.** Clavier et souris deviennent une manette virtuelle en contrôle à distance : ZQSD pour bouger, souris pour viser, tout se remappe."
     ],
     "de": [
       "**PlayStation-Adapter spuren wieder.** L1/R1 tauschen nicht mehr mit L2/R2, und ✕, ○, □ und △ landen bei der Fernsteuerung auf den richtigen Tasten.",
-      "**Analogsticks gleiten frei.** Eine größere Totzone lässt den Stick nicht mehr an oben, unten, links oder rechts kleben — feines Zielen bleibt in jede Richtung präzise."
+      "**Analogsticks gleiten frei.** Eine größere Totzone lässt den Stick nicht mehr an oben, unten, links oder rechts kleben — feines Zielen bleibt in jede Richtung präzise.",
+      "**Kein Controller? Kein Problem.** Tastatur und Maus werden bei der Fernsteuerung zum virtuellen Gamepad – WASD zum Laufen, Maus zum Zielen, alles neu belegbar."
     ],
     "it": [
       "**Gli adattatori PlayStation tornano in riga.** L1/R1 non si scambiano più con L2/R2, e ✕, ○, □ e △ finiscono sui tasti giusti nel controllo remoto.",
-      "**Stick analogici liberi di scorrere.** Una zona morta più ampia non incolla più lo stick in alto, in basso o ai lati — la mira fine resta precisa ovunque."
+      "**Stick analogici liberi di scorrere.** Una zona morta più ampia non incolla più lo stick in alto, in basso o ai lati — la mira fine resta precisa ovunque.",
+      "**Niente controller? Nessun problema.** Tastiera e mouse diventano un controller virtuale nel controllo remoto: WASD per muoverti, mouse per mirare, tutto riassegnabile."
     ],
     "zh-CN": [
       "**PlayStation 转接器恢复正常。** 远程控制中 L1/R1 不再与 L2/R2 互换，✕、○、□、△ 也都对应到正确的按键。",
-      "**摇杆顺滑不卡位。** 调大死区后，摇杆不会再被“吸”到正上、下、左、右方向，任何方向的微调瞄准都保持精准。"
+      "**摇杆顺滑不卡位。** 调大死区后，摇杆不会再被“吸”到正上、下、左、右方向，任何方向的微调瞄准都保持精准。",
+      "**没有手柄？没关系。** 远程控制时可把键盘和鼠标变成虚拟手柄——WASD 移动、鼠标瞄准，所有按键都能重新映射。"
     ],
     "zh-TW": [
       "**PlayStation 轉接器恢復正常。** 遠端控制中 L1/R1 不再與 L2/R2 互換，✕、○、□、△ 也都對應到正確的按鍵。",
-      "**搖桿順滑不卡位。** 調大死區後，搖桿不會再被「吸」到正上、下、左、右方向，任何方向的微調瞄準都保持精準。"
+      "**搖桿順滑不卡位。** 調大死區後，搖桿不會再被「吸」到正上、下、左、右方向，任何方向的微調瞄準都保持精準。",
+      "**沒有手把？沒關係。** 遠端控制時可把鍵盤和滑鼠變成虛擬手把——WASD 移動、滑鼠瞄準，所有按鍵都能重新對應。"
     ],
     "ja": [
       "**PlayStation アダプターが正しく動作するように。** リモート操作で L1/R1 と L2/R2 が入れ替わらなくなり、✕・○・□・△ も正しいボタンに割り当てられます。",
-      "**スティックが自由になめらかに。** デッドゾーンを大きくしても上下左右に吸い付かなくなり、どの方向でも細かいエイムが正確なままです。"
+      "**スティックが自由になめらかに。** デッドゾーンを大きくしても上下左右に吸い付かなくなり、どの方向でも細かいエイムが正確なままです。",
+      "**コントローラーがなくても大丈夫。** リモート操作でキーボードとマウスを仮想ゲームパッドに。WASD で移動、マウスでエイム、キーは自由に割り当てできます。"
     ],
     "ko": [
       "**PlayStation 어댑터가 제자리를 찾았어요.** 원격 제어에서 L1/R1과 L2/R2가 더 이상 뒤바뀌지 않고, ✕, ○, □, △도 올바른 버튼으로 입력됩니다.",
-      "**아날로그 스틱이 자유롭게 움직여요.** 데드존을 키워도 스틱이 상하좌우에 달라붙지 않아, 어느 방향이든 미세 조준이 정확합니다."
+      "**아날로그 스틱이 자유롭게 움직여요.** 데드존을 키워도 스틱이 상하좌우에 달라붙지 않아, 어느 방향이든 미세 조준이 정확합니다.",
+      "**컨트롤러가 없어도 괜찮아요.** 원격 제어에서 키보드와 마우스를 가상 게임패드로 — WASD로 이동, 마우스로 조준, 모든 키는 다시 지정할 수 있어요."
     ],
     "hi": [
       "**PlayStation एडेप्टर फिर से सही चलें।** रिमोट कंट्रोल में L1/R1 अब L2/R2 से नहीं बदलते, और ✕, ○, □ व △ सही बटन पर दबते हैं।",
-      "**एनालॉग स्टिक अब खुलकर चलें।** बड़ा डेडज़ोन अब स्टिक को सीधे ऊपर, नीचे या किनारों पर नहीं चिपकाता — हर दिशा में बारीक निशाना सटीक रहता है।"
+      "**एनालॉग स्टिक अब खुलकर चलें।** बड़ा डेडज़ोन अब स्टिक को सीधे ऊपर, नीचे या किनारों पर नहीं चिपकाता — हर दिशा में बारीक निशाना सटीक रहता है।",
+      "**कंट्रोलर नहीं? कोई बात नहीं।** रिमोट प्ले में कीबोर्ड और माउस को वर्चुअल गेमपैड बनाएँ — WASD से चलें, माउस से निशाना लगाएँ, हर की बदली जा सकती है।"
     ],
     "fi": [
       "**PlayStation-adapterit taas ruodussa.** L1/R1 eivät enää vaihdu L2/R2:n kanssa, ja ✕, ○, □ ja △ osuvat etäohjauksessa oikeisiin painikkeisiin.",
-      "**Tatit liukuvat vapaasti.** Suurempi kuollut alue ei enää lukitse tattia suoraan ylös, alas tai sivuille — tarkka tähtäys pysyy joka suuntaan."
+      "**Tatit liukuvat vapaasti.** Suurempi kuollut alue ei enää lukitse tattia suoraan ylös, alas tai sivuille — tarkka tähtäys pysyy joka suuntaan.",
+      "**Ei ohjainta? Ei hätää.** Näppäimistö ja hiiri toimivat etäohjauksessa virtuaalisena peliohjaimena – WASD liikkeeseen, hiiri tähtäykseen, kaikki muokattavissa."
     ],
     "ru": [
       "**Адаптеры PlayStation снова в строю.** L1/R1 больше не путаются с L2/R2, а ✕, ○, □ и △ в удалённом управлении попадают на нужные кнопки.",
-      "**Стики двигаются свободно.** Большая мёртвая зона больше не притягивает стик к верху, низу или бокам — точное прицеливание сохраняется в любом направлении."
+      "**Стики двигаются свободно.** Большая мёртвая зона больше не притягивает стик к верху, низу или бокам — точное прицеливание сохраняется в любом направлении.",
+      "**Нет контроллера? Не беда.** Клавиатура и мышь становятся виртуальным геймпадом в удалённом управлении: WASD для ходьбы, мышь для прицела, всё переназначается."
     ]
   }
 }

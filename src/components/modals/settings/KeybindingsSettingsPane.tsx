@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Gamepad2, Keyboard, Plus, RotateCcw, Trash2, X } from 'lucide-react';
+import { Gamepad2, Joystick, Keyboard, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import {
   createDefaultGamepadProfile,
   createDefaultInputBindings,
@@ -29,13 +29,19 @@ import { ModalDialog } from '../../common/overlays/ModalDialog';
 import { Select } from '../../common/inputs/Select';
 import { Tooltip } from '../../common/overlays/Tooltip';
 import { GamepadTargetGlyph, GamepadVisualPreview } from './GamepadVisualPreview';
+import { buildGamepadTargetGroups } from './gamepad_target_groups';
+import { KeyboardGamepadSettingsSection } from './KeyboardGamepadSettingsSection';
 
 interface KeybindingsSettingsPaneProps {
   value: InputBindingsConfig;
   onChange: (next: InputBindingsConfig) => void;
-  subTab: 'keyboard' | 'gamepad';
-  onSubTabChange: (tab: 'keyboard' | 'gamepad') => void;
+  subTab: InputBindingsSubTab;
+  onSubTabChange: (tab: InputBindingsSubTab) => void;
 }
+
+export type InputBindingsSubTab = 'keyboard' | 'gamepad' | 'keyboardGamepad';
+
+const INPUT_BINDINGS_SUBTABS: ReadonlyArray<InputBindingsSubTab> = ['keyboard', 'gamepad', 'keyboardGamepad'];
 
 interface DetectedGamepadInfo {
   index: number;
@@ -97,7 +103,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
   subTab,
   onSubTabChange,
 }) => {
-  const subTabRefs = useRef<Partial<Record<'keyboard' | 'gamepad', HTMLButtonElement>>>({});
+  const subTabRefs = useRef<Partial<Record<InputBindingsSubTab, HTMLButtonElement>>>({});
   const [capturingShortcut, setCapturingShortcut] = useState<RemoteShortcutAction | null>(null);
   const [heldModifiers, setHeldModifiers] = useState<{ ctrlKey: boolean; shiftKey: boolean; altKey: boolean }>({
     ctrlKey: false,
@@ -539,61 +545,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
     );
   };
 
-  const gamepadGroups: ReadonlyArray<{
-    title: string;
-    targets: ReadonlyArray<{ target: GamepadTargetControl; label: string }>;
-  }> = [
-    {
-      title: t('inputBindings.groupLeftStick'),
-      targets: [
-        { target: 'lyPos', label: `${t('inputBindings.groupLeftStick')} · ${t('inputBindings.dirUp')}` },
-        { target: 'lyNeg', label: `${t('inputBindings.groupLeftStick')} · ${t('inputBindings.dirDown')}` },
-        { target: 'lxNeg', label: `${t('inputBindings.groupLeftStick')} · ${t('inputBindings.dirLeft')}` },
-        { target: 'lxPos', label: `${t('inputBindings.groupLeftStick')} · ${t('inputBindings.dirRight')}` },
-      ],
-    },
-    {
-      title: t('inputBindings.groupRightStick'),
-      targets: [
-        { target: 'ryPos', label: `${t('inputBindings.groupRightStick')} · ${t('inputBindings.dirUp')}` },
-        { target: 'ryNeg', label: `${t('inputBindings.groupRightStick')} · ${t('inputBindings.dirDown')}` },
-        { target: 'rxNeg', label: `${t('inputBindings.groupRightStick')} · ${t('inputBindings.dirLeft')}` },
-        { target: 'rxPos', label: `${t('inputBindings.groupRightStick')} · ${t('inputBindings.dirRight')}` },
-      ],
-    },
-    {
-      title: t('inputBindings.groupTriggers'),
-      targets: [
-        { target: 'leftTrigger', label: 'LT (L2)' },
-        { target: 'rightTrigger', label: 'RT (R2)' },
-      ],
-    },
-    {
-      title: t('inputBindings.groupDpad'),
-      targets: [
-        { target: 'dpadUp', label: t('inputBindings.dpadUp') },
-        { target: 'dpadDown', label: t('inputBindings.dpadDown') },
-        { target: 'dpadLeft', label: t('inputBindings.dpadLeft') },
-        { target: 'dpadRight', label: t('inputBindings.dpadRight') },
-      ],
-    },
-    {
-      title: t('inputBindings.groupButtons'),
-      targets: [
-        { target: 'a', label: 'A (×)' },
-        { target: 'b', label: 'B (○)' },
-        { target: 'x', label: 'X (□)' },
-        { target: 'y', label: 'Y (△)' },
-        { target: 'lb', label: 'LB (L1)' },
-        { target: 'rb', label: 'RB (R1)' },
-        { target: 'ls', label: t('inputBindings.btnLeftStick') },
-        { target: 'rs', label: t('inputBindings.btnRightStick') },
-        { target: 'back', label: 'Back / Select' },
-        { target: 'start', label: 'Start / Options' },
-        { target: 'guide', label: 'Guide / Home' },
-      ],
-    },
-  ];
+  const gamepadGroups = buildGamepadTargetGroups();
 
   const activeRawSummary = useMemo(() => {
     if (!previewPad || previewPaused) {
@@ -625,7 +577,7 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
       </div>
 
       <div className="sidebar-tabs settings-subtabs" role="tablist" aria-label={t('inputBindings.title')}>
-        {(['keyboard', 'gamepad'] as const).map((tab) => (
+        {INPUT_BINDINGS_SUBTABS.map((tab, tabIndex) => (
           <button
             key={tab}
             type="button"
@@ -642,21 +594,33 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
             onKeyDown={(event) => {
               if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
                 event.preventDefault();
-                const next =
+                const count = INPUT_BINDINGS_SUBTABS.length;
+                const nextIndex =
                   event.key === 'Home'
-                    ? 'keyboard'
+                    ? 0
                     : event.key === 'End'
-                      ? 'gamepad'
-                      : tab === 'keyboard'
-                        ? 'gamepad'
-                        : 'keyboard';
+                      ? count - 1
+                      : (tabIndex + (event.key === 'ArrowRight' ? 1 : count - 1)) % count;
+                const next = INPUT_BINDINGS_SUBTABS[nextIndex];
                 onSubTabChange(next);
                 subTabRefs.current[next]?.focus();
               }
             }}
           >
-            {tab === 'keyboard' ? <Keyboard size={14} aria-hidden="true" /> : <Gamepad2 size={14} aria-hidden="true" />}
-            <span>{tab === 'keyboard' ? t('inputBindings.keyboardSubtab') : t('inputBindings.gamepadSubtab')}</span>
+            {tab === 'keyboard' ? (
+              <Keyboard size={14} aria-hidden="true" />
+            ) : tab === 'gamepad' ? (
+              <Gamepad2 size={14} aria-hidden="true" />
+            ) : (
+              <Joystick size={14} aria-hidden="true" />
+            )}
+            <span>
+              {tab === 'keyboard'
+                ? t('inputBindings.keyboardSubtab')
+                : tab === 'gamepad'
+                  ? t('inputBindings.gamepadSubtab')
+                  : t('keyboardGamepad.subtab')}
+            </span>
           </button>
         ))}
       </div>
@@ -790,6 +754,17 @@ export const KeybindingsSettingsPane: React.FC<KeybindingsSettingsPaneProps> = (
               </div>
             )}
           </div>
+        </div>
+      ) : subTab === 'keyboardGamepad' ? (
+        <div
+          className="input-bindings-section-stack"
+          role="tabpanel"
+          aria-labelledby="input-bindings-tab-keyboardGamepad"
+        >
+          <KeyboardGamepadSettingsSection
+            value={value.keyboardGamepad}
+            onChange={(keyboardGamepad) => onChange({ ...valueRef.current, keyboardGamepad })}
+          />
         </div>
       ) : (
         <div className="input-bindings-section-stack" role="tabpanel" aria-labelledby="input-bindings-tab-gamepad">

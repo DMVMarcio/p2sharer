@@ -24,9 +24,12 @@ import {
   resolveKeyRemapping,
   subscribeInputBindings,
 } from '../../core/ui/input_bindings.ts';
+import { isNeutralKeyboardGamepadState } from '../../core/ui/keyboard_gamepad.ts';
+import { KEYBOARD_GAMEPAD_PAD_INDEX } from '../../core/ui/keyboard_gamepad_config.ts';
 import { invoke } from '../../platform/commands.ts';
 import { logDiagnostic } from '../../core/logger.ts';
 import { roomService } from '../../services/room_service.ts';
+import { useKeyboardGamepad } from './useKeyboardGamepad.ts';
 
 interface ImmersiveKeyPayload {
   vk: number;
@@ -85,6 +88,11 @@ export interface RemoteControlHookState {
   mouseEnabled: boolean;
   keyboardEnabled: boolean;
   gamepadEnabled: boolean;
+  /** The keyboard and mouse currently act as a virtual gamepad for this session. */
+  keyboardGamepadActive: boolean;
+  /** Mouse lock can be used: the host allows the mouse, or the virtual pad steers a stick with it. */
+  mouseLockAvailable: boolean;
+  toggleKeyboardGamepad: () => void;
   cursorCaptured: boolean;
   cursorShape: RemoteCursorShape;
   immersive: boolean;
@@ -101,6 +109,18 @@ export interface RemoteControlHookState {
   toggleManualMouseLock: () => void;
   setOverlayHovered: (hovered: boolean) => void;
   setOverlayMenuOpen: (open: boolean) => void;
+}
+
+function sameGamepadSnapshot(a: GamepadSnapshotState, b: GamepadSnapshotState): boolean {
+  return (
+    a.buttons === b.buttons &&
+    a.leftTrigger === b.leftTrigger &&
+    a.rightTrigger === b.rightTrigger &&
+    a.thumbLx === b.thumbLx &&
+    a.thumbLy === b.thumbLy &&
+    a.thumbRx === b.thumbRx &&
+    a.thumbRy === b.thumbRy
+  );
 }
 
 const MOUSE_BUTTON_MAP: Record<number, RemoteMouseButton> = {
@@ -165,6 +185,8 @@ export function useRemoteControl(
   const cursorCaptured = Boolean(viewerState?.cursorCaptured);
   const cursorShape: RemoteCursorShape = viewerState?.cursorShape ?? 'default';
   const hostMouseLocked = Boolean(cursorSync?.active && cursorSync.mouseLocked);
+  const keyboardPad = useKeyboardGamepad(slotPeerId, active, gamepadEnabled, keyboardEnabled);
+  const keyboardPadMouse = keyboardPad.mouseStickActive;
 
   const [immersive, setImmersive] = useState(() =>
     status === 'active' ? (persistedImmersiveByPeer.get(slotPeerId) ?? false) : false,
@@ -185,8 +207,15 @@ export function useRemoteControl(
 
   const manualMouseLock = mouseLockOverride === 'locked';
   const effectiveMouseLock = mouseLockOverride === 'locked' || (mouseLockOverride === 'auto' && hostMouseLocked);
+  // The virtual pad steers a stick with relative mouse motion, which needs the lock even when the
+  // host withholds mouse access; host priority does not apply because gamepad input bypasses it.
   const wantPointerLock =
-    active && !hostBusy && mouseEnabled && windowFocused && !overlayHovered && !overlayMenuOpen && effectiveMouseLock;
+    active &&
+    ((!hostBusy && mouseEnabled) || keyboardPadMouse) &&
+    windowFocused &&
+    !overlayHovered &&
+    !overlayMenuOpen &&
+    effectiveMouseLock;
 
   const lastMoveSentRef = useRef(0);
   const lastSentPosRef = useRef<{ x: number; y: number } | null>(null);
@@ -347,7 +376,18 @@ export function useRemoteControl(
     }
   }, [containerRef]);
 
-  const hasActiveHold = useCallback(() => heldButtonsRef.current.size > 0 || heldKeysRef.current.size > 0, []);
+  const keyboardPadTranslatorRef = keyboardPad.translatorRef;
+  const keyboardPadActiveRef = keyboardPad.activeRef;
+  const keyboardPadMouseRef = keyboardPad.mouseStickActiveRef;
+  const suppressPadMouseButtonRef = useRef<number | null>(null);
+
+  const hasActiveHold = useCallback(
+    () =>
+      heldButtonsRef.current.size > 0 ||
+      heldKeysRef.current.size > 0 ||
+      (keyboardPadActiveRef.current && keyboardPadTranslatorRef.current.hasPressedInput()),
+    [keyboardPadActiveRef, keyboardPadTranslatorRef],
+  );
 
   const syncCursorClip = useCallback(
     (forceUnlock = false) => {
@@ -390,6 +430,7 @@ export function useRemoteControl(
   const sendReleaseAll = useCallback(() => {
     heldButtonsRef.current.clear();
     heldKeysRef.current.clear();
+    suppressPadMouseButtonRef.current = null;
     if (activePointerIdRef.current !== null && containerRef.current) {
       try {
         if (containerRef.current.hasPointerCapture(activePointerIdRef.current)) {
@@ -465,7 +506,9 @@ export function useRemoteControl(
       manualMouseLockRef.current = nextLocked;
       if (nextLocked) {
         wantPointerLockRef.current =
-          active && !hostBusyRef.current && mouseEnabledRef.current && windowFocusedRef.current;
+          active &&
+          ((!hostBusyRef.current && mouseEnabledRef.current) || keyboardPadMouseRef.current) &&
+          windowFocusedRef.current;
         overlayMenuOpenRef.current = false;
         overlayHoveredRef.current = false;
         setOverlayMenuOpen(false);
@@ -519,6 +562,20 @@ export function useRemoteControl(
     let unlistenLost: (() => void) | undefined;
 
     void listen<RawMouseDeltaPayload>('remote-control-raw-delta', ({ payload }) => {
+      if (
+        payload &&
+        !disposed &&
+        pointerLockedRef.current &&
+        keyboardPadMouseRef.current &&
+        windowFocusedRef.current &&
+        !document.hidden &&
+        !overlayHoveredRef.current &&
+        !overlayMenuOpenRef.current
+      ) {
+        // While the virtual pad owns the mouse, motion steers its stick instead of the host cursor.
+        keyboardPadTranslatorRef.current.mouseDelta(payload.dx, payload.dy);
+        return;
+      }
       if (
         disposed ||
         !payload ||
@@ -714,7 +771,18 @@ export function useRemoteControl(
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void listen<ImmersiveKeyPayload>('remote-control-immersive-key', ({ payload }) => {
-      if (disposed || !payload || !keyboardEnabled || hostBusy || isTextInputElement(document.activeElement)) {
+      if (disposed || !payload || isTextInputElement(document.activeElement)) {
+        return;
+      }
+      const keyboardPadTranslator = keyboardPadTranslatorRef.current;
+      if (keyboardPadActiveRef.current && keyboardPadTranslator.handlesKey(payload.code)) {
+        // Gamepad input is independent of host keyboard permission and priority.
+        if (!payload.down || immersive || pointerInside || containerHovered || hasActiveHold()) {
+          keyboardPadTranslator.key(payload.code, payload.down);
+        }
+        return;
+      }
+      if (!keyboardEnabled || hostBusy) {
         return;
       }
       if (!immersive && !pointerInside && !containerHovered && !hasActiveHold()) {
@@ -856,6 +924,13 @@ export function useRemoteControl(
     }
   }, [hasActiveHold, hostBusy, hoverArmed, immersive, overlayHovered, pointerInside, sendReleaseAll, windowFocused]);
 
+  // Reaching for the overlay or leaving the stream releases the virtual pad; host priority does not.
+  useEffect(() => {
+    if (overlayHovered || !windowFocused || (!pointerInside && !hoverArmed && !immersive && !hasActiveHold())) {
+      keyboardPadTranslatorRef.current.reset();
+    }
+  }, [hasActiveHold, hoverArmed, immersive, keyboardPadTranslatorRef, overlayHovered, pointerInside, windowFocused]);
+
   // Gamepad forwarding: independent of host mouse/keyboard priority, lazy-plugged on first real input.
   useEffect(() => {
     if (!active || !gamepadEnabled) {
@@ -904,6 +979,8 @@ export function useRemoteControl(
     window.addEventListener('gamepaddisconnected', handleGamepadDisconnected);
 
     if (!windowFocused || textInputFocused || overlayMenuOpen) {
+      // Key-up events are lost while unfocused, so the virtual pad starts clean on return.
+      keyboardPadTranslatorRef.current.reset();
       sendNeutralAll();
       return () => {
         window.removeEventListener('gamepaddisconnected', handleGamepadDisconnected);
@@ -940,22 +1017,31 @@ export function useRemoteControl(
         }
         const snap = readGamepadSnapshotState(pad, profile);
         const prev = lastSentByPad.get(pad.index);
-        if (
-          !prev ||
-          prev.buttons !== snap.buttons ||
-          prev.leftTrigger !== snap.leftTrigger ||
-          prev.rightTrigger !== snap.rightTrigger ||
-          prev.thumbLx !== snap.thumbLx ||
-          prev.thumbLy !== snap.thumbLy ||
-          prev.thumbRx !== snap.thumbRx ||
-          prev.thumbRy !== snap.thumbRy
-        ) {
+        if (!prev || !sameGamepadSnapshot(prev, snap)) {
           lastSentByPad.set(pad.index, snap);
           roomService.sendRemoteControlInput(slotPeerId, {
             kind: 'gamepadState',
             padIndex: pad.index,
             ...snap,
           });
+        }
+      }
+      // The keyboard pad is a separate controller, so it plugs in beside any physical pad and
+      // stays plugged while enabled; switching it off unplugs it through the loop below.
+      if (keyboardPadActiveRef.current) {
+        const snap = keyboardPadTranslatorRef.current.snapshot(performance.now());
+        if (activated!.has(KEYBOARD_GAMEPAD_PAD_INDEX) || !isNeutralKeyboardGamepadState(snap)) {
+          activated!.add(KEYBOARD_GAMEPAD_PAD_INDEX);
+          presentIndices.add(KEYBOARD_GAMEPAD_PAD_INDEX);
+          const prev = lastSentByPad.get(KEYBOARD_GAMEPAD_PAD_INDEX);
+          if (!prev || !sameGamepadSnapshot(prev, snap)) {
+            lastSentByPad.set(KEYBOARD_GAMEPAD_PAD_INDEX, snap);
+            roomService.sendRemoteControlInput(slotPeerId, {
+              kind: 'gamepadState',
+              padIndex: KEYBOARD_GAMEPAD_PAD_INDEX,
+              ...snap,
+            });
+          }
         }
       }
       for (const knownIdx of [...activated!]) {
@@ -1078,6 +1164,13 @@ export function useRemoteControl(
       }
       if (!isVideoInteractionTarget(event.target, container) || overlayHoveredRef.current) return;
       if (!getPos(event.clientX, event.clientY)) return;
+      if (keyboardPadMouseRef.current && !wantPointerLockRef.current) {
+        // With the mouse steering a stick, a click on the stream captures the mouse; that click
+        // itself must not also press the trigger bound to the same button.
+        suppressPadMouseButtonRef.current = event.button;
+        toggleManualMouseLockRef.current();
+        return;
+      }
       if (wantPointerLockRef.current) {
         lockPausedByEscapeRef.current = false;
         tryAcquirePointerLock();
@@ -1102,9 +1195,13 @@ export function useRemoteControl(
         if (isTauri()) return;
         if (!liveFocused || document.hidden) return;
         if (!pointerInsideRef.current) setPointerInside(true);
-        if (hostBusyRef.current || !mouseEnabledRef.current || overlayHoveredRef.current) return;
         const dx = Number.isFinite(event.movementX) ? event.movementX : 0;
         const dy = Number.isFinite(event.movementY) ? event.movementY : 0;
+        if (keyboardPadMouseRef.current && !overlayHoveredRef.current) {
+          keyboardPadTranslatorRef.current.mouseDelta(dx, dy);
+          return;
+        }
+        if (hostBusyRef.current || !mouseEnabledRef.current || overlayHoveredRef.current) return;
         if (dx === 0 && dy === 0) return;
         pendingDeltaRef.current.x += dx;
         pendingDeltaRef.current.y += dy;
@@ -1187,6 +1284,11 @@ export function useRemoteControl(
       event.stopPropagation();
       container.focus({ preventScroll: true });
       if (!pointerInsideRef.current) setPointerInside(true);
+      if (keyboardPadActiveRef.current && keyboardPadTranslatorRef.current.handlesMouseButton(event.button)) {
+        if (suppressPadMouseButtonRef.current === event.button) return;
+        keyboardPadTranslatorRef.current.mouseButton(event.button, true);
+        return;
+      }
       if (hostBusyRef.current || !mouseEnabledRef.current) return;
       const button = MOUSE_BUTTON_MAP[event.button];
       if (!button) return;
@@ -1204,6 +1306,16 @@ export function useRemoteControl(
 
     const handleMouseUp = (event: MouseEvent) => {
       clearStuckOverlayHover(event.target);
+      if (suppressPadMouseButtonRef.current === event.button) {
+        suppressPadMouseButtonRef.current = null;
+        return;
+      }
+      if (keyboardPadTranslatorRef.current.isMouseButtonPressed(event.button)) {
+        keyboardPadTranslatorRef.current.mouseButton(event.button, false);
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       const locked = isMouseLockedNow();
       const button = MOUSE_BUTTON_MAP[event.button];
       const wasHeld = button ? heldButtonsRef.current.delete(button) : false;
@@ -1304,6 +1416,27 @@ export function useRemoteControl(
           exitRef.current();
           return;
         }
+      }
+      const keyboardPadTranslator = keyboardPadTranslatorRef.current;
+      if (keyboardPadActiveRef.current && keyboardPadTranslator.handlesKey(event.code)) {
+        // Physical keys bound to the virtual pad never reach the host keyboard.
+        if (!down) {
+          if (keyboardPadTranslator.key(event.code, false)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+          return;
+        }
+        const inScope =
+          liveFocused &&
+          (immersiveRef.current ? !isTextInputElement(event.target) : !isEditableTarget(event.target)) &&
+          (isMouseLockedNow() || pointerInsideRef.current || hasActiveHold() || immersiveRef.current) &&
+          !(overlayHoveredRef.current && !immersiveRef.current && !hasActiveHold() && !isMouseLockedNow());
+        if (!inScope) return;
+        event.preventDefault();
+        event.stopPropagation();
+        keyboardPadTranslator.key(event.code, true);
+        return;
       }
       if (!keyboardEnabledRef.current || hostBusyRef.current || !liveFocused) {
         return;
@@ -1444,13 +1577,15 @@ export function useRemoteControl(
   }, [activeCursorAsset, resolvedCursorShape]);
 
   const cursorCss =
-    active && !hostBusy && !overlayHovered && !overlayMenuOpen && mouseEnabled
-      ? pointerLocked
-        ? 'none'
-        : pointerInside || holdingInput
-          ? cssCursorValue
-          : undefined
-      : undefined;
+    active && pointerLocked && keyboardPadMouse && !overlayHovered && !overlayMenuOpen
+      ? 'none'
+      : active && !hostBusy && !overlayHovered && !overlayMenuOpen && mouseEnabled
+        ? pointerLocked
+          ? 'none'
+          : pointerInside || holdingInput
+            ? cssCursorValue
+            : undefined
+        : undefined;
 
   return {
     status,
@@ -1463,6 +1598,9 @@ export function useRemoteControl(
     mouseEnabled,
     keyboardEnabled,
     gamepadEnabled,
+    keyboardGamepadActive: keyboardPad.active,
+    mouseLockAvailable: mouseEnabled || keyboardPadMouse,
+    toggleKeyboardGamepad: keyboardPad.toggle,
     cursorCaptured,
     cursorShape: resolvedCursorShape,
     immersive,

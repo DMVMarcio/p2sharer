@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { AlertTriangle, Eye, Gamepad2, Keyboard, Maximize2, Minimize2, Mouse, Power, ShieldAlert, ShieldCheck, Volume1, Volume2, VolumeX } from 'lucide-react';
+import {
+  AlertTriangle,
+  Eye,
+  Gamepad2,
+  Keyboard,
+  Maximize2,
+  Minimize2,
+  Mouse,
+  Power,
+  ShieldAlert,
+  ShieldCheck,
+  Volume1,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import logoUrl from '../../../assets/logo.png';
 import { useLocale } from '../../../hooks/useLocale';
 import { getLanguage, t } from '../../../i18n';
@@ -82,9 +96,7 @@ export function RemoteControlElevationBanner({
           else onRequestAdmin();
         }}
       >
-        {adminRequestPending
-          ? t('remoteControl.cancelAdminAction')
-          : t('remoteControl.requestAdminAction')}
+        {adminRequestPending ? t('remoteControl.cancelAdminAction') : t('remoteControl.requestAdminAction')}
       </button>
     </div>
   );
@@ -109,6 +121,9 @@ interface RemoteControlFloatingOverlayProps {
   mouseEnabled: boolean;
   keyboardEnabled: boolean;
   gamepadEnabled: boolean;
+  mouseLockAvailable?: boolean;
+  keyboardGamepadActive?: boolean;
+  onToggleKeyboardGamepad?: () => void;
   volume: number;
   isMuted: boolean;
   onVolumeChange: (volume: number) => void;
@@ -148,6 +163,9 @@ export function RemoteControlFloatingOverlay({
   mouseEnabled,
   keyboardEnabled,
   gamepadEnabled,
+  mouseLockAvailable = mouseEnabled,
+  keyboardGamepadActive = false,
+  onToggleKeyboardGamepad,
   volume,
   isMuted,
   onVolumeChange,
@@ -346,18 +364,21 @@ export function RemoteControlFloatingOverlay({
   const resolvedPxY = EDGE_MARGIN + anchor.ry * availY;
   const alignRight = anchor.rx > 0.5;
   const openUpward = anchor.ry > 0.5;
-  const availableHorizontal = containerSize.width > 0
-    ? (alignRight ? resolvedPxX + PILL_SIZE - EDGE_MARGIN : containerSize.width - resolvedPxX - EDGE_MARGIN)
-    : undefined;
-  const panelInlineMaxWidth = availableHorizontal !== undefined
-    ? Math.max(200, Math.min(312, availableHorizontal))
-    : undefined;
-  const availableVertical = containerSize.height > 0
-    ? (openUpward ? resolvedPxY - EDGE_MARGIN - 8 : containerSize.height - resolvedPxY - PILL_SIZE - EDGE_MARGIN - 8)
-    : undefined;
-  const panelInlineMaxHeight = availableVertical !== undefined
-    ? Math.max(150, availableVertical)
-    : undefined;
+  const availableHorizontal =
+    containerSize.width > 0
+      ? alignRight
+        ? resolvedPxX + PILL_SIZE - EDGE_MARGIN
+        : containerSize.width - resolvedPxX - EDGE_MARGIN
+      : undefined;
+  const panelInlineMaxWidth =
+    availableHorizontal !== undefined ? Math.max(200, Math.min(312, availableHorizontal)) : undefined;
+  const availableVertical =
+    containerSize.height > 0
+      ? openUpward
+        ? resolvedPxY - EDGE_MARGIN - 8
+        : containerSize.height - resolvedPxY - PILL_SIZE - EDGE_MARGIN - 8
+      : undefined;
+  const panelInlineMaxHeight = availableVertical !== undefined ? Math.max(150, availableVertical) : undefined;
   const liveBitrateText = `${(liveBitrateKbps / 1000).toLocaleString(getLanguage(), {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
@@ -432,7 +453,16 @@ export function RemoteControlFloatingOverlay({
               <span className="stat-quality-text">{qualityText}</span>
             </span>
             <span className="stat-badge stat-badge-bitrate">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
               </svg>
               <span className="stat-bitrate-text">
@@ -442,7 +472,10 @@ export function RemoteControlFloatingOverlay({
             {pingText && pingClass && (
               <span className="stat-badge stat-badge-ping">
                 <span className={`stat-ping-dot ${pingClass}`} />
-                <span className="stat-ping-text">{pingText}{transportTag}</span>
+                <span className="stat-ping-text">
+                  {pingText}
+                  {transportTag}
+                </span>
               </span>
             )}
             {watchersCount > 0 && (
@@ -487,9 +520,7 @@ export function RemoteControlFloatingOverlay({
               <span className="remote-control-floating-row-copy">
                 <strong>{t('remoteControl.adminPermissionLabel')}</strong>
                 <small>
-                  {adminRequestPending
-                    ? t('remoteControl.adminPendingNotice')
-                    : t('remoteControl.adminRequestHint')}
+                  {adminRequestPending ? t('remoteControl.adminPendingNotice') : t('remoteControl.adminRequestHint')}
                 </small>
               </span>
               <button
@@ -500,9 +531,7 @@ export function RemoteControlFloatingOverlay({
                   else onRequestAdmin?.();
                 }}
               >
-                {adminRequestPending
-                  ? t('remoteControl.cancelAdminAction')
-                  : t('remoteControl.requestAdminAction')}
+                {adminRequestPending ? t('remoteControl.cancelAdminAction') : t('remoteControl.requestAdminAction')}
               </button>
             </div>
           )}
@@ -534,7 +563,7 @@ export function RemoteControlFloatingOverlay({
                 type="checkbox"
                 autoComplete="off"
                 checked={mouseLock}
-                disabled={!mouseEnabled}
+                disabled={!mouseLockAvailable}
                 onChange={() => {
                   const turningOn = !mouseLock;
                   if (turningOn) {
@@ -549,6 +578,25 @@ export function RemoteControlFloatingOverlay({
               <span className="switch-slider" />
             </span>
           </label>
+
+          {gamepadEnabled && onToggleKeyboardGamepad && (
+            <label className="remote-control-floating-row remote-control-keyboard-gamepad-row">
+              <span className="remote-control-floating-row-copy">
+                <strong>{t('keyboardGamepad.overlayToggle')}</strong>
+                <small>{t('keyboardGamepad.overlayToggleHint')}</small>
+              </span>
+              <span className="modern-switch">
+                <input
+                  type="checkbox"
+                  autoComplete="off"
+                  checked={keyboardGamepadActive}
+                  onChange={onToggleKeyboardGamepad}
+                  aria-label={t('keyboardGamepad.overlayToggle')}
+                />
+                <span className="switch-slider" />
+              </span>
+            </label>
+          )}
 
           <div className="remote-control-floating-volume">
             <button

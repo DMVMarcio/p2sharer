@@ -1,3 +1,9 @@
+import {
+  createDefaultKeyboardGamepadConfig,
+  sanitizeKeyboardGamepadConfig,
+  type KeyboardGamepadConfig,
+} from './keyboard_gamepad_config.ts';
+
 export type RemoteShortcutAction =
   'toggleMouseLock' | 'toggleImmersive' | 'exitRemoteControl' | 'toggleVoiceMute' | 'toggleVoiceDeafen';
 
@@ -61,6 +67,7 @@ export interface InputBindingsConfig {
   shortcuts: Record<RemoteShortcutAction, ShortcutBinding | null>;
   keyRemaps: KeyRemapRule[];
   gamepadProfiles: Record<string, GamepadMappingProfile>;
+  keyboardGamepad: KeyboardGamepadConfig;
 }
 
 export interface GamepadInputSourceLike {
@@ -251,6 +258,7 @@ export function createDefaultInputBindings(): InputBindingsConfig {
       toggleVoiceDeafen: null,
     },
     keyRemaps: [],
+    keyboardGamepad: createDefaultKeyboardGamepadConfig(),
     gamepadProfiles: {
       [GAMEPAD_DEFAULT_PROFILE_ID]: createDefaultGamepadProfile(),
     },
@@ -371,6 +379,7 @@ export function sanitizeInputBindingsConfig(raw: unknown): InputBindingsConfig {
     }
   }
 
+  base.keyboardGamepad = sanitizeKeyboardGamepadConfig(obj.keyboardGamepad);
   return base;
 }
 
@@ -829,4 +838,12 @@ export function formatShortcutModifiers(mods: { ctrlKey?: boolean; shiftKey?: bo
 export function formatShortcutCombo(shortcut: ShortcutBinding | null | undefined): string {
   if (!shortcut || !shortcut.code) return '';
   return [...formatShortcutModifiers(shortcut), formatKeyCode(shortcut.code)].join(' + ');
+}
+
+/** Persists a keyboard-gamepad change immediately, for toggles outside the Settings draft. */
+export function updateKeyboardGamepadConfig(
+  update: (config: KeyboardGamepadConfig) => KeyboardGamepadConfig,
+): InputBindingsConfig {
+  const current = loadInputBindings();
+  return saveInputBindings({ ...current, keyboardGamepad: update(current.keyboardGamepad) });
 }

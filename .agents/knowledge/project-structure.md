@@ -110,4 +110,4 @@ Observed, not yet fixed. Restructure gradually: small in-scope moves happen insi
   - `src/services/room_service.ts` (~2,850, `RoomService`): room lifecycle (create/join/leave), connecting overlay state, chat and file actions, and stream controls.
   - `src/apps/whiteboard/whiteboard_canvas2d.ts` (~2,200, `WhiteboardCanvas2DRenderer`): pure stroke/clip geometry helpers, layer canvas cache, live stroke sessions.
   - `src/apps/whiteboard/WhiteboardCanvas.tsx` (~1,800): pointer gesture handling, text editing overlay, and shape geometry helpers.
-  - `src/hooks/stream/useRemoteControl.ts` (~1,500): immersive keyboard hook claims, mouse input, and gamepad forwarding.
+  - `src/hooks/stream/useRemoteControl.ts` (~1,600): immersive keyboard hook claims, mouse input, and gamepad forwarding. The keyboard-as-gamepad translator already lives in `src/core/ui/keyboard_gamepad.ts` with its state in `useKeyboardGamepad.ts`; the hook only routes input to it.
