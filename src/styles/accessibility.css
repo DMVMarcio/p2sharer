@@ -1926,6 +1926,24 @@
   gap: 10px;
 }
 
+/* The keyboard-gamepad test area owns the keyboard while focused; make that state obvious. */
+.input-bindings-gamepad-test-area {
+  cursor: pointer;
+  transition:
+    border-color var(--transition-fast, 0.15s),
+    box-shadow var(--transition-fast, 0.15s);
+}
+
+.input-bindings-gamepad-test-area:focus {
+  outline: none;
+}
+
+.input-bindings-gamepad-test-area.is-testing {
+  cursor: default;
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
 .input-bindings-gamepad-disconnected {
   font-size: 12px;
   color: var(--text-secondary);

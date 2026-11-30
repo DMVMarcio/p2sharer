@@ -39,7 +39,11 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
-  const preview = useKeyboardGamepadPreview(value, capturingSlot !== null);
+  const testAreaRef = useRef<HTMLDivElement | null>(null);
+  const [testing, setTesting] = useState(false);
+  const preview = useKeyboardGamepadPreview(value, testing && capturingSlot === null, () =>
+    testAreaRef.current?.blur(),
+  );
   const groups = useMemo(
     () => [
       ...buildGamepadTargetGroups(),
@@ -139,8 +143,15 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
         </div>
       </label>
 
+      {/* Focusing the test area turns this screen's keyboard into the virtual pad. */}
       <div
-        className="input-bindings-gamepad-monitor"
+        ref={testAreaRef}
+        className={`input-bindings-gamepad-monitor input-bindings-gamepad-test-area ${testing ? 'is-testing' : ''}`}
+        tabIndex={0}
+        role="group"
+        aria-label={t('keyboardGamepad.previewHint')}
+        onFocus={() => setTesting(true)}
+        onBlur={() => setTesting(false)}
         onMouseDown={(event) => preview.handleMouseButton(event.button, true)}
         onMouseUp={(event) => preview.handleMouseButton(event.button, false)}
         onMouseLeave={() => {
@@ -154,7 +165,9 @@ export const KeyboardGamepadSettingsSection: React.FC<KeyboardGamepadSettingsSec
           previewPaused={capturingSlot !== null}
           highlightedTarget={capturingSlot && capturingSlot !== 'slow' ? capturingSlot : null}
         />
-        <div className="input-bindings-raw-telemetry">{t('keyboardGamepad.previewHint')}</div>
+        <div className="input-bindings-raw-telemetry" aria-live="polite">
+          {testing ? t('keyboardGamepad.previewTesting') : t('keyboardGamepad.previewHint')}
+        </div>
       </div>
 
       <div className="settings-row">
