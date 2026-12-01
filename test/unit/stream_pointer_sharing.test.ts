@@ -43,10 +43,10 @@ function snapshot(): StreamPointerState {
 test('broadcaster delivers named cursors and own/other pings to active and passive admitted watchers only', () => {
   const manager = new GroupRoomManager('Host', 'pointer-room') as any;
   const sent: { target: string; state: StreamPointerState }[] = [];
-  manager.authority = {};
-  manager.localAdmitted = true;
+  manager.session.authority = {};
+  manager.session.localAdmitted = true;
   manager.peerTracker.isVerified = (id: string) => id !== 'rumor';
-  manager.isAdmittedPeer = (id: string) => id !== 'pending';
+  manager.session.isAdmittedPeer = (id: string) => id !== 'pending';
   manager.getStreamWatchers = () => ['alice', 'bob', 'passive', 'pending', 'rumor'].map((peerId) => ({ peerId }));
   manager.pointerAction = {
     send: (state: StreamPointerState, { target }: { target: string }) => {

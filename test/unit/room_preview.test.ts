@@ -287,7 +287,7 @@ test('discovery authenticates identities without requesting admission or sending
     };
     await actions.get('room_preview_v1').onMessage(incoming, { peerId: 'member' });
     assert.equal(previews.length, 0, 'an authenticated stranger cannot claim room membership');
-    const membership = await (manager as any).authority.makeCommand('admit', {
+    const membership = await (manager as any).session.authority.makeCommand('admit', {
       targetPeerId: 'member',
       targetKey: member.publicKey,
     });
@@ -834,7 +834,7 @@ test('a preview key may hand over to the owner key on the same peer id, but an a
     assert.equal(guest.hasAdmission(), true);
     room.onPeerLeave('previous');
     const ownerAuth = await PeerAuthenticator.create(invite.roomId, 'owner', created.identity);
-    const isOwnerHost = () => (guest as any).authority.isPeerHost('owner');
+    const isOwnerHost = () => (guest as any).session.authority.isPeerHost('owner');
 
     // The returning owner's page first previews the room with a temporary key...
     const previewAuth = await PeerAuthenticator.create(invite.roomId, 'owner', await createRoomIdentity());
@@ -849,7 +849,7 @@ test('a preview key may hand over to the owner key on the same peer id, but an a
     const memberAuth = await PeerAuthenticator.create(invite.roomId, 'member', await createRoomIdentity());
     await prove('member', memberAuth);
     assert.equal((guest as any).chatAuth.getKnownKey('member'), memberAuth.publicKey);
-    (guest as any).admittedPeers.set('member', memberAuth.publicKey);
+    (guest as any).session.admittedPeers.set('member', memberAuth.publicKey);
     const impostor = await PeerAuthenticator.create(invite.roomId, 'member', await createRoomIdentity());
     await prove('member', impostor);
     assert.equal((guest as any).chatAuth.getKnownKey('member'), memberAuth.publicKey);

@@ -44,6 +44,7 @@ import { RoomMediaStatsController } from './room_media_stats.ts';
 import { RoomMediaDispatcher, type MediaRecoveryOptions } from './room_media_dispatch.ts';
 import { RoomRemoteMedia } from './room_remote_media.ts';
 import { RoomLocalMedia } from './room_local_media.ts';
+import { RoomSession } from './room_session.ts';
 import { RoomStreamWatchController, type WatchStatusPayload } from './room_stream_watch.ts';
 import {
   RoomAuthority,
@@ -57,12 +58,10 @@ import {
   parseRoomInvite,
   signRoomInvite,
   validRoomName,
-  type NamedRoomInvite,
 } from '../core/room/room_invite.ts';
 import { isAuthorityChainPrefix, verifyRoomInvite } from '../core/room/room_invite_validation.ts';
 import { savedRoomCustomName, savedRooms, type SavedRoom } from '../core/room/saved_rooms.ts';
 import { roomStateFingerprint } from '../core/room/room_state_sync.ts';
-import { RoomRoleLedger } from '../core/room/room_role_ledger.ts';
 import type {
   ActiveStreamInfo,
   AppPlatform,
@@ -212,7 +211,7 @@ export class GroupRoomManager {
   private leavePromise: Promise<void> | null = null;
 
   public hasAdmission(): boolean {
-    return this.localAdmitted && !this.previewOnly;
+    return this.session.localAdmitted && !this.previewOnly;
   }
   public isAdmissionDenied(): boolean {
     return this.admissionDenied;
@@ -237,22 +236,26 @@ export class GroupRoomManager {
     return false;
   }
   public hasHostOnline(): boolean {
-    if (!this.authority) {
+    if (!this.session.authority) {
       return (
         this.isCreator || [...this.peerTracker.directConnectedPeers].some((id) => this.peerTracker.isPeerCreator(id))
       );
     }
-    if (this.authority.isLocalHost()) return true;
+    if (this.session.authority.isLocalHost()) return true;
     for (const peerId of this.peerTracker.directConnectedPeers) {
-      if (this.authority.isPeerHost(peerId)) return true;
+      if (this.session.authority.isPeerHost(peerId)) return true;
     }
     return false;
   }
   public hasAdmitterOnline(): boolean {
-    if (!this.authority) return true;
-    if (this.authority.isLocalHost() || this.isRoomAdmin()) return true;
+    if (!this.session.authority) return true;
+    if (this.session.authority.isLocalHost() || this.isRoomAdmin()) return true;
     for (const peerId of this.peerTracker.directConnectedPeers) {
-      if (this.authority.isPeerHost(peerId) || this.isPeerAdmin(peerId) || this.verifiedPreviewCanAdmit.get(peerId)) {
+      if (
+        this.session.authority.isPeerHost(peerId) ||
+        this.isPeerAdmin(peerId) ||
+        this.verifiedPreviewCanAdmit.get(peerId)
+      ) {
         return true;
       }
     }
@@ -262,12 +265,16 @@ export class GroupRoomManager {
   public canResumeRoom(code: string): boolean {
     const invite = parseRoomInvite(code);
     return Boolean(
-      this.room && !this.leavePromise && invite && invite.roomId === this.roomId && invite.rootKey === this.rootKey,
+      this.room &&
+      !this.leavePromise &&
+      invite &&
+      invite.roomId === this.roomId &&
+      invite.rootKey === this.session.rootKey,
     );
   }
 
   public requestPreview(): void {
-    if (this.leavePromise || (!this.previewOnly && (this.localAdmitted || this.admissionDenied))) return;
+    if (this.leavePromise || (!this.previewOnly && (this.session.localAdmitted || this.admissionDenied))) return;
     if (this.peerTracker.directConnectedPeers.size === 0 && this.signalingTopic) {
       void signalingManager.reannounce(this.signalingTopic);
     }
@@ -282,8 +289,8 @@ export class GroupRoomManager {
       this.requestPreview();
       return;
     }
-    if (this.localAdmitted || this.admissionDenied || !this.isLivePeerTarget(peerId)) return;
-    await this.admissionAction?.send({ kind: 'request', password: this.password }, { target: peerId });
+    if (this.session.localAdmitted || this.admissionDenied || !this.isLivePeerTarget(peerId)) return;
+    await this.admissionAction?.send({ kind: 'request', password: this.session.password }, { target: peerId });
   }
 
   /**
@@ -292,20 +299,20 @@ export class GroupRoomManager {
    */
   private isUnadmittedStranger(peerId: string): boolean {
     return (
-      !this.admittedPeers.has(peerId) &&
+      !this.session.admittedPeers.has(peerId) &&
       !this.announcedPeerNames.has(peerId) &&
-      !this.authority?.isPeerHost(peerId) &&
+      !this.session.authority?.isPeerHost(peerId) &&
       !this.isPeerAdmin(peerId)
     );
   }
 
   private async reaffirmAdmission(peerId: string): Promise<void> {
-    if (this.previewOnly || !this.localAdmitted || !this.isLivePeerTarget(peerId)) return;
+    if (this.previewOnly || !this.session.localAdmitted || !this.isLivePeerTarget(peerId)) return;
     // One re-affirmation per admitter connection is enough; ignore duplicated prompts.
     const now = Date.now();
     if (now - (this.admissionReaffirmed.get(peerId) ?? 0) < REAFFIRM_ADMISSION_INTERVAL_MS) return;
     this.admissionReaffirmed.set(peerId, now);
-    await this.admissionAction?.send({ kind: 'request', password: this.password }, { target: peerId });
+    await this.admissionAction?.send({ kind: 'request', password: this.session.password }, { target: peerId });
   }
 
   private findAdmissionRelayTarget(): string | null {
@@ -313,7 +320,7 @@ export class GroupRoomManager {
       if (
         this.isLivePeerTarget(peerId) &&
         this.chatAuth?.getKnownKey(peerId) &&
-        (this.authority?.isPeerHost(peerId) || this.isPeerAdmin(peerId))
+        (this.session.authority?.isPeerHost(peerId) || this.isPeerAdmin(peerId))
       ) {
         return peerId;
       }
@@ -324,9 +331,9 @@ export class GroupRoomManager {
   private async sendRelayedAdmissionRequest(relayPeerId: string): Promise<void> {
     if (
       this.previewOnly ||
-      !this.authority ||
+      !this.session.authority ||
       !this.chatAuth ||
-      this.localAdmitted ||
+      this.session.localAdmitted ||
       this.admissionDenied ||
       !this.admissionAction
     )
@@ -336,7 +343,7 @@ export class GroupRoomManager {
     if (
       !this.room ||
       this.previewOnly ||
-      this.localAdmitted ||
+      this.session.localAdmitted ||
       this.admissionDenied ||
       !this.isLivePeerTarget(relayPeerId)
     )
@@ -357,7 +364,6 @@ export class GroupRoomManager {
   }
   private username: string;
   private roomId: string;
-  private password: string = '';
   private isCreator: boolean;
   private myJoinedAt: number = Date.now();
   private turnConfig: TurnConfig | null = null;
@@ -385,11 +391,11 @@ export class GroupRoomManager {
     getChatHistory: () => this.chatHistory,
     getChatAuth: () => this.chatAuth,
     getPeerTracker: () => this.peerTracker,
-    isPeerPermitted: (peerId) => !this.authority || this.isAdmittedPeer(peerId),
+    isPeerPermitted: (peerId) => !this.session.authority || this.session.isAdmittedPeer(peerId),
     getFileAction: () => this.fileAction,
     getFileBulk: () => this.fileBulk,
     getPeerConnection: (peerId) => this.room?.getPeers?.()?.[peerId] as RTCPeerConnection | undefined,
-    hasDirectConnectionSnapshot: () => Boolean(this.snapshot?.connection),
+    hasDirectConnectionSnapshot: () => Boolean(this.session.snapshot?.connection),
     peerSupportsIrohFiles: (peerId) => this.peerSupportsIrohFiles(peerId),
     publishChatMessage: (msg) => this.publishChatMessage(msg),
     onFileRequest: (request) => this.callbacks?.onFileRequest?.(request),
@@ -400,7 +406,7 @@ export class GroupRoomManager {
     getRoom: () => this.room,
     getUsername: () => this.username,
     directPeers: () => this.peerTracker.directConnectedPeers,
-    mayReceiveMedia: (peerId) => !this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId)),
+    mayReceiveMedia: (peerId) => this.session.mayExchange(peerId),
     sendToPeer: (peerId) => this.sendStreamToPeer(peerId),
     boostSenders: () => this.mediaDispatch.boostSenders(),
     clearDispatch: () => this.mediaDispatch.clear(),
@@ -431,8 +437,7 @@ export class GroupRoomManager {
   });
   private incoming = new RoomRemoteMedia({
     isPreviewOnly: () => this.previewOnly,
-    mayReceiveFrom: (peerId) =>
-      this.peerTracker.isVerified(peerId) && (!this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId))),
+    mayReceiveFrom: (peerId) => this.peerTracker.isVerified(peerId) && this.session.mayExchange(peerId),
     isNativeReceiving: (peerId, mediaId) => Boolean(this.nativeVideo?.receiving(peerId, mediaId)),
     stopNativeReceive: (mediaId, peerId) => this.nativeVideo?.stop(mediaId, peerId),
     markStreaming: (peerId) => {
@@ -456,7 +461,7 @@ export class GroupRoomManager {
     getMediaRevision: () => this.outgoing.revision,
     getNativeVideo: () => this.nativeVideo,
     isVerified: (peerId) => this.peerTracker.isVerified(peerId),
-    mayReceiveMedia: (peerId) => !this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId)),
+    mayReceiveMedia: (peerId) => this.session.mayExchange(peerId),
     directPeers: () => this.peerTracker.directConnectedPeers,
     publishManifest: (target) => this.publishMediaManifest(target),
     onSenderConsumerChange: (mediaId, consumerId, active) =>
@@ -664,7 +669,7 @@ export class GroupRoomManager {
       !this.previewOnly &&
       this.peerTracker.isVerified(peer) &&
       this.isLivePeerTarget(peer) &&
-      (!this.authority || (this.localAdmitted && this.isAdmittedPeer(peer))),
+      this.session.mayExchange(peer),
     );
   }
   private async sendProfilePayload(packet: any, peer: string, banner = false): Promise<unknown> {
@@ -697,18 +702,11 @@ export class GroupRoomManager {
   }
   private seenChatRevisions: Set<string> = new Set();
   private chatAuth: PeerAuthenticator | null = null;
-  private authority: RoomAuthority | null = null;
-  private invite: string | null = null;
-  private roomName: string;
-  private snapshot: NamedRoomInvite | null = null;
-  private rootKey: string | null = null;
-  private admittedPeers = new Map<string, string>();
+  /** Authorization state shared with every room collaborator. */
+  private readonly session: RoomSession;
   private pendingChallenges = new Map<string, string>();
   private relayedAdmissionPeers = new Set<string>();
-  private roles = new RoomRoleLedger(() => ({ epoch: this.authority?.epoch ?? null, snapshot: this.snapshot }));
   private lastAuthoritySummary = 0;
-  private localAdmitted = false;
-  private guestInOwnedRoom = false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private identityAction: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -782,10 +780,10 @@ export class GroupRoomManager {
     this.username = username;
     const parsedInvite = parseRoomInvite(roomId);
     this.roomId = parsedInvite?.roomId ?? roomId.trim();
-    this.invite = parsedInvite ? roomId.trim() : null;
-    this.roomName = parsedInvite && parsedInvite.version !== 3 ? parsedInvite.name : this.roomId.slice(0, 8);
-    this.rootKey = parsedInvite?.rootKey ?? null;
-    this.password = password.trim();
+    this.session = new RoomSession(roomId, this.roomId, password, {
+      knownKey: (peerId) => this.chatAuth?.getKnownKey(peerId),
+      isVerified: (peerId) => this.peerTracker.isVerified(peerId),
+    });
     this.isCreator = isCreator;
     this.myJoinedAt = Date.now();
     this.turnConfig = turnConfig || null;
@@ -825,7 +823,7 @@ export class GroupRoomManager {
   }
 
   private async getFreshRtcConfiguration(_peerId?: string): Promise<RTCConfiguration> {
-    if (this.snapshot?.connection || this.backgroundProbe) {
+    if (this.session.snapshot?.connection || this.backgroundProbe) {
       return this.getRtcConfiguration();
     }
     const freshTurn = await resolveTurnConfig(stateStore.getTurnConfig());
@@ -849,7 +847,7 @@ export class GroupRoomManager {
         !this.pointerAction ||
         !this.peerTracker.isVerified(watcher.peerId) ||
         !this.isLivePeerTarget(watcher.peerId) ||
-        (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(watcher.peerId)))
+        !this.session.mayExchange(watcher.peerId)
       )
         continue;
       void Promise.resolve(this.pointerAction.send(state, { target: watcher.peerId })).catch(() => {});
@@ -862,7 +860,7 @@ export class GroupRoomManager {
       !this.pointerAction ||
       !this.peerTracker.isVerified(target) ||
       !this.isLivePeerTarget(target) ||
-      (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(target)))
+      !this.session.mayExchange(target)
     )
       return;
     void Promise.resolve(this.pointerAction.send(packet, { target })).catch(() => {});
@@ -874,7 +872,7 @@ export class GroupRoomManager {
       !this.remoteControlAction ||
       !this.peerTracker.isVerified(target) ||
       !this.isLivePeerTarget(target) ||
-      (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(target)))
+      !this.session.mayExchange(target)
     )
       return;
     if (packet.type === 'request') {
@@ -961,12 +959,7 @@ export class GroupRoomManager {
 
   public sendRemoteControlHost(packet: RemoteControlHostPacket, target: string): void {
     if (!validRemoteControlHostPacket(packet)) return;
-    if (
-      !this.remoteControlAction ||
-      !this.peerTracker.isVerified(target) ||
-      (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(target)))
-    )
-      return;
+    if (!this.remoteControlAction || !this.peerTracker.isVerified(target) || !this.session.mayExchange(target)) return;
     if (packet.type === 'accept') {
       this.payloadChannels.ensure(target);
     }
@@ -993,10 +986,7 @@ export class GroupRoomManager {
     this.remoteControlCursorTxSeq = (this.remoteControlCursorTxSeq + 1) >>> 0 || 1;
     const frame = encodeRemoteControlCursorSync(packet, this.remoteControlCursorTxSeq);
     for (const target of watchers) {
-      if (
-        !this.peerTracker.isVerified(target) ||
-        (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(target)))
-      ) {
+      if (!this.peerTracker.isVerified(target) || !this.session.mayExchange(target)) {
         continue;
       }
       if (frame && packet.active) {
@@ -1014,16 +1004,18 @@ export class GroupRoomManager {
     for (const watcher of this.getStreamWatchers(`local/${mediaId}`)) watchers.add(watcher.peerId);
     for (const watcher of this.getStreamWatchers('local')) watchers.add(watcher.peerId);
     return Array.from(watchers).filter(
-      (target) =>
-        this.peerTracker.isVerified(target) && (!this.authority || (this.localAdmitted && this.isAdmittedPeer(target))),
+      (target) => this.peerTracker.isVerified(target) && this.session.mayExchange(target),
     );
   }
 
   public async sendAppEvent(event: AppWireEvent, target?: string): Promise<void> {
-    if (!this.appAction || (this.authority && !this.localAdmitted)) return;
+    if (!this.appAction || (this.session.authority && !this.session.localAdmitted)) return;
     if (target) {
       const key = this.chatAuth?.getKnownKey(target);
-      if (this.peerTracker.isVerified(target) && (!this.authority || (key && this.admittedPeers.get(target) === key))) {
+      if (
+        this.peerTracker.isVerified(target) &&
+        (!this.session.authority || (key && this.session.admittedPeers.get(target) === key))
+      ) {
         if (event.kind === 'data') {
           const payload = event.payload as any;
           if (payload?.type === 'virtual-packet' || payload?.type === 'wire') {
@@ -1066,14 +1058,14 @@ export class GroupRoomManager {
   }
 
   public getInvite(): string | null {
-    return this.invite;
+    return this.session.invite;
   }
   public getRoomName(): string {
-    return this.roomName;
+    return this.session.roomName;
   }
 
   public getPassword(): string {
-    return this.password;
+    return this.session.password;
   }
 
   public getSignalingStatus(): SignalingStatus {
@@ -1089,8 +1081,8 @@ export class GroupRoomManager {
   }
 
   public isRoomHost(): boolean {
-    return this.authority
-      ? this.authority.isLocalHost()
+    return this.session.authority
+      ? this.session.authority.isLocalHost()
       : this.peerTracker.isHost(selfId, this.myJoinedAt, this.isCreator);
   }
 
@@ -1106,14 +1098,14 @@ export class GroupRoomManager {
   public canManageRoomApps(peerId: string): boolean {
     if (peerId === selfId) return this.isRoomHost() || this.isRoomAdmin();
     return Boolean(
-      this.authority?.isPeerHost(peerId) ||
+      this.session.authority?.isPeerHost(peerId) ||
       this.isPeerAdmin(peerId) ||
-      (!this.authority && this.peerTracker.getHostPeerId(selfId, this.myJoinedAt, this.isCreator) === peerId),
+      (!this.session.authority && this.peerTracker.getHostPeerId(selfId, this.myJoinedAt, this.isCreator) === peerId),
     );
   }
 
   private hasAdminGrant(key: string): boolean {
-    return this.roles.hasAdminGrant(key);
+    return this.session.roles.hasAdminGrant(key);
   }
 
   private reportPeerJoined(peer: PeerInfo): void {
@@ -1167,18 +1159,7 @@ export class GroupRoomManager {
 
   private admittedTargets(): string[] {
     return Array.from(this.peerTracker.directConnectedPeers).filter(
-      (peerId) =>
-        this.isLivePeerTarget(peerId) && (!this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId))),
-    );
-  }
-
-  private isAdmittedPeer(peerId: string): boolean {
-    const key = this.chatAuth?.getKnownKey(peerId);
-    return Boolean(
-      this.peerTracker.isVerified(peerId) &&
-      key &&
-      !this.roles.bannedKeys.has(key) &&
-      this.admittedPeers.get(peerId) === key,
+      (peerId) => this.isLivePeerTarget(peerId) && this.session.mayExchange(peerId),
     );
   }
 
@@ -1189,7 +1170,7 @@ export class GroupRoomManager {
     data: unknown,
   ): void {
     if (!action || this.previewOnly) return;
-    if (!this.authority) {
+    if (!this.session.authority) {
       void action.send(data);
       return;
     }
@@ -1243,27 +1224,34 @@ export class GroupRoomManager {
   }
 
   private async persistJoinedIdentity(saved?: SavedRoom): Promise<void> {
-    if (this.guestInOwnedRoom || this.previewOnly || !this.invite || !this.chatAuth || !this.authority) return;
+    if (
+      this.session.guestInOwnedRoom ||
+      this.previewOnly ||
+      !this.session.invite ||
+      !this.chatAuth ||
+      !this.session.authority
+    )
+      return;
     try {
       await savedRooms.put({
         roomId: this.roomId,
-        invite: this.invite,
-        name: this.roomName,
+        invite: this.session.invite,
+        name: this.session.roomName,
         customName: saved ? savedRoomCustomName(saved) : undefined,
         saved: saved?.saved ?? this.isCreator,
         owned: this.isCreator,
-        protected: saved?.protected ?? Boolean(this.password),
+        protected: saved?.protected ?? Boolean(this.session.password),
         password: saved?.password,
         identity: this.chatAuth.exportIdentity(),
-        authorityChain: this.authority.history(),
-        hostCommands: this.roles.history,
+        authorityChain: this.session.authority.history(),
+        hostCommands: this.session.roles.history,
       });
     } catch (persistError) {
       console.warn('[P2P] Could not persist joined identity to room store:', persistError);
     }
   }
 
-  public async join(callbacks: RoomCallbacks, previewOnly = false, password = this.password) {
+  public async join(callbacks: RoomCallbacks, previewOnly = false, password = this.session.password) {
     if (this.leavePromise) return;
     if (!previewOnly) {
       this.admissionDenied = false;
@@ -1272,7 +1260,8 @@ export class GroupRoomManager {
     if (
       this.shortLookup &&
       !previewOnly &&
-      (!this.shortLookupReady || ![...this.peerTracker.directConnectedPeers].some((peer) => this.isAdmittedPeer(peer)))
+      (!this.shortLookupReady ||
+        ![...this.peerTracker.directConnectedPeers].some((peer) => this.session.isAdmittedPeer(peer)))
     ) {
       throw new Error('Short invitation requires an online room member');
     }
@@ -1297,17 +1286,18 @@ export class GroupRoomManager {
       }
       if (this.leavePromise) return;
       const trimmedPassword = password.trim();
-      if (this.authority?.isLocalHost()) {
-        if (trimmedPassword) this.password = trimmedPassword;
-        else if (!this.password && saved?.password && this.roles.passwordUnset) this.password = saved.password;
+      if (this.session.authority?.isLocalHost()) {
+        if (trimmedPassword) this.session.password = trimmedPassword;
+        else if (!this.session.password && saved?.password && this.session.roles.passwordUnset)
+          this.session.password = saved.password;
       } else {
-        this.password = trimmedPassword;
+        this.session.password = trimmedPassword;
       }
       await this.ensureInitialHostPasswordCommand();
       await this.persistJoinedIdentity(saved);
       if (this.leavePromise) return;
       this.startHeartbeatLoop();
-      if (this.localAdmitted) {
+      if (this.session.localAdmitted) {
         this.seedIndirectPeersFromVerifiedPreview();
         this.verifiedPreviewByResponder.clear();
         this.verifiedPreviewCanAdmit.clear();
@@ -1321,33 +1311,33 @@ export class GroupRoomManager {
           continue;
         }
         await this.admissionAction?.send({ kind: 'sync-request' }, { target: peerId });
-        if (this.authority?.isPeerHost(peerId) || this.isPeerAdmin(peerId)) await this.requestAdmission(peerId);
+        if (this.session.authority?.isPeerHost(peerId) || this.isPeerAdmin(peerId)) await this.requestAdmission(peerId);
         else
           await this.admissionAction?.send(
-            { kind: this.localAdmitted ? 'prompt' : 'admin-hello-request' },
+            { kind: this.session.localAdmitted ? 'prompt' : 'admin-hello-request' },
             { target: peerId },
           );
         this.announceToPeer(peerId);
       }
-      if (!this.localAdmitted) this.requestPreview();
+      if (!this.session.localAdmitted) this.requestPreview();
       this.notifyStreamsUpdate();
       this.notifyPeersUpdate();
-      callbacks.onStatusChange(this.localAdmitted ? 'Sala Ativa' : 'Procurando Participantes...');
+      callbacks.onStatusChange(this.session.localAdmitted ? 'Sala Ativa' : 'Procurando Participantes...');
       return;
     }
     this.previewOnly = previewOnly;
     this.callbacks = callbacks;
     callbacks.onStatusChange('Conectando...');
     console.log(
-      `[P2P] Joining room ${this.roomId} (Password Protected: ${Boolean(this.password)}) as ${
+      `[P2P] Joining room ${this.roomId} (Password Protected: ${Boolean(this.session.password)}) as ${
         this.username
       } (Self ID: ${selfId})`,
     );
 
-    const parsedInviteForTurn = this.invite ? parseRoomInvite(this.invite) : null;
+    const parsedInviteForTurn = this.session.invite ? parseRoomInvite(this.session.invite) : null;
     if (
       !this.backgroundProbe &&
-      !this.snapshot?.connection &&
+      !this.session.snapshot?.connection &&
       !(parsedInviteForTurn && 'connection' in parsedInviteForTurn && parsedInviteForTurn.connection)
     ) {
       this.turnConfig = await resolveTurnConfig(this.turnConfig ?? stateStore.getTurnConfig());
@@ -1365,13 +1355,13 @@ export class GroupRoomManager {
     try {
       let saved: SavedRoom | undefined;
       try {
-        saved = this.invite ? await savedRooms.get(this.roomId) : undefined;
+        saved = this.session.invite ? await savedRooms.get(this.roomId) : undefined;
       } catch (savedError) {
         console.warn('[P2P] Could not retrieve saved room record on join:', savedError);
       }
-      const incomingInvite = this.invite ? await verifyRoomInvite(this.invite) : null;
-      if (this.invite && !incomingInvite) throw new Error('Room invitation signature is invalid');
-      if (saved && parseRoomInvite(saved.invite)?.rootKey !== this.rootKey) {
+      const incomingInvite = this.session.invite ? await verifyRoomInvite(this.session.invite) : null;
+      if (this.session.invite && !incomingInvite) throw new Error('Room invitation signature is invalid');
+      if (saved && parseRoomInvite(saved.invite)?.rootKey !== this.session.rootKey) {
         throw new Error('Room identifier is pinned to another creator key');
       }
       const savedInvite = saved ? await verifyRoomInvite(saved.invite) : null;
@@ -1380,70 +1370,88 @@ export class GroupRoomManager {
           ? savedInvite
           : incomingInvite;
       if (preferredInvite && preferredInvite.version !== 3) {
-        this.invite = formatRoomInvite(preferredInvite);
-        this.snapshot = preferredInvite;
-        this.roomName = preferredInvite.name;
+        this.session.invite = formatRoomInvite(preferredInvite);
+        this.session.snapshot = preferredInvite;
+        this.session.roomName = preferredInvite.name;
       } else if (saved) {
-        this.roomName = saved.name;
+        this.session.roomName = saved.name;
       }
-      this.guestInOwnedRoom = Boolean(saved?.owned && !this.isCreator);
+      this.session.guestInOwnedRoom = Boolean(saved?.owned && !this.isCreator);
       this.chatAuth = await PeerAuthenticator.create(
         this.roomId,
         selfId,
-        this.guestInOwnedRoom ? undefined : saved?.identity,
+        this.session.guestInOwnedRoom ? undefined : saved?.identity,
       );
-      if (this.rootKey) {
-        this.authority = new RoomAuthority(this.roomId, this.rootKey, this.chatAuth);
-        if (this.snapshot && !(await this.authority.importChain(this.snapshot.authorityChain))) {
+      if (this.session.rootKey) {
+        this.session.authority = new RoomAuthority(this.roomId, this.session.rootKey, this.chatAuth);
+        if (
+          this.session.snapshot &&
+          !(await this.session.authority.importChain(this.session.snapshot.authorityChain))
+        ) {
           throw new Error('Invitation authority chain is invalid');
         }
-        if (saved?.authorityChain && !(await this.authority.importChain(saved.authorityChain))) {
+        if (saved?.authorityChain && !(await this.session.authority.importChain(saved.authorityChain))) {
           throw new Error('Saved room authority chain is invalid');
         }
-        if (this.snapshot) this.authority.observeRevision(this.snapshot.revision);
-        if (this.isCreator && !this.authority.isLocalHost()) throw new Error('Creator key does not match invitation');
-        this.isCreator = this.authority.isLocalHost();
-        this.localAdmitted = this.authority.isLocalHost();
+        if (this.session.snapshot) this.session.authority.observeRevision(this.session.snapshot.revision);
+        if (this.isCreator && !this.session.authority.isLocalHost())
+          throw new Error('Creator key does not match invitation');
+        this.isCreator = this.session.authority.isLocalHost();
+        this.session.localAdmitted = this.session.authority.isLocalHost();
         if (saved?.hostCommands) {
           await this.acceptHostCommands(saved.hostCommands, true);
         }
-        if (this.authority.isLocalHost() && !this.password && saved?.password && this.roles.passwordUnset) {
-          this.password = saved.password;
+        if (
+          this.session.authority.isLocalHost() &&
+          !this.session.password &&
+          saved?.password &&
+          this.session.roles.passwordUnset
+        ) {
+          this.session.password = saved.password;
         }
-        if (!this.previewOnly && this.isCreator && this.password && this.roles.passwordUnset) {
+        if (!this.previewOnly && this.isCreator && this.session.password && this.session.roles.passwordUnset) {
           await this.ensureInitialHostPasswordCommand();
         }
-        if (this.isRoomAdmin()) this.localAdmitted = true;
+        if (this.isRoomAdmin()) this.session.localAdmitted = true;
         await this.persistJoinedIdentity(saved);
       }
       this.signalingTopic =
-        this.invite || this.shortLookup
+        this.session.invite || this.shortLookup
           ? `public-${this.roomId}`
-          : await computeSignalingRoomId(this.roomId, this.password);
+          : await computeSignalingRoomId(this.roomId, this.session.password);
       console.log(`[P2P] Computed signaling topic: "${this.signalingTopic}"`);
 
-      if (this.snapshot?.connection) {
+      if (this.session.snapshot?.connection) {
         // LAN rooms exclude public STUN/TURN; same-host interface discovery stays local.
         this.turnConfig = null;
         this.fallbackRtcConfig = null;
         this.rtcConfig = { iceServers: [], iceTransportPolicy: 'all', iceCandidatePoolSize: 0 };
-        await signalingManager.prepareLan(this.snapshot.connection, this.roomId, this.isCreator, (connected) => {
-          if (!connected) this.callbacks?.onStatusChange(t('lan.signalingUnavailable'));
-          else if (this.room) this.callbacks?.onStatusChange(t('lan.signalingRestored'));
-        });
+        await signalingManager.prepareLan(
+          this.session.snapshot.connection,
+          this.roomId,
+          this.isCreator,
+          (connected) => {
+            if (!connected) this.callbacks?.onStatusChange(t('lan.signalingUnavailable'));
+            else if (this.room) this.callbacks?.onStatusChange(t('lan.signalingRestored'));
+          },
+        );
         this.rtcConfig = await withLocalInterfaceStun(this.rtcConfig);
       }
       if (this.leavePromise) {
-        if (this.snapshot?.connection) await signalingManager.leaveRoom();
+        if (this.session.snapshot?.connection) await signalingManager.leaveRoom();
         return;
       }
       this.setupRoomInstance();
-      if (!this.previewOnly && this.isCreator && (!this.snapshot || this.snapshot.epoch < this.authority!.epoch)) {
-        await this.publishSnapshot(this.roomName);
+      if (
+        !this.previewOnly &&
+        this.isCreator &&
+        (!this.session.snapshot || this.session.snapshot.epoch < this.session.authority!.epoch)
+      ) {
+        await this.publishSnapshot(this.session.roomName);
       }
-      this.callbacks?.onInviteChange?.(this.invite ?? '', this.roomName);
+      this.callbacks?.onInviteChange?.(this.session.invite ?? '', this.session.roomName);
       if (this.isCreator) {
-        await this.sendSystemMessage(`Sala criada: ${this.roomName}`, 'info', undefined, this.roomId);
+        await this.sendSystemMessage(`Sala criada: ${this.session.roomName}`, 'info', undefined, this.roomId);
       }
       await this.sendSystemMessage(`${this.username} entrou`, 'join', this.username);
       this.notifyStreamsUpdate();
@@ -1452,12 +1460,12 @@ export class GroupRoomManager {
     } catch (err) {
       console.error('[P2P] Fatal room join error:', err);
       await signalingManager.leaveRoom();
-      callbacks.onStatusChange(this.snapshot?.connection ? t('lan.connectFailed') : 'Erro ao conectar na sala');
+      callbacks.onStatusChange(this.session.snapshot?.connection ? t('lan.connectFailed') : 'Erro ao conectar na sala');
     }
   }
 
   private setupRoomInstance(): void {
-    const connectionMode = this.snapshot?.connection ? 'lan' : 'internet';
+    const connectionMode = this.session.snapshot?.connection ? 'lan' : 'internet';
     const joinErrorHandler = createJoinErrorHandler((formattedMsg, details) => {
       console.warn(`[P2P/ICE Diagnostics] ${formattedMsg}`, details);
       if (!this.leavePromise && !details.peerId && this.callbacks && this.peerTracker.directConnectedPeers.size === 0) {
@@ -1503,10 +1511,10 @@ export class GroupRoomManager {
   private async reconnectOnNewTransport(): Promise<void> {
     if (!this.callbacks || !this.signalingTopic) return;
 
-    if (!this.snapshot?.connection && !this.backgroundProbe) {
+    if (!this.session.snapshot?.connection && !this.backgroundProbe) {
       this.turnConfig = await resolveTurnConfig(stateStore.getTurnConfig());
     }
-    if (this.snapshot?.connection) {
+    if (this.session.snapshot?.connection) {
       this.fallbackRtcConfig = null;
       this.rtcConfig = await withLocalInterfaceStun({
         iceServers: [],
@@ -1566,7 +1574,9 @@ export class GroupRoomManager {
     if (message.systemRoom)
       return (
         message.systemType === 'info' &&
-        (this.rootKey ? message.authorKey === this.rootKey : this.peerTracker.isPeerCreator(message.authorId || '')) &&
+        (this.session.rootKey
+          ? message.authorKey === this.session.rootKey
+          : this.peerTracker.isPeerCreator(message.authorId || '')) &&
         message.text.startsWith('Sala criada: ') &&
         message.text.length <= 95 &&
         !message.systemActor &&
@@ -1608,33 +1618,41 @@ export class GroupRoomManager {
   }
 
   private syncHostRole(): void {
-    if (!this.authority || !this.chatAuth) return;
-    this.isCreator = this.authority.isLocalHost();
+    if (!this.session.authority || !this.chatAuth) return;
+    this.isCreator = this.session.authority.isLocalHost();
     const host = this.peerTracker
       .getVerifiedPeers()
-      .find((peer) => this.chatAuth?.getKnownKey(peer.id) === this.authority?.currentKey);
-    if (host) this.admittedPeers.set(host.id, this.authority.currentKey);
+      .find((peer) => this.chatAuth?.getKnownKey(peer.id) === this.session.authority?.currentKey);
+    if (host) this.session.admittedPeers.set(host.id, this.session.authority.currentKey);
     this.peerTracker.setAuthenticatedHost(host?.id ?? null);
     this.callbacks?.onHostChange?.(this.isCreator);
-    if (!this.previewOnly && this.invite && (!this.guestInOwnedRoom || this.authority.isLocalHost())) {
+    if (
+      !this.previewOnly &&
+      this.session.invite &&
+      (!this.session.guestInOwnedRoom || this.session.authority.isLocalHost())
+    ) {
       void savedRooms
         .get(this.roomId)
         .then((record) => {
-          if (record && this.authority && this.chatAuth) {
-            if (this.authority.isLocalHost()) this.guestInOwnedRoom = false;
+          if (record && this.session.authority && this.chatAuth) {
+            if (this.session.authority.isLocalHost()) this.session.guestInOwnedRoom = false;
             const nextInvite =
-              this.invite && parseRoomInvite(this.invite)?.roomId === record.roomId ? this.invite : record.invite;
+              this.session.invite && parseRoomInvite(this.session.invite)?.roomId === record.roomId
+                ? this.session.invite
+                : record.invite;
             const rawName =
-              typeof this.roomName === 'string' && this.roomName.trim() ? this.roomName.trim() : record.name;
+              typeof this.session.roomName === 'string' && this.session.roomName.trim()
+                ? this.session.roomName.trim()
+                : record.name;
             const nextName = rawName.slice(0, 80) || record.name;
             return savedRooms.put({
               ...record,
               invite: nextInvite,
               name: nextName,
               customName: savedRoomCustomName(record),
-              owned: this.authority.isLocalHost(),
-              identity: this.authority.isLocalHost() ? this.chatAuth.exportIdentity() : record.identity,
-              authorityChain: this.authority.history().slice(-100),
+              owned: this.session.authority.isLocalHost(),
+              identity: this.session.authority.isLocalHost() ? this.chatAuth.exportIdentity() : record.identity,
+              authorityChain: this.session.authority.history().slice(-100),
               hostCommands: record.hostCommands?.slice(-200),
             });
           }
@@ -1654,7 +1672,7 @@ export class GroupRoomManager {
   private announceToPeer(peerId: string): void {
     if (this.previewOnly) return;
     if (!this.room || !this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
-    if (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId))) return;
+    if (!this.session.mayExchange(peerId)) return;
     this.presenceAction?.send(this.buildPresencePayload(), { target: peerId });
     void this.profileTransfer?.announce(peerId).catch(() => {});
     void this.bannerTransfer?.announce(peerId).catch(() => {});
@@ -1702,11 +1720,11 @@ export class GroupRoomManager {
 
   private applyAdmittedPeer(peerId: string, key: string, batch = false): void {
     if (this.previewOnly && peerId === selfId) return;
-    if (this.roles.bannedKeys.has(key)) return;
-    const isNewAdmission = this.admittedPeers.get(peerId) !== key;
-    this.admittedPeers.set(peerId, key);
+    if (this.session.roles.bannedKeys.has(key)) return;
+    const isNewAdmission = this.session.admittedPeers.get(peerId) !== key;
+    this.session.admittedPeers.set(peerId, key);
     if (peerId === selfId) {
-      this.localAdmitted = true;
+      this.session.localAdmitted = true;
       this.seedIndirectPeersFromVerifiedPreview();
       this.verifiedPreviewByResponder.clear();
       this.verifiedPreviewCanAdmit.clear();
@@ -1720,7 +1738,7 @@ export class GroupRoomManager {
       logDiagnostic('INFO', 'p2p.admission', 'Peer admitted to room', {
         peer: peerId.slice(0, 6),
         isSelf: peerId === selfId,
-        admittedCount: this.admittedPeers.size,
+        admittedCount: this.session.admittedPeers.size,
       });
     }
     if (batch) return;
@@ -1744,10 +1762,10 @@ export class GroupRoomManager {
   }
 
   private removeKickedPeer(peerId: string, key: string): void {
-    this.roles.bannedKeys.add(key);
-    this.admittedPeers.delete(peerId);
+    this.session.roles.bannedKeys.add(key);
+    this.session.admittedPeers.delete(peerId);
     if (peerId === selfId && this.chatAuth?.publicKey === key) {
-      this.localAdmitted = false;
+      this.session.localAdmitted = false;
       this.callbacks?.onStatusChange('Você foi removido da sala');
       void this.leave();
       return;
@@ -1759,13 +1777,13 @@ export class GroupRoomManager {
 
   private async issueAdmission(peerId: string): Promise<void> {
     if (this.previewOnly) return;
-    if (!this.authority?.isLocalHost() || !this.chatAuth) return;
+    if (!this.session.authority?.isLocalHost() || !this.chatAuth) return;
     const key = this.chatAuth.getKnownKey(peerId);
-    if (!key || this.roles.bannedKeys.has(key)) return;
+    if (!key || this.session.roles.bannedKeys.has(key)) return;
     // A returning client may already have consumed the previous command while
     // restoring its saved history. Admission must renew its signed sequence.
-    const command = await this.authority.makeCommand('admit', { targetPeerId: peerId, targetKey: key });
-    this.roles.record(command);
+    const command = await this.session.authority.makeCommand('admit', { targetPeerId: peerId, targetKey: key });
+    this.session.roles.record(command);
     await this.persistHostCommands();
     // Send the admission command and history before announcing presence/media/voice so
     // the newcomer sets localAdmitted before our initial room packets arrive.
@@ -1773,8 +1791,8 @@ export class GroupRoomManager {
     await this.admissionAction?.send(
       {
         kind: 'sync',
-        commands: this.roles.history,
-        adminAdmissions: this.roles.activeAdminAdmissions(),
+        commands: this.session.roles.history,
+        adminAdmissions: this.session.roles.activeAdminAdmissions(),
       },
       { target: peerId },
     );
@@ -1783,19 +1801,19 @@ export class GroupRoomManager {
 
   private async issueAdminAdmission(peerId: string): Promise<void> {
     if (this.previewOnly) return;
-    if (!this.authority || !this.chatAuth || !this.localAdmitted) return;
+    if (!this.session.authority || !this.chatAuth || !this.session.localAdmitted) return;
     const key = peerId === selfId ? this.chatAuth.publicKey : this.chatAuth.getKnownKey(peerId);
-    const grant = this.roles.adminGrant(this.chatAuth.publicKey);
-    if (!key || !grant || this.roles.bannedKeys.has(key)) return;
-    const admission = await this.authority.signAdminAdmission(peerId, key, grant);
-    this.roles.adminAdmissions.set(peerId, admission);
+    const grant = this.session.roles.adminGrant(this.chatAuth.publicKey);
+    if (!key || !grant || this.session.roles.bannedKeys.has(key)) return;
+    const admission = await this.session.authority.signAdminAdmission(peerId, key, grant);
+    this.session.roles.adminAdmissions.set(peerId, admission);
     await this.admissionAction?.send({ kind: 'admin-admit', admission });
     if (peerId !== selfId) {
       await this.admissionAction?.send(
         {
           kind: 'sync',
-          commands: this.roles.history,
-          adminAdmissions: this.roles.activeAdminAdmissions(),
+          commands: this.session.roles.history,
+          adminAdmissions: this.session.roles.activeAdminAdmissions(),
         },
         { target: peerId },
       );
@@ -1815,11 +1833,11 @@ export class GroupRoomManager {
     )
       return;
     const selfKey = this.chatAuth?.publicKey;
-    const selfAdmit = selfKey ? this.roles.latestAdmission(selfId, selfKey) : undefined;
+    const selfAdmit = selfKey ? this.session.roles.latestAdmission(selfId, selfKey) : undefined;
     if (selfAdmit) {
       await this.admissionAction.send({ kind: 'command', command: selfAdmit }, { target: targetPeerId });
     } else {
-      const selfAdminAdmit = this.roles.adminAdmissions.get(selfId);
+      const selfAdminAdmit = this.session.roles.adminAdmissions.get(selfId);
       if (selfAdminAdmit) {
         await this.admissionAction.send({ kind: 'admin-admit', admission: selfAdminAdmit }, { target: targetPeerId });
       }
@@ -1828,8 +1846,8 @@ export class GroupRoomManager {
     await this.admissionAction.send(
       {
         kind: 'sync',
-        commands: this.roles.history,
-        adminAdmissions: this.roles.activeAdminAdmissions(),
+        commands: this.session.roles.history,
+        adminAdmissions: this.session.roles.activeAdminAdmissions(),
       },
       { target: targetPeerId },
     );
@@ -1841,49 +1859,55 @@ export class GroupRoomManager {
 
   private async acceptAdminAdmission(admission: AdminAdmission): Promise<void> {
     if (
-      !this.authority ||
+      !this.session.authority ||
       !this.chatAuth ||
-      !(await this.authority.verifyAdminAdmission(admission)) ||
-      this.roles.bannedKeys.has(admission.adminKey) ||
-      this.roles.bannedKeys.has(admission.targetKey)
+      !(await this.session.authority.verifyAdminAdmission(admission)) ||
+      this.session.roles.bannedKeys.has(admission.adminKey) ||
+      this.session.roles.bannedKeys.has(admission.targetKey)
     )
       return;
-    const knownGrant = this.roles.has({ epoch: admission.epoch, sequence: admission.grant.sequence });
+    const knownGrant = this.session.roles.has({ epoch: admission.epoch, sequence: admission.grant.sequence });
     if (!knownGrant) await this.acceptHostCommand(admission.grant);
-    if (this.roles.adminGrant(admission.adminKey)?.sequence !== admission.grant.sequence) return;
+    if (this.session.roles.adminGrant(admission.adminKey)?.sequence !== admission.grant.sequence) return;
     const targetKey =
       admission.targetPeerId === selfId ? this.chatAuth.publicKey : this.chatAuth.getKnownKey(admission.targetPeerId);
     if (!targetKey) {
-      this.roles.adminAdmissions.set(admission.targetPeerId, admission);
+      this.session.roles.adminAdmissions.set(admission.targetPeerId, admission);
       return;
     }
     if (targetKey !== admission.targetKey) return;
-    this.roles.adminAdmissions.set(admission.targetPeerId, admission);
+    this.session.roles.adminAdmissions.set(admission.targetPeerId, admission);
     await this.deliverRelayedAdmission(admission.targetPeerId, { kind: 'admin-admit', admission }, 'admin');
     this.applyAdmittedPeer(admission.targetPeerId, admission.targetKey);
   }
 
   private async persistHostCommands(): Promise<void> {
     if (this.previewOnly) return;
-    if (!this.invite || !this.authority) return;
+    if (!this.session.invite || !this.session.authority) return;
     const record = await savedRooms.get(this.roomId);
-    if (record) await savedRooms.put({ ...record, hostCommands: this.roles.history.slice(-200) });
+    if (record) await savedRooms.put({ ...record, hostCommands: this.session.roles.history.slice(-200) });
   }
 
   private async ensureInitialHostPasswordCommand(): Promise<void> {
-    if (this.previewOnly || !this.authority?.isLocalHost() || !this.password || !this.roles.passwordUnset) return;
-    const command = await this.authority.makeCommand('password', { password: this.password });
-    this.roles.applyPassword(command);
-    this.roles.record(command);
+    if (
+      this.previewOnly ||
+      !this.session.authority?.isLocalHost() ||
+      !this.session.password ||
+      !this.session.roles.passwordUnset
+    )
+      return;
+    const command = await this.session.authority.makeCommand('password', { password: this.session.password });
+    this.session.roles.applyPassword(command);
+    this.session.roles.record(command);
     await this.persistHostCommands();
   }
 
   private async persistRememberedPassword(): Promise<void> {
     if (this.previewOnly) return;
-    if (!this.invite) return;
+    if (!this.session.invite) return;
     const record = await savedRooms.get(this.roomId);
     if (!record) return;
-    const nextPassword = this.password || undefined;
+    const nextPassword = this.session.password || undefined;
     if (record.owned || record.password !== undefined || record.protected !== Boolean(nextPassword)) {
       await savedRooms.put({
         ...record,
@@ -1895,61 +1919,68 @@ export class GroupRoomManager {
 
   private async persistSnapshot(): Promise<void> {
     if (this.previewOnly) return;
-    if (!this.invite) return;
+    if (!this.session.invite) return;
     const record = await savedRooms.get(this.roomId);
     if (record)
       await savedRooms.put({
         ...record,
-        invite: this.invite,
-        name: this.roomName,
+        invite: this.session.invite,
+        name: this.session.roomName,
         customName: savedRoomCustomName(record),
       });
-    this.callbacks?.onInviteChange?.(this.invite, this.roomName);
+    this.callbacks?.onInviteChange?.(this.session.invite, this.session.roomName);
   }
 
   private async publishSnapshot(name: string): Promise<boolean> {
-    if (!this.authority?.isLocalHost() || !this.chatAuth || !this.rootKey || !validRoomName(name)) return false;
-    const revision = this.authority.nextSnapshotRevision();
+    if (!this.session.authority?.isLocalHost() || !this.chatAuth || !this.session.rootKey || !validRoomName(name))
+      return false;
+    const revision = this.session.authority.nextSnapshotRevision();
     const snapshot = await signRoomInvite(
       {
-        version: this.snapshot?.version ?? 4,
+        version: this.session.snapshot?.version ?? 4,
         roomId: this.roomId,
-        rootKey: this.rootKey,
+        rootKey: this.session.rootKey,
         name,
-        epoch: this.authority.epoch,
+        epoch: this.session.authority.epoch,
         revision,
-        adminKeys: this.roles.activeAdminKeys(),
-        authorityChain: this.authority.history(),
-        ...(this.snapshot?.connection ? { connection: this.snapshot.connection } : {}),
+        adminKeys: this.session.roles.activeAdminKeys(),
+        authorityChain: this.session.authority.history(),
+        ...(this.session.snapshot?.connection ? { connection: this.session.snapshot.connection } : {}),
       },
       this.chatAuth,
     );
-    this.snapshot = snapshot;
-    this.roomName = name;
-    this.invite = formatRoomInvite(snapshot);
+    this.session.snapshot = snapshot;
+    this.session.roomName = name;
+    this.session.invite = formatRoomInvite(snapshot);
     await this.persistSnapshot();
-    this.sendRoomAction(this.inviteAction, { invite: this.invite });
+    this.sendRoomAction(this.inviteAction, { invite: this.session.invite });
     this.notifyPeersUpdate();
     return true;
   }
 
   private async acceptSnapshot(value: string): Promise<void> {
-    if (!this.authority || !this.rootKey || typeof value !== 'string' || value.length > 30010) return;
+    if (!this.session.authority || !this.session.rootKey || typeof value !== 'string' || value.length > 30010) return;
     const candidate = await verifyRoomInvite(value);
-    if (!candidate || candidate.version === 3 || candidate.roomId !== this.roomId || candidate.rootKey !== this.rootKey)
+    if (
+      !candidate ||
+      candidate.version === 3 ||
+      candidate.roomId !== this.roomId ||
+      candidate.rootKey !== this.session.rootKey
+    )
       return;
     // Renaming and role changes cannot silently move an active room to another endpoint/mode.
-    if (JSON.stringify(candidate.connection) !== JSON.stringify(this.snapshot?.connection)) return;
-    if (this.snapshot && compareRoomInvites(candidate, this.snapshot) <= 0) return;
-    const knownChain = this.authority.history();
-    if (candidate.epoch < this.authority.epoch || !isAuthorityChainPrefix(knownChain, candidate.authorityChain)) return;
-    if (!(await this.authority.importChain(candidate.authorityChain))) return;
-    this.authority.observeRevision(candidate.revision);
-    this.snapshot = candidate;
-    this.invite = value;
-    this.roomName = candidate.name;
-    if (this.isRoomAdmin() && !this.localAdmitted) {
-      this.localAdmitted = true;
+    if (JSON.stringify(candidate.connection) !== JSON.stringify(this.session.snapshot?.connection)) return;
+    if (this.session.snapshot && compareRoomInvites(candidate, this.session.snapshot) <= 0) return;
+    const knownChain = this.session.authority.history();
+    if (candidate.epoch < this.session.authority.epoch || !isAuthorityChainPrefix(knownChain, candidate.authorityChain))
+      return;
+    if (!(await this.session.authority.importChain(candidate.authorityChain))) return;
+    this.session.authority.observeRevision(candidate.revision);
+    this.session.snapshot = candidate;
+    this.session.invite = value;
+    this.session.roomName = candidate.name;
+    if (this.isRoomAdmin() && !this.session.localAdmitted) {
+      this.session.localAdmitted = true;
       await this.issueAdminAdmission(selfId);
     }
     this.syncHostRole();
@@ -1962,21 +1993,24 @@ export class GroupRoomManager {
   }
 
   private async sendAuthoritySummary(peerId?: string): Promise<void> {
-    if (!this.authority || !this.localAdmitted || !this.admissionAction) return;
+    if (!this.session.authority || !this.session.localAdmitted || !this.admissionAction) return;
     const targets = peerId ? [peerId] : this.admittedTargets();
-    const fingerprint = await roomStateFingerprint(this.authority.epoch, this.roles.history);
+    const fingerprint = await roomStateFingerprint(this.session.authority.epoch, this.session.roles.history);
     for (const target of targets) {
       const key = this.chatAuth?.getKnownKey(target);
-      if (!key || this.admittedPeers.get(target) !== key) continue;
-      await this.admissionAction.send({ kind: 'summary', epoch: this.authority.epoch, fingerprint }, { target });
-      if (this.snapshot && this.invite) {
-        await this.inviteAction?.send({ invite: this.invite }, { target });
+      if (!key || this.session.admittedPeers.get(target) !== key) continue;
+      await this.admissionAction.send(
+        { kind: 'summary', epoch: this.session.authority.epoch, fingerprint },
+        { target },
+      );
+      if (this.session.snapshot && this.session.invite) {
+        await this.inviteAction?.send({ invite: this.session.invite }, { target });
       }
     }
   }
 
   private async acceptHostCommands(commands: HostCommand[], silent = false): Promise<void> {
-    if (!this.authority || commands.length === 0) return;
+    if (!this.session.authority || commands.length === 0) return;
     let historyAdded = false;
     let peersUpdated = false;
     let selfAdmitted = false;
@@ -2001,11 +2035,11 @@ export class GroupRoomManager {
       this.incoming.flushPending();
       this.flushPendingVoiceStreams();
       for (const peerId of this.peerTracker.directConnectedPeers) {
-        if (this.admittedPeers.has(peerId)) announcedTargets.add(peerId);
+        if (this.session.admittedPeers.has(peerId)) announcedTargets.add(peerId);
       }
     }
     for (const peerId of announcedTargets) {
-      if (this.admittedPeers.has(peerId)) this.announceToPeer(peerId);
+      if (this.session.admittedPeers.has(peerId)) this.announceToPeer(peerId);
     }
     if (peersUpdated || selfAdmitted || announcedTargets.size > 0) {
       this.notifyPeersUpdate();
@@ -2032,13 +2066,13 @@ export class GroupRoomManager {
     admittedPeerId?: string;
     admittedKey?: string;
   } | null> {
-    if (!this.authority || !(await this.authority.verifyCommand(command))) return null;
+    if (!this.session.authority || !(await this.session.authority.verifyCommand(command))) return null;
     let historyAdded = false;
     let peersUpdated = false;
     let selfAdmitted = false;
     let admittedPeerId: string | undefined;
     let admittedKey: string | undefined;
-    if (this.roles.record(command)) {
+    if (this.session.roles.record(command)) {
       historyAdded = true;
       if (!batch) void this.persistHostCommands();
     }
@@ -2058,24 +2092,24 @@ export class GroupRoomManager {
       peersUpdated = true;
     } else if (command.kind === 'admin' && command.targetKey) {
       if (command.targetKey === this.chatAuth?.publicKey && this.isRoomAdmin()) {
-        this.localAdmitted = true;
+        this.session.localAdmitted = true;
         this.callbacks?.onStatusChange('Administrador conectado');
       }
       peersUpdated = true;
       if (!batch) this.notifyPeersUpdate();
     } else if (command.kind === 'revoke-admin' && command.targetKey) {
-      this.roles.dropAdmissionsBy(command.targetKey);
+      this.session.roles.dropAdmissionsBy(command.targetKey);
       peersUpdated = true;
       if (!batch) this.notifyPeersUpdate();
     } else if (
       command.kind === 'password' &&
       typeof command.password === 'string' &&
-      this.roles.applyPassword(command)
+      this.session.roles.applyPassword(command)
     ) {
-      this.password = command.password;
+      this.session.password = command.password;
       if (!silent) {
         void this.persistRememberedPassword();
-        this.callbacks?.onPasswordChange?.(this.password, 'Anfitrião');
+        this.callbacks?.onPasswordChange?.(this.session.password, 'Anfitrião');
       }
     }
     return { historyAdded, peersUpdated, selfAdmitted, admittedPeerId, admittedKey };
@@ -2193,7 +2227,7 @@ export class GroupRoomManager {
     this.inviteAction = this.room.makeAction('room_invite_sync');
     this.inviteAction.onMessage = async (data: { invite?: string }, meta: { peerId: string }) => {
       if (!data || typeof data.invite !== 'string' || !this.chatAuth?.getKnownKey(meta.peerId)) return;
-      if (this.shortLookup && this.previewOnly && !this.rootKey) {
+      if (this.shortLookup && this.previewOnly && !this.session.rootKey) {
         if (this.bootstrapPending) return;
         this.bootstrapPending = true;
         try {
@@ -2207,15 +2241,19 @@ export class GroupRoomManager {
           }
           if (saved && parseRoomInvite(saved.invite)?.rootKey !== candidate.rootKey) return;
           const authority = new RoomAuthority(this.roomId, candidate.rootKey, this.chatAuth);
-          if (!(await authority.importChain(candidate.authorityChain)) || this.room !== boundRoom || this.rootKey)
+          if (
+            !(await authority.importChain(candidate.authorityChain)) ||
+            this.room !== boundRoom ||
+            this.session.rootKey
+          )
             return;
           authority.observeRevision(candidate.revision);
-          this.rootKey = candidate.rootKey;
-          this.guestInOwnedRoom = Boolean(saved?.owned);
-          this.authority = authority;
-          this.snapshot = candidate;
-          this.invite = data.invite;
-          this.roomName = candidate.name;
+          this.session.rootKey = candidate.rootKey;
+          this.session.guestInOwnedRoom = Boolean(saved?.owned);
+          this.session.authority = authority;
+          this.session.snapshot = candidate;
+          this.session.invite = data.invite;
+          this.session.roomName = candidate.name;
           this.requestPreview();
         } finally {
           this.bootstrapPending = false;
@@ -2241,14 +2279,14 @@ export class GroupRoomManager {
       const key = this.chatAuth?.getKnownKey(meta.peerId);
       if (
         !key ||
-        this.roles.bannedKeys.has(key) ||
+        this.session.roles.bannedKeys.has(key) ||
         !this.chatAuth ||
         !data ||
         typeof data.nonce !== 'string' ||
         !/^[0-9a-f-]{36}$/.test(data.nonce)
       )
         return;
-      if (data.kind === 'request' && !this.previewOnly && this.localAdmitted) {
+      if (data.kind === 'request' && !this.previewOnly && this.session.localAdmitted) {
         const now = Date.now();
         if (now - (this.previewRequests.get(meta.peerId) ?? 0) < 1500) return;
         this.previewRequests.set(meta.peerId, now);
@@ -2259,15 +2297,15 @@ export class GroupRoomManager {
             .filter(
               (peer) =>
                 peer.id !== meta.peerId &&
-                this.isAdmittedPeer(peer.id) &&
+                this.session.isAdmittedPeer(peer.id) &&
                 this.announcedPeerNames.has(peer.id) &&
                 Boolean(this.room?.getPeers?.()[peer.id]),
             )
             .map((peer) => ({ id: peer.id, name: peer.username, local: false })),
         ].slice(0, 64);
         const preview: RoomPreview = {
-          name: this.roomName,
-          protected: Boolean(this.password),
+          name: this.session.roomName,
+          protected: Boolean(this.session.password),
           participants: await Promise.all(
             people.map(async (person) => ({
               id: person.id,
@@ -2279,7 +2317,7 @@ export class GroupRoomManager {
         };
         const signature = await this.chatAuth.signControl('room-preview', [data.nonce, preview]);
         const membership = this.chatAuth.publicKey
-          ? this.roles.latestAdmission(selfId, this.chatAuth.publicKey, this.authority?.epoch)
+          ? this.session.roles.latestAdmission(selfId, this.chatAuth.publicKey, this.session.authority?.epoch)
           : undefined;
         if (this.room === boundRoom)
           await this.previewAction.send(
@@ -2289,42 +2327,44 @@ export class GroupRoomManager {
               preview,
               signature,
               membership,
-              adminMembership: this.roles.adminAdmissions.get(selfId),
-              canAdmit: Boolean(this.authority?.isLocalHost() || this.isRoomAdmin()),
+              adminMembership: this.session.roles.adminAdmissions.get(selfId),
+              canAdmit: Boolean(this.session.authority?.isLocalHost() || this.isRoomAdmin()),
             },
             { target: meta.peerId },
           );
       } else if (
         data.kind === 'response' &&
-        (this.previewOnly || (!this.localAdmitted && !this.admissionDenied)) &&
+        (this.previewOnly || (!this.session.localAdmitted && !this.admissionDenied)) &&
         data.nonce === this.previewNonce &&
         validRoomPreview(data.preview) &&
         typeof data.signature === 'string' &&
         (await this.chatAuth.verifyControl('room-preview', [data.nonce, data.preview], data.signature, key))
       ) {
         let member =
-          this.authority?.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId) || this.isAdmittedPeer(meta.peerId);
+          this.session.authority?.isPeerHost(meta.peerId) ||
+          this.isPeerAdmin(meta.peerId) ||
+          this.session.isAdmittedPeer(meta.peerId);
         if (
           !member &&
           data.membership?.kind === 'admit' &&
           data.membership.targetPeerId === meta.peerId &&
           data.membership.targetKey === key &&
-          (await this.authority?.verifyCommand(data.membership))
+          (await this.session.authority?.verifyCommand(data.membership))
         )
           member = true;
         if (
           !member &&
           data.adminMembership?.targetPeerId === meta.peerId &&
           data.adminMembership.targetKey === key &&
-          (await this.authority?.verifyAdminAdmission(data.adminMembership))
+          (await this.session.authority?.verifyAdminAdmission(data.adminMembership))
         )
           member = true;
         if (this.room === boundRoom && member) {
-          this.admittedPeers.set(meta.peerId, key);
+          this.session.admittedPeers.set(meta.peerId, key);
           this.shortLookupReady = true;
           this.verifiedPreviewCanAdmit.set(
             meta.peerId,
-            Boolean(data.canAdmit || this.authority?.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)),
+            Boolean(data.canAdmit || this.session.authority?.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)),
           );
           this.verifiedPreviewByResponder.set(
             meta.peerId,
@@ -2333,7 +2373,7 @@ export class GroupRoomManager {
               .map((person) => ({ id: person.id, username: person.name, color: person.color })),
           );
           this.callbacks?.onPreview?.(data.preview, meta.peerId);
-          if (!this.previewOnly && !this.localAdmitted) {
+          if (!this.previewOnly && !this.session.localAdmitted) {
             // Signed preview rosters aid rendezvous only; every edge still needs identity and admission.
             for (const person of data.preview.participants) {
               if (
@@ -2383,7 +2423,7 @@ export class GroupRoomManager {
         data.key &&
         data.signature &&
         this.pendingChallenges.get(meta.peerId) === data.nonce &&
-        !this.roles.bannedKeys.has(data.key) &&
+        !this.session.roles.bannedKeys.has(data.key) &&
         (await this.chatAuth.verifyControl(
           'identity',
           [this.roomId, meta.peerId, data.nonce],
@@ -2399,19 +2439,19 @@ export class GroupRoomManager {
         this.pendingChallenges.delete(meta.peerId);
         logDiagnostic('INFO', 'p2p.admission', 'Peer identity proof verified', {
           peer: meta.peerId.slice(0, 6),
-          isHost: Boolean(this.authority?.isPeerHost(meta.peerId)),
+          isHost: Boolean(this.session.authority?.isPeerHost(meta.peerId)),
           isAdmin: this.isPeerAdmin(meta.peerId),
         });
-        if (this.invite && this.snapshot && this.isLivePeerTarget(meta.peerId)) {
-          await this.inviteAction?.send({ invite: this.invite }, { target: meta.peerId });
+        if (this.session.invite && this.session.snapshot && this.isLivePeerTarget(meta.peerId)) {
+          await this.inviteAction?.send({ invite: this.session.invite }, { target: meta.peerId });
         }
         this.syncHostRole();
         if (this.previewOnly) {
           this.requestPreview();
           return;
         }
-        if (this.authority?.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
-          this.admittedPeers.set(meta.peerId, data.key);
+        if (this.session.authority?.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
+          this.session.admittedPeers.set(meta.peerId, data.key);
         }
         const deferredAdmin = this.pendingAdminAdmissions.get(meta.peerId);
         if (deferredAdmin) {
@@ -2419,41 +2459,41 @@ export class GroupRoomManager {
           if (
             deferredAdmin.adminKey === data.key ||
             deferredAdmin.targetKey === data.key ||
-            this.authority?.isPeerHost(meta.peerId) ||
+            this.session.authority?.isPeerHost(meta.peerId) ||
             this.isPeerAdmin(meta.peerId) ||
-            this.admittedPeers.get(meta.peerId) === data.key
+            this.session.admittedPeers.get(meta.peerId) === data.key
           ) {
             await this.acceptAdminAdmission(deferredAdmin);
           }
         }
-        const pendingAdminAdmission = this.roles.adminAdmissions.get(meta.peerId);
+        const pendingAdminAdmission = this.session.roles.adminAdmissions.get(meta.peerId);
         if (pendingAdminAdmission) await this.acceptAdminAdmission(pendingAdminAdmission);
         if (
-          this.localAdmitted &&
+          this.session.localAdmitted &&
           this.isLivePeerTarget(meta.peerId) &&
           (this.isRoomAdmin() ||
-            this.authority?.isPeerHost(meta.peerId) ||
+            this.session.authority?.isPeerHost(meta.peerId) ||
             this.isPeerAdmin(meta.peerId) ||
-            this.admittedPeers.get(meta.peerId) === data.key)
+            this.session.admittedPeers.get(meta.peerId) === data.key)
         ) {
-          for (const admission of this.roles.activeAdminAdmissions()) {
+          for (const admission of this.session.roles.activeAdminAdmissions()) {
             await this.admissionAction?.send({ kind: 'admin-admit', admission }, { target: meta.peerId });
           }
         }
-        if (this.admittedPeers.get(meta.peerId) === data.key) this.announceToPeer(meta.peerId);
-        if (this.admittedPeers.get(meta.peerId) === data.key && this.isLivePeerTarget(meta.peerId)) {
+        if (this.session.admittedPeers.get(meta.peerId) === data.key) this.announceToPeer(meta.peerId);
+        if (this.session.admittedPeers.get(meta.peerId) === data.key && this.isLivePeerTarget(meta.peerId)) {
           await this.sendAuthoritySummary(meta.peerId);
         }
-        if (this.authority?.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
+        if (this.session.authority?.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
           if (this.isRoomAdmin()) await this.issueAdminAdmission(selfId);
-          if (!this.localAdmitted) await this.requestAdmission(meta.peerId);
-        } else if (this.authority?.isLocalHost() || this.isRoomAdmin()) {
+          if (!this.session.localAdmitted) await this.requestAdmission(meta.peerId);
+        } else if (this.session.authority?.isLocalHost() || this.isRoomAdmin()) {
           if (this.isRoomAdmin()) await this.issueAdminAdmission(selfId);
           if (this.isLivePeerTarget(meta.peerId)) {
             await this.admissionAction?.send({ kind: 'prompt' }, { target: meta.peerId });
           }
         } else if (this.isLivePeerTarget(meta.peerId)) {
-          if (this.localAdmitted && this.findAdmissionRelayTarget()) {
+          if (this.session.localAdmitted && this.findAdmissionRelayTarget()) {
             await this.admissionAction?.send({ kind: 'relay-ready' }, { target: meta.peerId });
           }
           await this.admissionAction?.send({ kind: 'admin-hello-request' }, { target: meta.peerId });
@@ -2471,11 +2511,14 @@ export class GroupRoomManager {
       },
       meta: { peerId: string },
     ) => {
-      if (!this.authority || !data) return;
+      if (!this.session.authority || !data) return;
       if (this.previewOnly && data.kind !== 'request' && data.kind !== 'chain') return;
       if (data.kind === 'request') {
-        await this.authorityAction.send({ kind: 'chain', chain: this.authority.history() }, { target: meta.peerId });
-      } else if (data.kind === 'chain' && data.chain && (await this.authority.importChain(data.chain))) {
+        await this.authorityAction.send(
+          { kind: 'chain', chain: this.session.authority.history() },
+          { target: meta.peerId },
+        );
+      } else if (data.kind === 'chain' && data.chain && (await this.session.authority.importChain(data.chain))) {
         if (this.room !== boundRoom) return;
         this.syncHostRole();
         if (this.previewOnly) {
@@ -2484,21 +2527,21 @@ export class GroupRoomManager {
         }
         await this.admissionAction?.send({ kind: 'sync-request' }, { target: meta.peerId });
         for (const peerId of this.peerTracker.directConnectedPeers) {
-          if (this.authority.isPeerHost(peerId) || this.isPeerAdmin(peerId)) {
+          if (this.session.authority.isPeerHost(peerId) || this.isPeerAdmin(peerId)) {
             await this.requestAdmission(peerId);
           }
         }
       } else if (data.kind === 'offer' && data.proposal?.nextPeerId === selfId) {
         try {
-          const transfer = await this.authority.acceptTransfer(data.proposal);
+          const transfer = await this.session.authority.acceptTransfer(data.proposal);
           if (this.room === boundRoom) await this.authorityAction.send({ kind: 'commit', transfer });
         } catch {}
       } else if (data.kind === 'commit' && data.transfer) {
-        if ((await this.authority.applyTransfer(data.transfer)) && this.room === boundRoom) {
+        if ((await this.session.authority.applyTransfer(data.transfer)) && this.room === boundRoom) {
           this.syncHostRole();
           if (this.isRoomHost()) {
-            await this.authorityAction.send({ kind: 'chain', chain: this.authority.history() });
-            await this.publishSnapshot(this.roomName);
+            await this.authorityAction.send({ kind: 'chain', chain: this.session.authority.history() });
+            await this.publishSnapshot(this.session.roomName);
             for (const peerId of this.peerTracker.directConnectedPeers) await this.issueAdmission(peerId);
           }
         }
@@ -2522,39 +2565,39 @@ export class GroupRoomManager {
       },
       meta: { peerId: string },
     ) => {
-      if (this.previewOnly || !this.authority || !this.chatAuth || !data) return;
+      if (this.previewOnly || !this.session.authority || !this.chatAuth || !data) return;
       const senderKey = this.chatAuth.getKnownKey(meta.peerId);
       const trustedStateSender = Boolean(
         senderKey &&
-        (this.authority.isPeerHost(meta.peerId) ||
+        (this.session.authority.isPeerHost(meta.peerId) ||
           this.isPeerAdmin(meta.peerId) ||
-          (this.localAdmitted && this.admittedPeers.get(meta.peerId) === senderKey)),
+          (this.session.localAdmitted && this.session.admittedPeers.get(meta.peerId) === senderKey)),
       );
-      if (data.kind === 'request' && (this.authority.isLocalHost() || this.isRoomAdmin())) {
+      if (data.kind === 'request' && (this.session.authority.isLocalHost() || this.isRoomAdmin())) {
         const key = this.chatAuth.getKnownKey(meta.peerId);
-        if (!key || this.roles.bannedKeys.has(key)) return;
-        if (this.authority.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
-          this.admittedPeers.set(meta.peerId, key);
+        if (!key || this.session.roles.bannedKeys.has(key)) return;
+        if (this.session.authority.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
+          this.session.admittedPeers.set(meta.peerId, key);
           return;
         }
-        const returningMember = this.roles.wasAdmitted(key);
-        if (data.password === this.password || returningMember) {
+        const returningMember = this.session.roles.wasAdmitted(key);
+        if (data.password === this.session.password || returningMember) {
           const now = Date.now();
           const previous = this.admissionRequests.get(meta.peerId);
           if (previous !== undefined && now - previous < 1500) return;
           this.admissionRequests.set(meta.peerId, now);
-          if (this.authority.isLocalHost()) await this.issueAdmission(meta.peerId);
+          if (this.session.authority.isLocalHost()) await this.issueAdmission(meta.peerId);
           else await this.issueAdminAdmission(meta.peerId);
         } else if (this.isLivePeerTarget(meta.peerId)) {
           await this.admissionAction.send({ kind: 'denied' }, { target: meta.peerId });
         }
       } else if (data.kind === 'prompt') {
-        if (this.authority.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
+        if (this.session.authority.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
           // A host or admin that restarted has forgotten who it admitted and prompts us like
           // a newcomer; an admitted member re-affirms instead of waiting for silence pruning.
-          if (this.localAdmitted) await this.reaffirmAdmission(meta.peerId);
+          if (this.session.localAdmitted) await this.reaffirmAdmission(meta.peerId);
           else await this.requestAdmission(meta.peerId);
-        } else if (!this.localAdmitted && this.isLivePeerTarget(meta.peerId)) {
+        } else if (!this.session.localAdmitted && this.isLivePeerTarget(meta.peerId)) {
           await this.admissionAction.send({ kind: 'admin-hello-request' }, { target: meta.peerId });
         }
       } else if (data.kind === 'admin-hello-request' && this.isRoomAdmin()) {
@@ -2564,13 +2607,13 @@ export class GroupRoomManager {
         }
       } else if (
         data.kind === 'admin-hello-request' &&
-        this.localAdmitted &&
+        this.session.localAdmitted &&
         this.findAdmissionRelayTarget() &&
         this.isLivePeerTarget(meta.peerId)
       ) {
         await this.admissionAction.send({ kind: 'relay-ready' }, { target: meta.peerId });
       } else if (data.kind === 'relay-ready') {
-        if (!this.localAdmitted && !this.admissionDenied && !this.findAdmissionRelayTarget()) {
+        if (!this.session.localAdmitted && !this.admissionDenied && !this.findAdmissionRelayTarget()) {
           await this.sendRelayedAdmissionRequest(meta.peerId);
         }
       } else if (data.kind === 'relay-request') {
@@ -2582,9 +2625,9 @@ export class GroupRoomManager {
           typeof data.targetKey === 'string' && /^04[0-9a-f]{128}$/.test(data.targetKey) ? data.targetKey : null;
         const signature =
           typeof data.signature === 'string' && /^[0-9a-f]{128}$/.test(data.signature) ? data.signature : null;
-        if (!targetPeerId || !targetKey || !signature || this.roles.bannedKeys.has(targetKey)) return;
+        if (!targetPeerId || !targetKey || !signature || this.session.roles.bannedKeys.has(targetKey)) return;
 
-        if (this.authority.isLocalHost() || this.isRoomAdmin()) {
+        if (this.session.authority.isLocalHost() || this.isRoomAdmin()) {
           const relayAllowed = trustedStateSender || (meta.peerId === targetPeerId && senderKey === targetKey);
           if (
             !relayAllowed ||
@@ -2601,8 +2644,8 @@ export class GroupRoomManager {
             });
             return;
           }
-          const returningMember = this.roles.wasAdmitted(targetKey);
-          if ((data.password ?? '') !== this.password && !returningMember) {
+          const returningMember = this.session.roles.wasAdmitted(targetKey);
+          if ((data.password ?? '') !== this.session.password && !returningMember) {
             logDiagnostic('WARN', 'p2p.admission', 'Relayed admission rejected (password required)', {
               targetPeer: targetPeerId.slice(0, 6),
               viaPeer: meta.peerId.slice(0, 6),
@@ -2614,9 +2657,9 @@ export class GroupRoomManager {
           if (previous !== undefined && now - previous < 1500) return;
           this.admissionRequests.set(targetPeerId, now);
 
-          if (this.authority.isLocalHost()) {
-            const command = await this.authority.makeCommand('admit', { targetPeerId, targetKey });
-            this.roles.record(command);
+          if (this.session.authority.isLocalHost()) {
+            const command = await this.session.authority.makeCommand('admit', { targetPeerId, targetKey });
+            this.session.roles.record(command);
             await this.persistHostCommands();
             if (this.isLivePeerTarget(meta.peerId)) {
               await this.admissionAction.send({ kind: 'command', command }, { target: meta.peerId });
@@ -2632,10 +2675,10 @@ export class GroupRoomManager {
               viaPeer: meta.peerId.slice(0, 6),
             });
           } else {
-            const grant = this.roles.adminGrant(this.chatAuth.publicKey);
+            const grant = this.session.roles.adminGrant(this.chatAuth.publicKey);
             if (!grant) return;
-            const admission = await this.authority.signAdminAdmission(targetPeerId, targetKey, grant);
-            this.roles.adminAdmissions.set(targetPeerId, admission);
+            const admission = await this.session.authority.signAdminAdmission(targetPeerId, targetKey, grant);
+            this.session.roles.adminAdmissions.set(targetPeerId, admission);
             if (this.isLivePeerTarget(meta.peerId)) {
               await this.admissionAction.send({ kind: 'admin-admit', admission }, { target: meta.peerId });
             }
@@ -2650,7 +2693,7 @@ export class GroupRoomManager {
               viaPeer: meta.peerId.slice(0, 6),
             });
           }
-        } else if (this.localAdmitted) {
+        } else if (this.session.localAdmitted) {
           if (meta.peerId !== targetPeerId || senderKey !== targetKey) return;
           const now = Date.now();
           const previous = this.admissionRequests.get(targetPeerId);
@@ -2681,35 +2724,38 @@ export class GroupRoomManager {
         }
       } else if (
         data.kind === 'sync-request' &&
-        this.localAdmitted &&
+        this.session.localAdmitted &&
         senderKey &&
-        this.admittedPeers.get(meta.peerId) === senderKey &&
+        this.session.admittedPeers.get(meta.peerId) === senderKey &&
         this.isLivePeerTarget(meta.peerId)
       ) {
         await this.admissionAction.send(
           {
             kind: 'sync',
-            commands: this.roles.history,
-            adminAdmissions: this.roles.activeAdminAdmissions(),
+            commands: this.session.roles.history,
+            adminAdmissions: this.session.roles.activeAdminAdmissions(),
           },
           { target: meta.peerId },
         );
       } else if (
         data.kind === 'summary' &&
         trustedStateSender &&
-        this.localAdmitted &&
+        this.session.localAdmitted &&
         Number.isSafeInteger(data.epoch) &&
         typeof data.fingerprint === 'string' &&
         /^[0-9a-f]{64}$/.test(data.fingerprint)
       ) {
-        const localFingerprint = await roomStateFingerprint(this.authority.epoch, this.roles.history);
-        if (data.epoch !== this.authority.epoch || data.fingerprint !== localFingerprint) {
-          await this.authorityAction?.send({ kind: 'chain', chain: this.authority.history() }, { target: meta.peerId });
+        const localFingerprint = await roomStateFingerprint(this.session.authority.epoch, this.session.roles.history);
+        if (data.epoch !== this.session.authority.epoch || data.fingerprint !== localFingerprint) {
+          await this.authorityAction?.send(
+            { kind: 'chain', chain: this.session.authority.history() },
+            { target: meta.peerId },
+          );
           await this.admissionAction.send(
             {
               kind: 'sync',
-              commands: this.roles.history,
-              adminAdmissions: this.roles.activeAdminAdmissions(),
+              commands: this.session.roles.history,
+              adminAdmissions: this.session.roles.activeAdminAdmissions(),
             },
             { target: meta.peerId },
           );
@@ -2740,14 +2786,14 @@ export class GroupRoomManager {
         ) {
           await this.acceptAdminAdmission(data.admission);
           if (data.admission.targetPeerId === meta.peerId && this.isPeerAdmin(meta.peerId)) {
-            if (!this.localAdmitted) await this.requestAdmission(meta.peerId);
+            if (!this.session.localAdmitted) await this.requestAdmission(meta.peerId);
           }
         }
       } else if (
         data.kind === 'denied' &&
-        !this.localAdmitted &&
+        !this.session.localAdmitted &&
         !this.admissionDenied &&
-        (this.authority.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId))
+        (this.session.authority.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId))
       ) {
         this.admissionDenied = true;
         this.callbacks?.onStatusChange('Senha incorreta para esta sala');
@@ -2757,12 +2803,15 @@ export class GroupRoomManager {
     // 0. Setup Live Room Password Sync Action
     this.passwordAction = this.room.makeAction('room_password_sync');
     this.passwordAction.onMessage = (data: { newPassword?: string }, meta: { peerId: string }) => {
-      if (this.authority) return;
+      if (this.session.authority) return;
       if (meta.peerId !== this.peerTracker.getHostPeerId(selfId, this.myJoinedAt, this.isCreator)) return;
       if (data && typeof data.newPassword === 'string' && data.newPassword.length <= 128) {
-        this.password = data.newPassword.trim();
+        this.session.password = data.newPassword.trim();
         if (this.callbacks?.onPasswordChange) {
-          this.callbacks.onPasswordChange(this.password, this.peerTracker.getUsername(meta.peerId) || 'Participante');
+          this.callbacks.onPasswordChange(
+            this.session.password,
+            this.peerTracker.getUsername(meta.peerId) || 'Participante',
+          );
         }
       }
     };
@@ -2796,12 +2845,7 @@ export class GroupRoomManager {
     this.profileAction = this.room.makeAction('profile_image_v1');
     this.profileTransfer = new ProfileTransfer(
       (packet, peerId) => this.sendProfilePayload(packet, peerId),
-      (peerId) =>
-        Boolean(
-          this.room &&
-          this.peerTracker.isVerified(peerId) &&
-          (!this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId))),
-        ),
+      (peerId) => Boolean(this.room && this.peerTracker.isVerified(peerId) && this.session.mayExchange(peerId)),
       profileImages,
       (peer) => this.binaryPeers.has(peer),
     );
@@ -2812,12 +2856,7 @@ export class GroupRoomManager {
     this.bannerAction = this.room.makeAction('profile_banner_v1');
     this.bannerTransfer = new ProfileTransfer(
       (packet, peerId) => this.sendProfilePayload(packet, peerId, true),
-      (peerId) =>
-        Boolean(
-          this.room &&
-          this.peerTracker.isVerified(peerId) &&
-          (!this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId))),
-        ),
+      (peerId) => Boolean(this.room && this.peerTracker.isVerified(peerId) && this.session.mayExchange(peerId)),
       profileBanners,
       (peer) => this.binaryPeers.has(peer),
     );
@@ -2934,7 +2973,7 @@ export class GroupRoomManager {
       this.peerTracker.addPeer(
         peerId,
         newName,
-        this.authority ? this.authority.isPeerHost(peerId) : Boolean(data.isCreator),
+        this.session.authority ? this.session.authority.isPeerHost(peerId) : Boolean(data.isCreator),
         data.joinedAt,
         platform,
       );
@@ -2949,7 +2988,7 @@ export class GroupRoomManager {
             username: suppliedName,
             connectionState: 'connected',
             joinedAt: this.peerTracker.getJoinedAt(peerId) || Date.now(),
-            isCreator: this.authority ? this.authority.isPeerHost(peerId) : Boolean(data.isCreator),
+            isCreator: this.session.authority ? this.session.authority.isPeerHost(peerId) : Boolean(data.isCreator),
             platform,
           });
           // A signed history may arrive before the sender's role/name presence.
@@ -2960,11 +2999,7 @@ export class GroupRoomManager {
           // Reply once with our own presence/media/voice so a newcomer whose admission
           // finished milliseconds after our initial announce sees us immediately without
           // waiting for the 2-second heartbeat.
-          if (
-            !this.previewOnly &&
-            this.isLivePeerTarget(peerId) &&
-            (!this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId)))
-          ) {
+          if (!this.previewOnly && this.isLivePeerTarget(peerId) && this.session.mayExchange(peerId)) {
             try {
               this.presenceAction?.send(this.buildPresencePayload(), { target: peerId });
             } catch {}
@@ -3023,7 +3058,7 @@ export class GroupRoomManager {
     // 4. Setup Stream Status Action (Screen share toggle bug fix & stream recovery protocol)
     this.mediaEncoderAction = this.room.makeAction('media_encoder_v1');
     this.mediaEncoderAction.onMessage = (data: { mediaId?: unknown; encoder?: unknown }, meta: { peerId: string }) => {
-      if (this.authority && !this.isAdmittedPeer(meta.peerId)) return;
+      if (this.session.authority && !this.session.isAdmittedPeer(meta.peerId)) return;
       this.mediaStats.receiveEncoder(meta.peerId, data);
     };
 
@@ -3447,7 +3482,7 @@ export class GroupRoomManager {
       } else if (
         data.target &&
         data.origin === meta.peerId &&
-        (this.peerTracker.hasPeer(data.target) || this.isAdmittedPeer(data.target)) &&
+        (this.peerTracker.hasPeer(data.target) || this.session.isAdmittedPeer(data.target)) &&
         this.isLivePeerTarget(data.target)
       ) {
         try {
@@ -3492,7 +3527,7 @@ export class GroupRoomManager {
       permitted: (peerId, descriptor) =>
         this.room === boundRoom &&
         this.peerTracker.isVerified(peerId) &&
-        (!this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId))) &&
+        this.session.mayExchange(peerId) &&
         (!descriptor ||
           !!this.incoming.descriptors
             .get(peerId)
@@ -3563,7 +3598,7 @@ export class GroupRoomManager {
         if (this.room !== boundRoom) return;
         if (!this.peerTracker.isVerified(args[1]?.peerId)) return;
         if (
-          (this.authority || this.shortLookup) &&
+          (this.session.authority || this.shortLookup) &&
           ![
             this.identityAction,
             this.authorityAction,
@@ -3575,9 +3610,9 @@ export class GroupRoomManager {
           const peerId = args[1]?.peerId;
           if (
             this.previewOnly ||
-            !this.localAdmitted ||
+            !this.session.localAdmitted ||
             !this.chatAuth?.getKnownKey(peerId) ||
-            this.admittedPeers.get(peerId) !== this.chatAuth.getKnownKey(peerId)
+            this.session.admittedPeers.get(peerId) !== this.chatAuth.getKnownKey(peerId)
           )
             return;
         }
@@ -3627,7 +3662,7 @@ export class GroupRoomManager {
         signalingManager.reannounce(this.signalingTopic, peerId);
       }
 
-      if (this.authority || this.shortLookup) {
+      if (this.session.authority || this.shortLookup) {
         this.sendIdentityChallenge(peerId);
         this.authorityAction?.send({ kind: 'request' }, { target: peerId });
         this.admissionAction?.send({ kind: 'sync-request' }, { target: peerId });
@@ -3737,7 +3772,7 @@ export class GroupRoomManager {
   private recoverVoiceFromReceivers(peerId: string): boolean {
     if (this.previewOnly || !this.room || this.hasLiveRemoteVoiceStream(peerId)) return false;
     if (!this.peerTracker.isVerified(peerId)) return false;
-    if (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId))) return false;
+    if (!this.session.mayExchange(peerId)) return false;
     const expectedTrackId = this.remoteVoiceTrackIds.get(peerId);
     if (!expectedTrackId) return false;
 
@@ -3794,7 +3829,7 @@ export class GroupRoomManager {
             return;
           }
           if (!this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
-          if (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId))) return;
+          if (!this.session.mayExchange(peerId)) return;
           this.lastVoiceRecoveryRequest.set(peerId, Date.now());
           logDiagnostic('WARN', 'voice.p2p', 'Requesting remote voice stream recovery', {
             peer: peerId.slice(0, 6),
@@ -3831,10 +3866,7 @@ export class GroupRoomManager {
     source: 'trystero' | 'pending-flush' | 'receiver-fallback' | 'addtrack' = 'trystero',
   ): void {
     if (this.previewOnly) return;
-    if (
-      !this.peerTracker.isVerified(peerId) ||
-      (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId)))
-    ) {
+    if (!this.peerTracker.isVerified(peerId) || !this.session.mayExchange(peerId)) {
       // Buffer voice tracks that arrive before admission/verification completes so Trystero's
       // one-shot track emission is never permanently lost.
       this.pendingVoiceStreams.set(peerId, stream);
@@ -3842,8 +3874,8 @@ export class GroupRoomManager {
         peer: peerId.slice(0, 6),
         source,
         verified: this.peerTracker.isVerified(peerId),
-        localAdmitted: this.localAdmitted,
-        peerAdmitted: this.isAdmittedPeer(peerId),
+        localAdmitted: this.session.localAdmitted,
+        peerAdmitted: this.session.isAdmittedPeer(peerId),
       });
       return;
     }
@@ -3873,8 +3905,8 @@ export class GroupRoomManager {
       !this.peerTracker.isVerified(peerId) &&
       this.indirectPeerReports.has(peerId) &&
       !this.previewOnly &&
-      this.localAdmitted &&
-      (!this.authority || this.isAdmittedPeer(peerId))
+      this.session.localAdmitted &&
+      (!this.session.authority || this.session.isAdmittedPeer(peerId))
     ) {
       try {
         this.presenceAction?.send(this.buildPresencePayload(), { target: peerId });
@@ -3923,7 +3955,7 @@ export class GroupRoomManager {
   private syncVoiceWithPeer(peerId: string): void {
     if (!this.room || this.previewOnly) return;
     if (!this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
-    if (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId))) return;
+    if (!this.session.mayExchange(peerId)) return;
     if (this.localVoiceState.inVoice) {
       try {
         this.voiceAction?.send(this.buildVoiceStatePayload(), { target: peerId });
@@ -3953,7 +3985,7 @@ export class GroupRoomManager {
     const stream = this.localVoiceStream;
     if (!room || !stream || !this.localVoiceState.inVoice) return;
     if (!this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
-    if (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId))) return;
+    if (!this.session.mayExchange(peerId)) return;
     const liveTracks = stream.getAudioTracks().filter((track) => track.readyState !== 'ended');
     if (liveTracks.length === 0) return;
 
@@ -4079,7 +4111,7 @@ export class GroupRoomManager {
     data: unknown,
   ): void {
     if (!action || this.previewOnly) return;
-    if (!this.authority) {
+    if (!this.session.authority) {
       const targets = Array.from(this.peerTracker.directConnectedPeers);
       const hasDisconnected = targets.some((peerId) => this.isPeerTransportDisconnected(peerId));
       if (!hasDisconnected) {
@@ -4140,10 +4172,7 @@ export class GroupRoomManager {
         } else if (this.disconnectedPeers.delete(peerId)) {
           this.disconnectedSince.delete(peerId);
           this.lastDisconnectedPing.delete(peerId);
-          if (
-            this.isLivePeerTarget(peerId) &&
-            (!this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId)))
-          ) {
+          if (this.isLivePeerTarget(peerId) && this.session.mayExchange(peerId)) {
             try {
               this.presenceAction?.send(this.buildPresencePayload(), { target: peerId });
             } catch {}
@@ -4156,7 +4185,7 @@ export class GroupRoomManager {
 
       // A peer may connect before the other side finishes binding its action
       // handlers. Retry the challenge until its key is pinned.
-      if (this.authority && this.chatAuth) {
+      if (this.session.authority && this.chatAuth) {
         for (const peerId of this.peerTracker.directConnectedPeers) {
           if (!this.chatAuth.getKnownKey(peerId) && !this.isPeerTransportDisconnected(peerId)) {
             this.sendIdentityChallenge(peerId);
@@ -4201,7 +4230,7 @@ export class GroupRoomManager {
       if (this.pingAction) {
         this.peerTracker.directConnectedPeers.forEach((pid) => {
           try {
-            if (this.isLivePeerTarget(pid) && (!this.authority || this.admittedTargets().includes(pid))) {
+            if (this.isLivePeerTarget(pid) && (!this.session.authority || this.admittedTargets().includes(pid))) {
               if (this.isPeerTransportDisconnected(pid)) {
                 const lastPing = this.lastDisconnectedPing.get(pid) ?? 0;
                 if (now - lastPing < 6000) return;
@@ -4230,7 +4259,7 @@ export class GroupRoomManager {
       const hasNoDirectPeers = this.peerTracker.directConnectedPeers.size === 0;
       const rumors = this.peerTracker.getPendingRumors();
       const pendingAdmission = Boolean(
-        this.authority && !this.previewOnly && !this.localAdmitted && !this.admissionDenied,
+        this.session.authority && !this.previewOnly && !this.session.localAdmitted && !this.admissionDenied,
       );
       if (pendingAdmission && now - this.lastAdmissionRetry >= 4000) {
         this.lastAdmissionRetry = now;
@@ -4238,7 +4267,7 @@ export class GroupRoomManager {
         const hasDirectAdmitter = Boolean(this.findAdmissionRelayTarget());
         for (const peerId of this.peerTracker.directConnectedPeers) {
           if (!this.isLivePeerTarget(peerId) || !this.chatAuth?.getKnownKey(peerId)) continue;
-          if (this.authority?.isPeerHost(peerId) || this.isPeerAdmin(peerId)) {
+          if (this.session.authority?.isPeerHost(peerId) || this.isPeerAdmin(peerId)) {
             void this.requestAdmission(peerId).catch((error) => console.warn('[Rooms] Admission retry failed:', error));
           } else {
             void Promise.resolve(this.admissionAction?.send({ kind: 'admin-hello-request' }, { target: peerId })).catch(
@@ -4250,7 +4279,7 @@ export class GroupRoomManager {
           }
         }
       }
-      if (this.authority && now - this.lastAuthoritySummary >= 20_000) {
+      if (this.session.authority && now - this.lastAuthoritySummary >= 20_000) {
         this.lastAuthoritySummary = now;
         void this.sendAuthoritySummary().catch((error) =>
           console.warn('[Rooms] Authority reconciliation failed:', error),
@@ -4353,9 +4382,9 @@ export class GroupRoomManager {
       const state = derivePeerLifecycle({
         rumored: rumors.has(peerId),
         transport: this.peerTransportState(peerId),
-        authenticatedRoom: Boolean(this.authority),
+        authenticatedRoom: Boolean(this.session.authority),
         identified: Boolean(this.chatAuth?.getKnownKey(peerId)),
-        admitted: this.isAdmittedPeer(peerId),
+        admitted: this.session.isAdmittedPeer(peerId),
         announced: this.announcedPeerNames.has(peerId),
       });
       const transition = this.peerLifecycle.observe(peerId, state, now);
@@ -4873,7 +4902,7 @@ export class GroupRoomManager {
 
   private getVisibleIndirectReport(peerId: string, now = Date.now()): IndirectPeerReport | null {
     if (this.previewOnly) return null;
-    if (this.authority && !this.localAdmitted) return null;
+    if (this.session.authority && !this.session.localAdmitted) return null;
     const report = this.indirectPeerReports.get(peerId);
     if (!report || now - report.seenAt > 15_000) return null;
     if (this.peerTracker.isVerified(peerId)) {
@@ -4886,17 +4915,17 @@ export class GroupRoomManager {
         return null;
       }
     }
-    if (this.authority) {
+    if (this.session.authority) {
       const candidateKey = report.publicKey ?? this.chatAuth?.getKnownKey(peerId);
-      if (candidateKey && this.roles.bannedKeys.has(candidateKey)) return null;
+      if (candidateKey && this.session.roles.bannedKeys.has(candidateKey)) return null;
       const admittedKey =
-        this.admittedPeers.get(peerId) ??
-        this.roles.adminAdmissions.get(peerId)?.targetKey ??
-        (candidateKey && (candidateKey === this.authority.currentKey || this.hasAdminGrant(candidateKey))
+        this.session.admittedPeers.get(peerId) ??
+        this.session.roles.adminAdmissions.get(peerId)?.targetKey ??
+        (candidateKey && (candidateKey === this.session.authority.currentKey || this.hasAdminGrant(candidateKey))
           ? candidateKey
           : undefined);
       if (admittedKey) {
-        if (this.roles.bannedKeys.has(admittedKey)) return null;
+        if (this.session.roles.bannedKeys.has(admittedKey)) return null;
         if (candidateKey && candidateKey !== admittedKey) return null;
         return report;
       }
@@ -4906,10 +4935,10 @@ export class GroupRoomManager {
   }
 
   public getConnectedPeers(): PeerInfo[] {
-    if (this.authority && !this.localAdmitted && !this.previewOnly) {
+    if (this.session.authority && !this.session.localAdmitted && !this.previewOnly) {
       const waitingPeers = new Map<string, PeerInfo>();
       for (const peer of this.peerTracker.getAllRoomPeers()) {
-        if (this.isAdmittedPeer(peer.id) && this.announcedPeerNames.has(peer.id)) {
+        if (this.session.isAdmittedPeer(peer.id) && this.announcedPeerNames.has(peer.id)) {
           waitingPeers.set(peer.id, {
             ...peer,
             publicKey: this.chatAuth?.getKnownKey(peer.id),
@@ -4927,7 +4956,7 @@ export class GroupRoomManager {
             username: person.username,
             connectionState: this.peerTracker.isVerified(person.id) ? 'connected' : 'connecting',
             joinedAt: this.peerTracker.getJoinedAt(person.id) || Date.now(),
-            isCreator: this.authority.isPeerHost(person.id),
+            isCreator: this.session.authority.isPeerHost(person.id),
             isAdmin: this.isPeerAdmin(person.id),
             platform: this.peerTracker.getPlatform(person.id) || 'desktop',
           });
@@ -4938,7 +4967,7 @@ export class GroupRoomManager {
     const now = Date.now();
     const peersById = new Map<string, PeerInfo>();
     for (const peer of this.peerTracker.getAllRoomPeers()) {
-      if (!this.authority || (this.isAdmittedPeer(peer.id) && this.announcedPeerNames.has(peer.id))) {
+      if (!this.session.authority || (this.session.isAdmittedPeer(peer.id) && this.announcedPeerNames.has(peer.id))) {
         peersById.set(peer.id, {
           ...peer,
           publicKey: this.chatAuth?.getKnownKey(peer.id),
@@ -4951,19 +4980,20 @@ export class GroupRoomManager {
       if (peerId === selfId || peersById.has(peerId)) continue;
       const report = this.getVisibleIndirectReport(peerId, now);
       if (!report) continue;
-      const resolvedKey = this.chatAuth?.getKnownKey(peerId) ?? report.publicKey ?? this.admittedPeers.get(peerId);
+      const resolvedKey =
+        this.chatAuth?.getKnownKey(peerId) ?? report.publicKey ?? this.session.admittedPeers.get(peerId);
       const pcState = (this.room?.getPeers?.()?.[peerId] as RTCPeerConnection | undefined)?.connectionState;
       const hasLiveDirectVoice =
         this.remoteVoiceStreams.has(peerId) &&
         pcState === 'connected' &&
-        (!this.authority || this.isAdmittedPeer(peerId));
+        (!this.session.authority || this.session.isAdmittedPeer(peerId));
       peersById.set(peerId, {
         id: peerId,
         publicKey: resolvedKey,
         username: report.username,
         connectionState: hasLiveDirectVoice ? 'connected' : 'connecting',
         joinedAt: report.joinedAt,
-        isCreator: Boolean(this.authority && resolvedKey && resolvedKey === this.authority.currentKey),
+        isCreator: Boolean(this.session.authority && resolvedKey && resolvedKey === this.session.authority.currentKey),
         isAdmin: Boolean(resolvedKey && this.hasAdminGrant(resolvedKey)),
         platform: report.platform,
         nicknameStyle: this.peerNicknameStyles.get(peerId),
@@ -4988,27 +5018,27 @@ export class GroupRoomManager {
 
   public async updateRoomPassword(newPassword: string): Promise<boolean> {
     if (!this.isRoomHost() || newPassword.length > 128) return false;
-    if (this.authority) {
-      const command = await this.authority.makeCommand('password', { password: newPassword.trim() });
-      this.password = newPassword.trim();
-      this.roles.record(command);
+    if (this.session.authority) {
+      const command = await this.session.authority.makeCommand('password', { password: newPassword.trim() });
+      this.session.password = newPassword.trim();
+      this.session.roles.record(command);
       await this.persistHostCommands();
       await this.persistRememberedPassword();
       for (const peerId of this.admittedTargets()) {
         await this.admissionAction?.send({ kind: 'command', command }, { target: peerId });
       }
-      this.callbacks?.onPasswordChange?.(this.password, this.username);
+      this.callbacks?.onPasswordChange?.(this.session.password, this.username);
       return true;
     }
-    this.password = newPassword.trim();
+    this.session.password = newPassword.trim();
     if (this.passwordAction) {
       this.passwordAction.send({
-        newPassword: this.password,
+        newPassword: this.session.password,
         updatedBy: this.username,
       });
     }
     if (this.callbacks?.onPasswordChange) {
-      this.callbacks.onPasswordChange(this.password, this.username);
+      this.callbacks.onPasswordChange(this.session.password, this.username);
     }
     void this.sendSystemMessage(`Senha alterada por ${this.username}`, 'info', this.username).catch((error) =>
       console.warn('[Chat] Failed to publish password notice:', error),
@@ -5017,51 +5047,51 @@ export class GroupRoomManager {
   }
 
   public async transferOwnership(peerId: string): Promise<boolean> {
-    if (!this.authority?.isLocalHost() || !this.chatAuth || !this.isAdmittedPeer(peerId)) return false;
+    if (!this.session.authority?.isLocalHost() || !this.chatAuth || !this.session.isAdmittedPeer(peerId)) return false;
     const key = this.chatAuth.getKnownKey(peerId);
     if (!key) return false;
-    const proposal = await this.authority.proposeTransfer(key, peerId);
+    const proposal = await this.session.authority.proposeTransfer(key, peerId);
     await this.authorityAction?.send({ kind: 'offer', proposal }, { target: peerId });
     return true;
   }
 
   public async setAdministrator(peerId: string, enabled: boolean): Promise<boolean> {
-    if (!this.authority?.isLocalHost() || !this.chatAuth || !this.peerTracker.isVerified(peerId)) return false;
+    if (!this.session.authority?.isLocalHost() || !this.chatAuth || !this.peerTracker.isVerified(peerId)) return false;
     const key = this.chatAuth.getKnownKey(peerId);
-    if (!key || this.admittedPeers.get(peerId) !== key || this.hasAdminGrant(key) === enabled) return false;
-    if (enabled && this.roles.activeAdminKeys().length >= 32) return false;
-    const command = await this.authority.makeCommand(enabled ? 'admin' : 'revoke-admin', {
+    if (!key || this.session.admittedPeers.get(peerId) !== key || this.hasAdminGrant(key) === enabled) return false;
+    if (enabled && this.session.roles.activeAdminKeys().length >= 32) return false;
+    const command = await this.session.authority.makeCommand(enabled ? 'admin' : 'revoke-admin', {
       targetPeerId: peerId,
       targetKey: key,
     });
     await this.acceptHostCommand(command);
     await this.admissionAction?.send({ kind: 'command', command });
-    await this.publishSnapshot(this.roomName);
+    await this.publishSnapshot(this.session.roomName);
     return true;
   }
 
   public async kickPeer(peerId: string): Promise<boolean> {
-    if (!this.authority?.isLocalHost() || !this.chatAuth || !this.peerTracker.isVerified(peerId)) return false;
+    if (!this.session.authority?.isLocalHost() || !this.chatAuth || !this.peerTracker.isVerified(peerId)) return false;
     const key = this.chatAuth.getKnownKey(peerId);
-    if (!key || this.admittedPeers.get(peerId) !== key) return false;
-    const command = await this.authority.makeCommand('kick', { targetPeerId: peerId, targetKey: key });
-    this.roles.record(command);
+    if (!key || this.session.admittedPeers.get(peerId) !== key) return false;
+    const command = await this.session.authority.makeCommand('kick', { targetPeerId: peerId, targetKey: key });
+    this.session.roles.record(command);
     await this.persistHostCommands();
     const rotatedPassword = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, '0'),
     ).join('');
-    this.password = rotatedPassword;
-    if (this.invite) {
+    this.session.password = rotatedPassword;
+    if (this.session.invite) {
       const record = await savedRooms.get(this.roomId);
       if (record) await savedRooms.put({ ...record, protected: true, password: rotatedPassword });
     }
     await this.admissionAction?.send({ kind: 'command', command });
     this.removeKickedPeer(peerId, key);
-    const rotation = await this.authority.makeCommand('password', { password: rotatedPassword });
-    this.roles.record(rotation);
+    const rotation = await this.session.authority.makeCommand('password', { password: rotatedPassword });
+    this.session.roles.record(rotation);
     await this.persistHostCommands();
     for (const remaining of this.peerTracker.directConnectedPeers) {
-      if (this.isAdmittedPeer(remaining)) {
+      if (this.session.isAdmittedPeer(remaining)) {
         await this.admissionAction?.send({ kind: 'command', command: rotation }, { target: remaining });
       }
     }

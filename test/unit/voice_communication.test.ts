@@ -1040,7 +1040,7 @@ test('GroupRoomManager recovers missed remote voice track directly from RTCPeerC
       getPeers: () => ({ 'peer-remote-1': { connection: fakePc } }),
     };
     m.peerTracker.receivePeerExchange('peer-remote-1', true, 'RemoteUser');
-    m.localAdmitted = true;
+    m.session.localAdmitted = true;
 
     // Unrelated trackId must never attach screen-share audio.
     m.remoteVoiceTrackIds.set('peer-remote-1', 'unknown-track');
