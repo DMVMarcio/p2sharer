@@ -1299,6 +1299,15 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   max-width: 270px;
 }
 
+/* Codec lines stay on one row: the implementation, codec and GPU/CPU read as one value. */
+.stream-codec-tooltip {
+  max-width: 360px;
+}
+
+.stream-codec-tooltip .bitrate-tooltip-value {
+  white-space: nowrap;
+}
+
 .bitrate-tooltip-header {
   display: flex;
   align-items: center;

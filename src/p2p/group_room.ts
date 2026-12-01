@@ -90,6 +90,7 @@ import { MediaCoordinator } from './media_coordinator.ts';
 import {
   codecFromNativeEncoder,
   codecFromRtpStats,
+  completeHiddenDecoder,
   sameCodecInfo,
   validCodecInfo,
   type CodecInfo,
@@ -5703,7 +5704,7 @@ export class GroupRoomManager {
       if (timestamp && (!previous || timestamp - previous.at >= 500))
         this.mediaStatsSamples.set(key, { bytes, at: timestamp, nativeFrames });
       if (!slot.isLocal) {
-        result.decoder = browserCodec;
+        result.decoder = await completeHiddenDecoder(browserCodec);
         result.encoder = this.remoteEncoders.get(key) ?? null;
       }
     } catch (error) {

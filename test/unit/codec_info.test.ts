@@ -4,6 +4,7 @@ import {
   codecFromNativeEncoder,
   codecFromRtpStats,
   codecName,
+  completeHiddenDecoder,
   describeImplementation,
   validCodecInfo,
 } from '../../src/core/media/codec_info.ts';
@@ -73,4 +74,40 @@ test('native capture encoders and peer payloads are validated', () => {
   assert.equal(validCodecInfo({ codec: 'MJPEG', implementation: null, hardware: null }), false);
   assert.equal(validCodecInfo({ codec: 'H.264', implementation: '<img src=x>', hardware: true }), false);
   assert.equal(validCodecInfo({ codec: 'H.264', implementation: 'x'.repeat(49), hardware: true }), false);
+});
+
+test('a decoder name withheld by Chromium falls back to the MediaCapabilities hint', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const probes: string[] = [];
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      mediaCapabilities: {
+        decodingInfo: async (config: { video: { contentType: string } }) => {
+          probes.push(config.video.contentType);
+          return { supported: true, powerEfficient: config.video.contentType === 'video/H264' };
+        },
+      },
+    },
+  });
+  try {
+    assert.deepEqual(await completeHiddenDecoder({ codec: 'H.264', implementation: null, hardware: null }), {
+      codec: 'H.264',
+      implementation: 'WebView2',
+      hardware: true,
+    });
+    assert.deepEqual(await completeHiddenDecoder({ codec: 'VP9', implementation: null, hardware: null }), {
+      codec: 'VP9',
+      implementation: 'WebView2',
+      hardware: false,
+    });
+    await completeHiddenDecoder({ codec: 'H.264', implementation: null, hardware: null });
+    assert.deepEqual(probes, ['video/H264', 'video/VP9'], 'each codec is probed once');
+    const reported = { codec: 'AV1', implementation: 'dav1d', hardware: false };
+    assert.equal(await completeHiddenDecoder(reported), reported, 'a reported decoder is kept');
+    assert.equal(await completeHiddenDecoder(null), null);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'navigator', previous);
+    else delete (globalThis as Record<string, unknown>).navigator;
+  }
 });

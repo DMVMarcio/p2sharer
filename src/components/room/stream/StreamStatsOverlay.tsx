@@ -132,7 +132,7 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = ({
   return (
     <div className={`stream-card-stats-hud ${className}`.trim()}>
       <Tooltip
-        tooltipClassName="bitrate-tooltip"
+        tooltipClassName="bitrate-tooltip stream-codec-tooltip"
         onOpenChange={onTooltipOpenChange}
         content={<StreamCodecDetails codecs={codecs} isLocal={isLocal} />}
       >

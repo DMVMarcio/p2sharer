@@ -101,6 +101,47 @@ export function codecFromRtpStats(reports: RTCStatsReport, side: 'encoder' | 'de
   return found;
 }
 
+const WEBRTC_CONTENT_TYPES: Record<string, string> = {
+  'H.264': 'video/H264',
+  HEVC: 'video/H265',
+  AV1: 'video/AV1',
+  VP8: 'video/VP8',
+  VP9: 'video/VP9',
+};
+const decodeCapability = new Map<string, Promise<boolean | null>>();
+
+/**
+ * Whether WebView2 decodes this WebRTC codec on the GPU, from MediaCapabilities. Chromium
+ * hides `decoderImplementation` unless the page is capturing a camera or microphone, while
+ * `powerEfficient` stays available and reports hardware decoding.
+ */
+export function webrtcDecodeIsHardware(codec: string): Promise<boolean | null> {
+  let probe = decodeCapability.get(codec);
+  if (!probe) {
+    const contentType = WEBRTC_CONTENT_TYPES[codec];
+    const capabilities = typeof navigator !== 'undefined' ? navigator.mediaCapabilities : undefined;
+    probe =
+      contentType && capabilities?.decodingInfo
+        ? capabilities
+            .decodingInfo({
+              type: 'webrtc',
+              video: { contentType, width: 1920, height: 1080, bitrate: 8_000_000, framerate: 60 },
+            })
+            .then((info) => (info.supported ? info.powerEfficient : null))
+            .catch(() => null)
+        : Promise.resolve(null);
+    decodeCapability.set(codec, probe);
+  }
+  return probe;
+}
+
+/** Completes a decoder whose implementation Chromium withheld with the platform capability. */
+export async function completeHiddenDecoder(info: CodecInfo | null): Promise<CodecInfo | null> {
+  if (!info || info.implementation !== null) return info;
+  const hardware = info.hardware ?? (await webrtcDecodeIsHardware(info.codec));
+  return { codec: info.codec, implementation: 'WebView2', hardware };
+}
+
 export function codecFromNativeEncoder(identity: unknown): CodecInfo | null {
   if (!identity || typeof identity !== 'object') return null;
   const { kind, codec } = identity as Partial<NativeEncoderIdentity>;
