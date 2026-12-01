@@ -115,6 +115,8 @@ const EDGE_RECOVERY_ANNOUNCE_AFTER_MS = 6000;
 const NETWORK_CHANGE_RECOVERY_WINDOW_MS = 30_000;
 // A directly connected peer still short of presence after this long is reported once.
 const PEER_LIFECYCLE_STUCK_MS = 20_000;
+// A restarted host or admin prompts admitted members once per connection; see reaffirmAdmission.
+const REAFFIRM_ADMISSION_INTERVAL_MS = 10_000;
 
 export interface RoomCallbacks {
   onPreview?: (preview: RoomPreview, peerId: string) => void;
@@ -193,6 +195,7 @@ export class GroupRoomManager {
   private previewNonce = crypto.randomUUID();
   private previewRequests = new Map<string, number>();
   private admissionRequests = new Map<string, number>();
+  private admissionReaffirmed = new Map<string, number>();
   private pendingAdminAdmissions = new Map<string, AdminAdmission>();
   private verifiedPreviewByResponder = new Map<string, Array<{ id: string; username: string; color?: string }>>();
   private verifiedPreviewCanAdmit = new Map<string, boolean>();
@@ -274,6 +277,28 @@ export class GroupRoomManager {
       return;
     }
     if (this.localAdmitted || this.admissionDenied || !this.isLivePeerTarget(peerId)) return;
+    await this.admissionAction?.send({ kind: 'request', password: this.password }, { target: peerId });
+  }
+
+  /**
+   * A peer whose pinned key never gained a role here: not admitted, never announced presence,
+   * not host or admin. Only such a pin may be replaced (see `PeerAuthenticator.repinDirect`).
+   */
+  private isUnadmittedStranger(peerId: string): boolean {
+    return (
+      !this.admittedPeers.has(peerId) &&
+      !this.announcedPeerNames.has(peerId) &&
+      !this.authority?.isPeerHost(peerId) &&
+      !this.isPeerAdmin(peerId)
+    );
+  }
+
+  private async reaffirmAdmission(peerId: string): Promise<void> {
+    if (this.previewOnly || !this.localAdmitted || !this.isLivePeerTarget(peerId)) return;
+    // One re-affirmation per admitter connection is enough; ignore duplicated prompts.
+    const now = Date.now();
+    if (now - (this.admissionReaffirmed.get(peerId) ?? 0) < REAFFIRM_ADMISSION_INTERVAL_MS) return;
+    this.admissionReaffirmed.set(peerId, now);
     await this.admissionAction?.send({ kind: 'request', password: this.password }, { target: peerId });
   }
 
@@ -2392,7 +2417,11 @@ export class GroupRoomManager {
           data.key,
         ))
       ) {
-        if (this.room !== boundRoom || !this.chatAuth.pinDirect(meta.peerId, data.key)) return;
+        if (this.room !== boundRoom) return;
+        if (!this.chatAuth.pinDirect(meta.peerId, data.key)) {
+          if (!this.isUnadmittedStranger(meta.peerId)) return;
+          this.chatAuth.repinDirect(meta.peerId, data.key);
+        }
         this.pendingChallenges.delete(meta.peerId);
         logDiagnostic('INFO', 'p2p.admission', 'Peer identity proof verified', {
           peer: meta.peerId.slice(0, 6),
@@ -2549,7 +2578,10 @@ export class GroupRoomManager {
         }
       } else if (data.kind === 'prompt') {
         if (this.authority.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
-          await this.requestAdmission(meta.peerId);
+          // A host or admin that restarted has forgotten who it admitted and prompts us like
+          // a newcomer; an admitted member re-affirms instead of waiting for silence pruning.
+          if (this.localAdmitted) await this.reaffirmAdmission(meta.peerId);
+          else await this.requestAdmission(meta.peerId);
         } else if (!this.localAdmitted && this.isLivePeerTarget(meta.peerId)) {
           await this.admissionAction.send({ kind: 'admin-hello-request' }, { target: meta.peerId });
         }
@@ -3670,6 +3702,7 @@ export class GroupRoomManager {
       if (this.room !== boundRoom) return;
       this.clearMediaDispatch(peerId);
       this.admissionRequests.delete(peerId);
+      this.admissionReaffirmed.delete(peerId);
       this.announcedPeerNames.delete(peerId);
       const indirectBeforeJoin = this.indirectPeerReports.get(peerId);
       if (indirectBeforeJoin?.wasIndirectBeforeJoin) {
@@ -4617,6 +4650,7 @@ export class GroupRoomManager {
       this.notifyVoiceStatesUpdate();
     }
     this.admissionRequests.delete(peerId);
+    this.admissionReaffirmed.delete(peerId);
     this.pendingAdminAdmissions.delete(peerId);
     this.relayedAdmissionPeers.delete(peerId);
     this.verifiedPreviewByResponder.delete(peerId);

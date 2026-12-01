@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   createAuthenticatedInvite,
+  createRoomIdentity,
   isShortRoomCode,
   parseRoomInvite,
   signRoomInvite,
@@ -704,11 +705,19 @@ test('duplicate denials emit once, admitted members ignore denials, and host pro
     statuses.length = 0;
     sent.length = 0;
     await actions.get('room_admission').onMessage({ kind: 'denied' }, { peerId: 'host' });
-    await actions.get('room_admission').onMessage({ kind: 'prompt' }, { peerId: 'host' });
     assert.equal(statuses.length, 0);
     assert.equal(
       sent.some((packet) => packet.action === 'room_admission' && packet.data.kind === 'request'),
       false,
+    );
+    // A restarted host forgets its admissions and prompts admitted members like newcomers;
+    // they re-affirm once instead of waiting for silence pruning, and ignore duplicates.
+    await actions.get('room_admission').onMessage({ kind: 'prompt' }, { peerId: 'host' });
+    await actions.get('room_admission').onMessage({ kind: 'prompt' }, { peerId: 'host' });
+    assert.equal(statuses.length, 0);
+    assert.deepEqual(
+      sent.filter((packet) => packet.action === 'room_admission' && packet.data.kind === 'request').map((p) => p.data),
+      [{ kind: 'request', password: 'wrong' }],
     );
   } finally {
     await guest.leave();
@@ -750,6 +759,102 @@ test('duplicate denials emit once, admitted members ignore denials, and host pro
   } finally {
     await hostManager.leave();
     await savedRooms.remove(invite.roomId);
+    signalingManager.joinRoom = original.join;
+    signalingManager.leaveRoom = original.leave;
+    signalingManager.reannounce = original.announce;
+  }
+});
+
+test('a preview key may hand over to the owner key on the same peer id, but an admitted pin never changes', async () => {
+  const created = await createAuthenticatedInvite('Owner returns');
+  const invite = parseRoomInvite(created.invite)!;
+  const actions = new Map<string, any>();
+  const sent: Array<{ action: string; data: any }> = [];
+  const room = {
+    makeAction(name: string) {
+      const action = {
+        send: async (data: any) => {
+          sent.push({ action: name, data });
+        },
+      };
+      actions.set(name, action);
+      return action;
+    },
+    getPeers: () => ({ previous: {}, owner: {}, member: {} }),
+    onPeerJoin: (_id: string) => {},
+    onPeerLeave: (_id: string) => {},
+  };
+  const original = {
+    join: signalingManager.joinRoom,
+    leave: signalingManager.leaveRoom,
+    announce: signalingManager.reannounce,
+  };
+  signalingManager.joinRoom = () => room;
+  signalingManager.leaveRoom = async () => {};
+  signalingManager.reannounce = async () => {};
+  const callbacks = {
+    onStreamsUpdate: () => {},
+    onSlotsUpdate: () => {},
+    onChat: () => {},
+    onChatHistory: () => {},
+    onPeersUpdate: () => {},
+    onStatusChange: () => {},
+  };
+  const guest = new GroupRoomManager('Guest', created.invite, '', false);
+  const prove = async (peerId: string, auth: PeerAuthenticator) => {
+    room.onPeerJoin(peerId);
+    const nonce = sent.findLast((packet) => packet.action === 'peer_identity' && packet.data.kind === 'challenge')!.data
+      .nonce;
+    await actions.get('peer_identity').onMessage(
+      {
+        kind: 'proof',
+        nonce,
+        key: auth.publicKey,
+        signature: await auth.signControl('identity', [invite.roomId, peerId, nonce]),
+      },
+      { peerId },
+    );
+  };
+  try {
+    await guest.join(callbacks, false, '');
+    // The owner's previous session admitted us, then its app was closed abruptly.
+    const previousAuth = await PeerAuthenticator.create(invite.roomId, 'previous', created.identity);
+    await prove('previous', previousAuth);
+    const authority = new RoomAuthority(invite.roomId, invite.rootKey, previousAuth);
+    await actions.get('room_admission').onMessage(
+      {
+        kind: 'command',
+        command: await authority.makeCommand('admit', {
+          targetPeerId: guest.getLocalPeerId(),
+          targetKey: (guest as any).chatAuth.publicKey,
+        }),
+      },
+      { peerId: 'previous' },
+    );
+    assert.equal(guest.hasAdmission(), true);
+    room.onPeerLeave('previous');
+    const ownerAuth = await PeerAuthenticator.create(invite.roomId, 'owner', created.identity);
+    const isOwnerHost = () => (guest as any).authority.isPeerHost('owner');
+
+    // The returning owner's page first previews the room with a temporary key...
+    const previewAuth = await PeerAuthenticator.create(invite.roomId, 'owner', await createRoomIdentity());
+    await prove('owner', previewAuth);
+    assert.equal((guest as any).chatAuth.getKnownKey('owner'), previewAuth.publicKey);
+    assert.equal(isOwnerHost(), false);
+    // ...then joins as the owner under the same peer id.
+    await prove('owner', ownerAuth);
+    assert.equal(isOwnerHost(), true, 'the owner key replaces the preview pin');
+
+    // A member that took part in the room keeps its pinned key.
+    const memberAuth = await PeerAuthenticator.create(invite.roomId, 'member', await createRoomIdentity());
+    await prove('member', memberAuth);
+    assert.equal((guest as any).chatAuth.getKnownKey('member'), memberAuth.publicKey);
+    (guest as any).admittedPeers.set('member', memberAuth.publicKey);
+    const impostor = await PeerAuthenticator.create(invite.roomId, 'member', await createRoomIdentity());
+    await prove('member', impostor);
+    assert.equal((guest as any).chatAuth.getKnownKey('member'), memberAuth.publicKey);
+  } finally {
+    await guest.leave();
     signalingManager.joinRoom = original.join;
     signalingManager.leaveRoom = original.leave;
     signalingManager.reannounce = original.announce;

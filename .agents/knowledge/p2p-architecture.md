@@ -134,6 +134,12 @@ continue; it is not a fatal room setup error. The main window's close-request
 handler waits for room teardown before destroying the window, so the native
 process exits after its leave messages and transport cleanup.
 
+## Host or admin restart
+
+A host or admin whose app restarts keeps no in-memory admissions and prompts existing members like newcomers. An admitted member answers a host/admin `prompt` with one re-affirming `request` per connection (`reaffirmAdmission`, at most every 10 s); the host admits it as a returning member or by password. Without this, both sides stayed at `identified` until silence pruning, then reconnected into the same state.
+
+Trystero keeps one peer id per page, so a room preview and the following join share it. Restoring an owned room previews with a temporary key and then joins with the saved owner key. Peers pin a key per peer id for the session (`PeerAuthenticator.pinDirect`); a new proven key may replace the pin only for an `isUnadmittedStranger` peer (never admitted, no announced presence, not host or admin). Members' pins never change. `room_preview.test.ts` covers both. Two copies of the app on one machine share the native saved-room vault: each copy rewrites the room record and can replace the other's owner record, so manual restart tests need separate machines or a guest that does not persist rooms.
+
 ## Diagnostic interpretation
 
 Signaling reachability, SDP exchange, a relay candidate, and a connected MQTT probe do not establish a complete peer mesh. Inspect actual Trystero subscriptions and each ICE edge. Partial meshes can occur with or without TURN; a smaller offer pool or a configured relay alone is not proof of recovery. Warnings from an unused prewarmed connection do not prove an active route failed. Rate-limit duplicate errors from prewarmed connections and correlate sanitized process-local timing with relay logs when needed. Relay-only configuration omits unnecessary STUN lookups.
