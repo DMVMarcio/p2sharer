@@ -4,7 +4,8 @@
 //! dispatched by ALPN. The key is ephemeral per process and nothing is published to DNS:
 //! endpoint addresses only travel inside authenticated room messages.
 use iroh::{
-    endpoint::presets, Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, TransportAddr,
+    endpoint::{presets, QuicTransportConfig, VarInt},
+    Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, TransportAddr,
 };
 use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, str::FromStr, sync::Arc, time::Duration};
@@ -17,6 +18,12 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const ONLINE_WAIT: Duration = Duration::from_secs(5);
 const MAX_ADDRESSES: usize = 8;
 const MAX_HANDSHAKES: usize = 16;
+/// Unacknowledged bytes one stream may have in flight. A single QUIC stream moves at most
+/// window / RTT, and the 1.25 MiB default capped a 60 ms path near 20 MB/s; 8 MiB leaves
+/// the link bandwidth as the limit up to roughly 130 MB/s at that latency.
+const STREAM_WINDOW: u32 = 8 * 1024 * 1024;
+/// Connection-wide bound, so many tunnel streams cannot claim unbounded receive buffers.
+const CONNECTION_WINDOW: u32 = 32 * 1024 * 1024;
 
 #[derive(Default)]
 pub struct IrohNode(OnceCell<Endpoint>);
@@ -77,9 +84,19 @@ pub async fn endpoint(app: &tauri::AppHandle) -> Result<Endpoint, String> {
         .cloned()
 }
 
+/// Iroh's transport defaults with larger flow-control windows for bulk file and tunnel streams.
+fn transport_config() -> QuicTransportConfig {
+    QuicTransportConfig::builder()
+        .stream_receive_window(VarInt::from_u32(STREAM_WINDOW))
+        .receive_window(VarInt::from_u32(CONNECTION_WINDOW))
+        .send_window(u64::from(CONNECTION_WINDOW))
+        .build()
+}
+
 pub async fn bind(relay: RelayMode) -> Result<Endpoint, String> {
     Endpoint::builder(presets::Minimal)
         .relay_mode(relay)
+        .transport_config(transport_config())
         .alpns(vec![FILE_ALPN.to_vec(), TUNNEL_ALPN.to_vec()])
         .bind()
         .await
