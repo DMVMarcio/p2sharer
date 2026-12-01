@@ -87,6 +87,13 @@ import { decodeFileBase64, encodeFileBase64 } from '../core/chat/chat_file_wire.
 import { NativeVideoTransport } from './native_video_transport.ts';
 import { detectLocalWebRtcReceiveCodecs, probeLocalHardwareReceiveCodecs } from '../core/media/encoder_preferences.ts';
 import { MediaCoordinator } from './media_coordinator.ts';
+import {
+  codecFromNativeEncoder,
+  codecFromRtpStats,
+  sameCodecInfo,
+  validCodecInfo,
+  type CodecInfo,
+} from '../core/media/codec_info.ts';
 import { withLocalInterfaceStun } from './interface_stun.ts';
 import { PeerTracker } from './peer_tracker.ts';
 import { signalingManager } from './signaling_manager.ts';
@@ -651,6 +658,12 @@ export class GroupRoomManager {
   private presenceAction: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private streamStatusAction: any = null;
+  private mediaEncoderAction: any = null;
+  /** Encoder per local media id, as last shared with viewers. */
+  private localEncoders = new Map<string, CodecInfo>();
+  /** Streamers' encoders keyed by stream slot (`owner/mediaId`). */
+  private remoteEncoders = new Map<string, CodecInfo>();
+  private lastEncoderSampleAt = 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private streamReqAction: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -3052,6 +3065,15 @@ export class GroupRoomManager {
     };
 
     // 4. Setup Stream Status Action (Screen share toggle bug fix & stream recovery protocol)
+    this.mediaEncoderAction = this.room.makeAction('media_encoder_v1');
+    this.mediaEncoderAction.onMessage = (data: { mediaId?: unknown; encoder?: unknown }, meta: { peerId: string }) => {
+      if (this.authority && !this.isAdmittedPeer(meta.peerId)) return;
+      if (!data || typeof data.mediaId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(data.mediaId)) return;
+      const key = streamSlotKey(meta.peerId, data.mediaId);
+      if (validCodecInfo(data.encoder)) this.remoteEncoders.set(key, data.encoder);
+      else if (data.encoder === null) this.remoteEncoders.delete(key);
+    };
+
     this.streamStatusAction = this.room.makeAction('stream_status');
     this.streamStatusAction.onMessage = (data: StreamStatusPayload, meta: { peerId: string }) => {
       if (
@@ -4389,6 +4411,7 @@ export class GroupRoomManager {
         recoveryGraceUntil = now + staleTimeoutMs;
       }
       lastHeartbeatAt = now;
+      this.sampleLocalEncoders(now);
 
       // Track transient ICE disconnects so we pause heavy reliable heartbeat bursts
       // during brief CPU/network spikes and immediately resync once ICE recovers.
@@ -4652,6 +4675,7 @@ export class GroupRoomManager {
     this.admissionRequests.delete(peerId);
     this.admissionReaffirmed.delete(peerId);
     this.pendingAdminAdmissions.delete(peerId);
+    for (const key of this.remoteEncoders.keys()) if (streamOwner(key) === peerId) this.remoteEncoders.delete(key);
     this.relayedAdmissionPeers.delete(peerId);
     this.verifiedPreviewByResponder.delete(peerId);
     this.verifiedPreviewCanAdmit.delete(peerId);
@@ -5135,7 +5159,11 @@ export class GroupRoomManager {
       streams: Array.from(this.localMedia.values(), (entry) => entry.descriptor),
     };
     if (target) {
-      if (this.isLivePeerTarget(target)) this.streamStatusAction.send(payload, { target });
+      if (this.isLivePeerTarget(target)) {
+        this.streamStatusAction.send(payload, { target });
+        for (const [mediaId, encoder] of this.localEncoders)
+          void this.mediaEncoderAction?.send({ mediaId, encoder }, { target });
+      }
     } else if (heartbeat) {
       this.sendHeartbeatRoomAction(this.streamStatusAction, payload);
     } else {
@@ -5571,6 +5599,24 @@ export class GroupRoomManager {
     return fallbackResult;
   }
 
+  /** Tells viewers which encoder produces a local stream when it first appears or changes. */
+  private shareLocalEncoder(mediaId: string, encoder: CodecInfo | null): void {
+    if (!encoder || sameCodecInfo(this.localEncoders.get(mediaId), encoder)) return;
+    this.localEncoders.set(mediaId, encoder);
+    this.sendRoomAction(this.mediaEncoderAction, { mediaId, encoder });
+  }
+
+  /** Samples local encoders while streaming, even when no local card polls statistics. */
+  private sampleLocalEncoders(now: number): void {
+    if (now - this.lastEncoderSampleAt < 5000) return;
+    this.lastEncoderSampleAt = now;
+    for (const mediaId of this.localEncoders.keys())
+      if (!this.localMedia.has(mediaId)) this.localEncoders.delete(mediaId);
+    if (!this.localMedia.size || !this.admittedTargets().length) return;
+    for (const slot of this.getAllRoomSlots())
+      if (slot.isLocal && slot.mediaId && slot.isStreaming) void this.getMediaStats(slot).catch(() => {});
+  }
+
   private async getMediaStats(slot: RoomSlotInfo): Promise<PeerStatsInfo> {
     const key = slot.peerId;
     const cached = this.peerStatsCache.get(key);
@@ -5589,6 +5635,7 @@ export class GroupRoomManager {
     let timestamp = 0;
     let connections = 0;
     let nativeFrames: number | undefined;
+    let browserCodec: CodecInfo | null = null;
     const peers = this.room?.getPeers?.() || {};
     try {
       for (const [owner, peer] of Object.entries(peers) as Array<[string, any]>) {
@@ -5604,6 +5651,7 @@ export class GroupRoomManager {
         if (!endpoint?.getStats) continue;
         const reports = await endpoint.getStats();
         if (slot.isLocal) MediaCoordinator.logSenderEncoder(endpoint as RTCRtpSender, reports, slot.mediaId);
+        browserCodec ??= codecFromRtpStats(reports, slot.isLocal ? 'encoder' : 'decoder');
         reports.forEach((report) => {
           if (report.type !== (slot.isLocal ? 'outbound-rtp' : 'inbound-rtp') || report.kind !== 'video') return;
           if (typeof report.framesPerSecond === 'number') result.fps = Math.round(report.framesPerSecond);
@@ -5626,6 +5674,10 @@ export class GroupRoomManager {
       }
       if (slot.isLocal && slot.mediaId) {
         const native = await this.nativeVideo?.senderStats(slot.mediaId);
+        // Native routes carry the capture's own hardware encoder output; prefer it when present.
+        const nativeEncoder = native?.map((sender) => codecFromNativeEncoder(sender.encoder)).find(Boolean) ?? null;
+        result.encoder = nativeEncoder ?? browserCodec;
+        this.shareLocalEncoder(slot.mediaId, result.encoder);
         if (native?.length) {
           bytes += native.reduce((total, sender) => total + sender.bytes, 0);
           nativeFrames = native.reduce((total, sender) => total + sender.frames, 0);
@@ -5650,6 +5702,10 @@ export class GroupRoomManager {
       }
       if (timestamp && (!previous || timestamp - previous.at >= 500))
         this.mediaStatsSamples.set(key, { bytes, at: timestamp, nativeFrames });
+      if (!slot.isLocal) {
+        result.decoder = browserCodec;
+        result.encoder = this.remoteEncoders.get(key) ?? null;
+      }
     } catch (error) {
       console.warn('[Media] Could not sample transmission stats:', error);
     }
@@ -6183,6 +6239,8 @@ export class GroupRoomManager {
     this.unsubscribeNetworkChange?.();
     this.unsubscribeNetworkChange = null;
     this.mediaStatsSamples.clear();
+    this.localEncoders.clear();
+    this.remoteEncoders.clear();
     this.localMedia.clear();
     this.lastBroadcasterStreamIds.clear();
     this.lastStreamRecoveryRequests.clear();

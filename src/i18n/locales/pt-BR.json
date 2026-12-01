@@ -2230,5 +2230,13 @@
   "settings.windowDxgiFallbackHint": "Usa captura da saída de vídeo ao compartilhar janelas em tela cheia ou sem bordas em GPUs AMD para evitar tela preta.",
   "settings.videoCodecLabel": "Codec de Vídeo",
   "settings.videoCodecAuto": "Automático (melhor suportado na sala)",
-  "settings.videoCodecH264": "H.264 (Universal)"
+  "settings.videoCodecH264": "H.264 (Universal)",
+  "stream.codec.title": "Codecs de vídeo",
+  "stream.codec.encoder": "Encoder (quem transmite)",
+  "stream.codec.encoderLocal": "Encoder",
+  "stream.codec.decoder": "Decoder (você)",
+  "stream.codec.hardware": "GPU",
+  "stream.codec.software": "CPU",
+  "stream.codec.unreported": "não informado",
+  "stream.codec.waiting": "Aguardando o vídeo…"
 }

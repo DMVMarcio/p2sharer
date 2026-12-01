@@ -847,6 +847,11 @@
   padding: 2px 6px;
 }
 
+/* Encoder/decoder rows reuse the stats tooltip row recipe inside the panel. */
+.remote-control-floating-codecs {
+  padding: 0 2px;
+}
+
 .remote-control-floating-panel.open-downward {
   top: 50px;
 }

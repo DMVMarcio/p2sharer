@@ -2230,5 +2230,13 @@
   "settings.windowDxgiFallbackHint": "AMD GPUでフルスクリーンやボーダーレスウィンドウを共有する際、黒画面を防ぐためディスプレイ出力キャプチャを使用します。",
   "settings.videoCodecLabel": "ビデオコーデック",
   "settings.videoCodecAuto": "自動（ルーム共通の最適コーデック）",
-  "settings.videoCodecH264": "H.264（汎用）"
+  "settings.videoCodecH264": "H.264（汎用）",
+  "stream.codec.title": "映像コーデック",
+  "stream.codec.encoder": "エンコーダー（配信者）",
+  "stream.codec.encoderLocal": "エンコーダー",
+  "stream.codec.decoder": "デコーダー（あなた）",
+  "stream.codec.hardware": "GPU",
+  "stream.codec.software": "CPU",
+  "stream.codec.unreported": "不明",
+  "stream.codec.waiting": "映像を待っています…"
 }

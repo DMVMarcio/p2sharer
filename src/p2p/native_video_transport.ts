@@ -84,6 +84,8 @@ interface NativeSenderStats {
   cap: number;
   state: string;
   routeCount: number;
+  /** `{ kind, codec }` of the capture's hardware encoder; see `codecFromNativeEncoder`. */
+  encoder?: unknown;
 }
 
 /** Separate standard RTP connection for native encoded video; room signaling and audio remain canonical. */

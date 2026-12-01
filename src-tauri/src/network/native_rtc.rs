@@ -1164,7 +1164,8 @@ pub async fn get_native_video_stats(
     Ok(
         serde_json::json!({ "state": r.pc.connection_state().to_string(), "frames": r.frames.load(Ordering::Relaxed),
         "bytes": r.bytes.load(Ordering::Relaxed), "keyframes": r.keys.load(Ordering::Relaxed), "gaps": r.gaps.load(Ordering::Relaxed),
-        "encoderBitrate": r.bitrate.load(Ordering::Relaxed), "budget": r.budget.load(Ordering::Relaxed), "cap": r.cap.load(Ordering::Relaxed), "routeCount": ROUTES.lock().await.len() }),
+        "encoderBitrate": r.bitrate.load(Ordering::Relaxed), "budget": r.budget.load(Ordering::Relaxed), "cap": r.cap.load(Ordering::Relaxed), "routeCount": ROUTES.lock().await.len(),
+        "encoder": crate::screen_sources::encoder_identity(&r.session) }),
     )
 }
 

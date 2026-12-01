@@ -2230,5 +2230,13 @@
   "settings.windowDxgiFallbackHint": "在 AMD 显卡上共享全屏或无边框窗口时改用显示输出捕获，避免画面黑屏。",
   "settings.videoCodecLabel": "视频编码格式",
   "settings.videoCodecAuto": "自动（优先房间共同支持的最高格式）",
-  "settings.videoCodecH264": "H.264（通用）"
+  "settings.videoCodecH264": "H.264（通用）",
+  "stream.codec.title": "视频编解码器",
+  "stream.codec.encoder": "编码器（直播者）",
+  "stream.codec.encoderLocal": "编码器",
+  "stream.codec.decoder": "解码器（你）",
+  "stream.codec.hardware": "GPU",
+  "stream.codec.software": "CPU",
+  "stream.codec.unreported": "未报告",
+  "stream.codec.waiting": "等待视频…"
 }

@@ -198,6 +198,22 @@ pub fn get_capture_metrics(session_id: String) -> Result<CaptureMetricsSnapshot,
     Ok(metrics_snapshot(session))
 }
 
+/// The hardware encoder currently producing a capture session's video and its codec, shown on
+/// stream overlays. `None` before the first encoded frame or while frames travel as JPEG.
+pub(crate) fn encoder_identity(session_id: &str) -> Option<serde_json::Value> {
+    let sessions = SESSIONS.lock().ok()?;
+    let session = sessions.get(session_id)?;
+    let kind = match session.metrics.encoder_kind.load(Ordering::Relaxed) {
+        1 => "nvenc",
+        3 => "mediafoundation",
+        _ => return None,
+    };
+    let codec =
+        crate::video_nvenc::VideoCodec::from_u8(session.video_codec.load(Ordering::Relaxed))
+            .unwrap_or(crate::video_nvenc::VideoCodec::H264);
+    Some(serde_json::json!({ "kind": kind, "codec": codec.as_str() }))
+}
+
 fn metrics_snapshot(session: &CaptureSession) -> CaptureMetricsSnapshot {
     let metrics = &session.metrics;
     CaptureMetricsSnapshot {

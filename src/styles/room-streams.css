@@ -1083,6 +1083,7 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
 
 .stat-badge-quality {
   color: var(--stream-quality-color);
+  cursor: pointer;
 }
 .stat-badge-quality .stat-badge-dot {
   background: currentColor;

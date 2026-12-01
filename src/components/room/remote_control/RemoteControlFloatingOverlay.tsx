@@ -18,6 +18,7 @@ import logoUrl from '../../../assets/logo.png';
 import { useLocale } from '../../../hooks/useLocale';
 import { getLanguage, t } from '../../../i18n';
 import { KeyboardGamepadProfilePicker } from './KeyboardGamepadProfilePicker';
+import { StreamCodecDetails, type StreamCodecs } from '../stream/StreamCodecDetails';
 
 interface RemoteControlElevationBannerProps {
   elevationBlocked: boolean;
@@ -140,6 +141,8 @@ interface RemoteControlFloatingOverlayProps {
   pingClass?: 'ping-good' | 'ping-medium' | 'ping-poor';
   transportTag?: string;
   watchersCount?: number;
+  /** The streamer's encoder and this client's decoder. */
+  codecs?: StreamCodecs;
 }
 
 const PILL_SIZE = 42;
@@ -183,6 +186,7 @@ export function RemoteControlFloatingOverlay({
   pingClass,
   transportTag = '',
   watchersCount = 0,
+  codecs = {},
 }: RemoteControlFloatingOverlayProps) {
   useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -492,6 +496,10 @@ export function RemoteControlFloatingOverlay({
                 <span className="stat-watchers-text">{watchersCount}</span>
               </span>
             )}
+          </div>
+
+          <div className="remote-control-floating-codecs">
+            <StreamCodecDetails codecs={codecs} isLocal={false} showHeader={false} />
           </div>
 
           {(!mouseEnabled || !keyboardEnabled || !gamepadEnabled || elevationBlocked) && (

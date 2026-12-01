@@ -2230,5 +2230,13 @@
   "settings.windowDxgiFallbackHint": "Käytä näyttölähdön kaappausta jaettaessa kokoruutu- tai reunattomia ikkunoita AMD-näytönohjaimilla mustan ruudun estämiseksi.",
   "settings.videoCodecLabel": "Videokoodekki",
   "settings.videoCodecAuto": "Automaattinen (huoneen paras yhteinen)",
-  "settings.videoCodecH264": "H.264 (Yleinen)"
+  "settings.videoCodecH264": "H.264 (Yleinen)",
+  "stream.codec.title": "Videokoodekit",
+  "stream.codec.encoder": "Enkooderi (lähettäjä)",
+  "stream.codec.encoderLocal": "Enkooderi",
+  "stream.codec.decoder": "Dekooderi (sinä)",
+  "stream.codec.hardware": "GPU",
+  "stream.codec.software": "CPU",
+  "stream.codec.unreported": "ei ilmoitettu",
+  "stream.codec.waiting": "Odotetaan videota…"
 }

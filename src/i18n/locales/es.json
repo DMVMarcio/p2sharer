@@ -2230,5 +2230,13 @@
   "settings.windowDxgiFallbackHint": "Usa captura de salida de pantalla al compartir ventanas en pantalla completa o sin bordes en GPU AMD para evitar pantalla negra.",
   "settings.videoCodecLabel": "Códec de vídeo",
   "settings.videoCodecAuto": "Automático (mejor compatible en la sala)",
-  "settings.videoCodecH264": "H.264 (Universal)"
+  "settings.videoCodecH264": "H.264 (Universal)",
+  "stream.codec.title": "Códecs de vídeo",
+  "stream.codec.encoder": "Codificador (quien transmite)",
+  "stream.codec.encoderLocal": "Codificador",
+  "stream.codec.decoder": "Decodificador (tú)",
+  "stream.codec.hardware": "GPU",
+  "stream.codec.software": "CPU",
+  "stream.codec.unreported": "no informado",
+  "stream.codec.waiting": "Esperando el vídeo…"
 }

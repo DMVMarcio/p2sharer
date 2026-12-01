@@ -2230,5 +2230,13 @@
   "settings.windowDxgiFallbackHint": "Использовать захват вывода дисплея при показе полноэкранных и безрамочных окон на видеокартах AMD, чтобы избежать чёрного экрана.",
   "settings.videoCodecLabel": "Видеокодек",
   "settings.videoCodecAuto": "Авто (лучший общий в комнате)",
-  "settings.videoCodecH264": "H.264 (Универсальный)"
+  "settings.videoCodecH264": "H.264 (Универсальный)",
+  "stream.codec.title": "Видеокодеки",
+  "stream.codec.encoder": "Кодировщик (стример)",
+  "stream.codec.encoderLocal": "Кодировщик",
+  "stream.codec.decoder": "Декодер (вы)",
+  "stream.codec.hardware": "GPU",
+  "stream.codec.software": "CPU",
+  "stream.codec.unreported": "нет данных",
+  "stream.codec.waiting": "Ожидание видео…"
 }

@@ -34,6 +34,8 @@ import { pipService } from '../../../services/pip_service';
 import { ZoomControlBar } from '../stream/ZoomControlBar';
 import { Tooltip } from '../../common/overlays/Tooltip';
 import { StreamStatsOverlay } from '../stream/StreamStatsOverlay';
+import type { StreamCodecs } from '../stream/StreamCodecDetails';
+import { sameCodecInfo } from '../../../core/media/codec_info';
 import {
   Grid2X2,
   Focus,
@@ -134,6 +136,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   const [liveBitrate, setLiveBitrate] = useState<number>(0);
   const [remoteResolution, setRemoteResolution] = useState<string>('1080p');
   const [livePing, setLivePing] = useState<number | null>(null);
+  const [codecs, setCodecs] = useState<StreamCodecs>({});
 
   const [volume, setVolume] = useState<number>(100);
   const [isMuted, setIsMuted] = useState<boolean>(false);
@@ -380,6 +383,13 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       }
       if (stats?.pingMs !== null && stats?.pingMs !== undefined) {
         setLivePing(stats.pingMs);
+      }
+      if (stats) {
+        setCodecs((current) =>
+          sameCodecInfo(current.encoder, stats.encoder) && sameCodecInfo(current.decoder, stats.decoder)
+            ? current
+            : { encoder: stats.encoder ?? null, decoder: stats.decoder ?? null },
+        );
       }
     };
 
@@ -900,6 +910,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             pingClass={pingClass}
             transportTag={transportTag}
             watchersCount={watchers.length}
+            codecs={codecs}
           />
         </>
       )}
@@ -926,6 +937,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           pingClass={pingClass}
           transportTag={transportTag}
           watchers={watchers}
+          codecs={codecs}
           isHudPinned={isHudPinned}
           onTogglePinHud={() => setIsHudPinned((p) => !p)}
           onTooltipOpenChange={handleTooltipOpenChange}

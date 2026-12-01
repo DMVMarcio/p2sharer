@@ -216,6 +216,14 @@ Building the vendored native library requires CMake and the existing MSVC C/C++ 
 
 Automatic capture tries NVENC, then hardware-only Media Foundation, then JPEG. Generic skips the NVENC SDK but can use Media Foundation on compatible Intel, AMD, NVIDIA and integrated GPUs. JPEG retains browser WebRTC encoding. Native H264 is published through webrtc-rs RTP/DTLS-SRTP; WebCodecs supplies only the local preview. See [native-nvenc.md](native-nvenc.md) for selection, generation ownership, packet pacing, rate control, keyframe recovery, audio association, and fallback.
 
+## Encoder and decoder on stream overlays
+
+The stream stats quality badge (tooltip) and the remote control panel show the streamer's encoder and, for viewers, their own decoder (`components/room/stream/StreamCodecDetails.tsx`). `GroupRoomManager.getMediaStats` fills `PeerStatsInfo.encoder`/`decoder` through `core/media/codec_info.ts`:
+
+- Local native routes: `get_native_video_stats` returns `encoder: { kind: 'nvenc' | 'mediafoundation', codec }` from `screen_sources::encoder_identity`, which reads the capture session's `encoder_kind` and `video_codec` (MF here is hardware-only, `MFT_ENUM_FLAG_HARDWARE`). Native output is preferred over the browser sender when both exist; JPEG-fed sessions report no native encoder and fall back to the browser's.
+- Browser WebRTC: `outbound-rtp`/`inbound-rtp` `encoderImplementation`/`decoderImplementation` with `powerEfficientEncoder`/`powerEfficientDecoder` and the `codec` report's MIME type. Chromium may withhold implementation names from documents that are not capturing; the codec is still shown and the name reads as not reported.
+- Viewers learn the streamer's encoder through `media_encoder_v1` (`{ mediaId, encoder }`), sent to admitted peers when the local encoder first appears or changes, sampled every 5 s from the heartbeat while streaming, and replayed to a peer with its media manifest. Receivers accept it only from admitted peers and validate it with `validCodecInfo`; older peers ignore the action.
+
 ## Validation boundaries
 
 `stream_pointer.rs` presents broadcaster annotations in a transparent DirectComposition

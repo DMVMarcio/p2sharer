@@ -2230,5 +2230,13 @@
   "settings.windowDxgiFallbackHint": "Usa la cattura dell'uscita video per finestre a schermo intero o senza bordi su GPU AMD per evitare schermate nere.",
   "settings.videoCodecLabel": "Codec video",
   "settings.videoCodecAuto": "Automatico (migliore supportato)",
-  "settings.videoCodecH264": "H.264 (Universale)"
+  "settings.videoCodecH264": "H.264 (Universale)",
+  "stream.codec.title": "Codec video",
+  "stream.codec.encoder": "Encoder (chi trasmette)",
+  "stream.codec.encoderLocal": "Encoder",
+  "stream.codec.decoder": "Decoder (tu)",
+  "stream.codec.hardware": "GPU",
+  "stream.codec.software": "CPU",
+  "stream.codec.unreported": "non indicato",
+  "stream.codec.waiting": "In attesa del video…"
 }

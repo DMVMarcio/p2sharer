@@ -2230,5 +2230,13 @@
   "settings.windowDxgiFallbackHint": "Nutzt die Anzeigeausgabe-Aufnahme für Vollbild- oder rahmenlose Fenster auf AMD-GPUs, um schwarze Bildschirme zu vermeiden.",
   "settings.videoCodecLabel": "Videocodec",
   "settings.videoCodecAuto": "Automatisch (bester gemeinsamer Codec)",
-  "settings.videoCodecH264": "H.264 (Universell)"
+  "settings.videoCodecH264": "H.264 (Universell)",
+  "stream.codec.title": "Video-Codecs",
+  "stream.codec.encoder": "Encoder (Streamer)",
+  "stream.codec.encoderLocal": "Encoder",
+  "stream.codec.decoder": "Decoder (du)",
+  "stream.codec.hardware": "GPU",
+  "stream.codec.software": "CPU",
+  "stream.codec.unreported": "nicht gemeldet",
+  "stream.codec.waiting": "Warte auf Video…"
 }
