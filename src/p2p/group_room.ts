@@ -40,6 +40,7 @@ import {
 import { PeerAuthenticator } from '../core/network/peer_auth.ts';
 import { isIceRouteRelay, selectedIcePair, selectedIceRoute, type IceStat } from '../core/network/ice_route.ts';
 import { RoomFileTransferController } from './room_file_transfer.ts';
+import { RoomMediaStatsController } from './room_media_stats.ts';
 import {
   RoomAuthority,
   type AdminAdmission,
@@ -87,14 +88,6 @@ import { decodeFileBase64, encodeFileBase64 } from '../core/chat/chat_file_wire.
 import { NativeVideoTransport } from './native_video_transport.ts';
 import { detectLocalWebRtcReceiveCodecs, probeLocalHardwareReceiveCodecs } from '../core/media/encoder_preferences.ts';
 import { MediaCoordinator } from './media_coordinator.ts';
-import {
-  codecFromNativeEncoder,
-  codecFromRtpStats,
-  completeHiddenDecoder,
-  sameCodecInfo,
-  validCodecInfo,
-  type CodecInfo,
-} from '../core/media/codec_info.ts';
 import { withLocalInterfaceStun } from './interface_stun.ts';
 import { PeerTracker } from './peer_tracker.ts';
 import { signalingManager } from './signaling_manager.ts';
@@ -393,7 +386,6 @@ export class GroupRoomManager {
       timers: ReturnType<typeof setTimeout>[];
     }
   >();
-  private mediaStatsSamples = new Map<string, { bytes: number; at: number; nativeFrames?: number }>();
   private localStream: MediaStream | null = null;
 
   // Single source of truth for peer states and verified connections
@@ -418,6 +410,22 @@ export class GroupRoomManager {
     onFileRequest: (request) => this.callbacks?.onFileRequest?.(request),
     onFileRequestCancelled: (requestId) => this.callbacks?.onFileRequestCancelled?.(requestId),
     onFileProgress: (progress) => this.callbacks?.onFileProgress?.(progress),
+  });
+  private mediaStats = new RoomMediaStatsController({
+    getPeers: () => this.room?.getPeers?.() ?? null,
+    getRoomSlots: () => this.getAllRoomSlots(),
+    getLocalStream: () => this.localStream,
+    getTargetFps: () => this.currentTargetFps,
+    isLocalMedia: (mediaId) => this.localMedia.has(mediaId),
+    hasLocalViewers: () => this.localMedia.size > 0 && this.admittedTargets().length > 0,
+    getNativeReceiver: (owner, mediaId) => this.nativeVideo?.receiver(owner, mediaId),
+    getNativeSenderStats: async (mediaId) => this.nativeVideo?.senderStats(mediaId),
+    getTrackedPing: (peerId) => this.peerTracker.getPing(peerId) ?? null,
+    setTrackedPing: (peerId, pingMs) => this.peerTracker.setPing(peerId, pingMs),
+    sendEncoder: (payload, target) => {
+      if (target) void this.mediaEncoderAction?.send(payload, { target });
+      else this.sendRoomAction(this.mediaEncoderAction, payload);
+    },
   });
   private fileAction: any = null;
   private profileAction: any = null;
@@ -660,11 +668,6 @@ export class GroupRoomManager {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private streamStatusAction: any = null;
   private mediaEncoderAction: any = null;
-  /** Encoder per local media id, as last shared with viewers. */
-  private localEncoders = new Map<string, CodecInfo>();
-  /** Streamers' encoders keyed by stream slot (`owner/mediaId`). */
-  private remoteEncoders = new Map<string, CodecInfo>();
-  private lastEncoderSampleAt = 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private streamReqAction: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -690,10 +693,6 @@ export class GroupRoomManager {
   private remoteControlAction: any = null;
   private appAction: any = null;
 
-  private lastPeerStats: Map<string, { bytesReceived: number; timestamp: number }> = new Map();
-  private lastLocalStats: { bytesSent: number; timestamp: number } | null = null;
-  private peerStatsCache: Map<string, { stats: PeerStatsInfo; timestamp: number }> = new Map();
-  private localStatsCache: { stats: PeerStatsInfo; timestamp: number } | null = null;
   private initialJoinComplete: boolean = false;
   private callbacks: RoomCallbacks | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -3069,10 +3068,7 @@ export class GroupRoomManager {
     this.mediaEncoderAction = this.room.makeAction('media_encoder_v1');
     this.mediaEncoderAction.onMessage = (data: { mediaId?: unknown; encoder?: unknown }, meta: { peerId: string }) => {
       if (this.authority && !this.isAdmittedPeer(meta.peerId)) return;
-      if (!data || typeof data.mediaId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(data.mediaId)) return;
-      const key = streamSlotKey(meta.peerId, data.mediaId);
-      if (validCodecInfo(data.encoder)) this.remoteEncoders.set(key, data.encoder);
-      else if (data.encoder === null) this.remoteEncoders.delete(key);
+      this.mediaStats.receiveEncoder(meta.peerId, data);
     };
 
     this.streamStatusAction = this.room.makeAction('stream_status');
@@ -4412,7 +4408,7 @@ export class GroupRoomManager {
         recoveryGraceUntil = now + staleTimeoutMs;
       }
       lastHeartbeatAt = now;
-      this.sampleLocalEncoders(now);
+      this.mediaStats.sampleLocalEncoders(now);
 
       // Track transient ICE disconnects so we pause heavy reliable heartbeat bursts
       // during brief CPU/network spikes and immediately resync once ICE recovers.
@@ -4676,7 +4672,7 @@ export class GroupRoomManager {
     this.admissionRequests.delete(peerId);
     this.admissionReaffirmed.delete(peerId);
     this.pendingAdminAdmissions.delete(peerId);
-    for (const key of this.remoteEncoders.keys()) if (streamOwner(key) === peerId) this.remoteEncoders.delete(key);
+    this.mediaStats.removePeer(peerId);
     this.relayedAdmissionPeers.delete(peerId);
     this.verifiedPreviewByResponder.delete(peerId);
     this.verifiedPreviewCanAdmit.delete(peerId);
@@ -4721,8 +4717,6 @@ export class GroupRoomManager {
     if (this.remoteStreams.has(peerId)) {
       this.remoteStreams.delete(peerId);
     }
-    this.lastPeerStats.delete(peerId);
-    this.peerStatsCache.delete(peerId);
     this.remoteMedia.delete(peerId);
     this.pendingRemoteMedia.delete(peerId);
     this.remoteDescriptors.delete(peerId);
@@ -5162,8 +5156,7 @@ export class GroupRoomManager {
     if (target) {
       if (this.isLivePeerTarget(target)) {
         this.streamStatusAction.send(payload, { target });
-        for (const [mediaId, encoder] of this.localEncoders)
-          void this.mediaEncoderAction?.send({ mediaId, encoder }, { target });
+        this.mediaStats.replayEncoders(target);
       }
     } else if (heartbeat) {
       this.sendHeartbeatRoomAction(this.streamStatusAction, payload);
@@ -5410,308 +5403,15 @@ export class GroupRoomManager {
   }
 
   public getPeerPing(peerId: string): number | null {
-    peerId = streamOwner(peerId);
-    if (peerId === 'local' || peerId === selfId) return 0;
-    return this.peerTracker.getPing(peerId) ?? this.peerStatsCache.get(peerId)?.stats.pingMs ?? null;
+    return this.mediaStats.peerPing(peerId);
   }
 
-  public async getLocalBroadcasterStats(): Promise<PeerStatsInfo> {
-    const now = Date.now();
-    if (this.localStatsCache && now - this.localStatsCache.timestamp < 800) {
-      return this.localStatsCache.stats;
-    }
-
-    let fps: number | null = this.currentTargetFps || 60;
-    let width: number | null = null;
-    let height: number | null = null;
-    let bitrateKbps: number | null = this.localStatsCache?.stats.bitrateKbps ?? null;
-
-    if (!this.localStream || !this.room) {
-      const emptyResult: PeerStatsInfo = {
-        pingMs: 0,
-        fps,
-        width,
-        height,
-        bitrateKbps: null,
-        connectionType: 'P2P Direto',
-      };
-      this.localStatsCache = { stats: emptyResult, timestamp: now };
-      return emptyResult;
-    }
-
-    try {
-      const vTrack = this.localStream.getVideoTracks()[0];
-      if (vTrack) {
-        const settings = vTrack.getSettings?.();
-        if (settings) {
-          width = settings.width || null;
-          height = settings.height || null;
-          if (settings.frameRate) {
-            fps = Math.round(settings.frameRate);
-          }
-        }
-      }
-
-      const peers = this.room?.getPeers?.() || {};
-      const peerList = Object.values(peers);
-      let totalBytesSent = 0;
-      let timestamp = Date.now();
-      let foundOutbound = false;
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      for (const peerObj of peerList as any[]) {
-        const pc: RTCPeerConnection = peerObj?.connection || peerObj?.pc || peerObj;
-        if (pc && typeof pc.getStats === 'function') {
-          const stats = await pc.getStats();
-          stats.forEach((report) => {
-            if (report.type === 'outbound-rtp' && report.kind === 'video') {
-              if (typeof report.bytesSent === 'number') {
-                totalBytesSent += report.bytesSent;
-                foundOutbound = true;
-              }
-              if (typeof report.framesPerSecond === 'number' && report.framesPerSecond > 0) {
-                fps = Math.round(report.framesPerSecond);
-              }
-              if (typeof report.timestamp === 'number') {
-                timestamp = report.timestamp;
-              }
-            }
-          });
-        }
-      }
-
-      if (foundOutbound) {
-        if (this.lastLocalStats) {
-          const deltaBytes = totalBytesSent - this.lastLocalStats.bytesSent;
-          const deltaSec = (timestamp - this.lastLocalStats.timestamp) / 1000;
-          if (deltaSec >= 0.5 && deltaBytes >= 0) {
-            const peerCount = Math.max(1, peerList.length);
-            bitrateKbps = Math.round((deltaBytes * 8) / (deltaSec * 1000 * peerCount));
-            this.lastLocalStats = { bytesSent: totalBytesSent, timestamp };
-          }
-        } else {
-          this.lastLocalStats = { bytesSent: totalBytesSent, timestamp };
-        }
-      }
-    } catch (err) {
-      console.warn('[P2P] Failed to get local broadcaster stats:', err);
-    }
-
-    const result: PeerStatsInfo = {
-      pingMs: 0,
-      fps,
-      width,
-      height,
-      bitrateKbps,
-      connectionType: 'P2P Direto',
-    };
-    this.localStatsCache = { stats: result, timestamp: Date.now() };
-    return result;
+  public getLocalBroadcasterStats(): Promise<PeerStatsInfo> {
+    return this.mediaStats.localBroadcasterStats();
   }
 
-  public async getPeerStats(peerId: string): Promise<PeerStatsInfo | null> {
-    const slot = this.getAllRoomSlots().find((slot) => slot.peerId === peerId);
-    if (slot?.mediaId) return this.getMediaStats(slot);
-    peerId = streamOwner(peerId);
-    if (peerId === 'local' || peerId === selfId) {
-      return this.getLocalBroadcasterStats();
-    }
-    const now = Date.now();
-    const cached = this.peerStatsCache.get(peerId);
-    if (cached && now - cached.timestamp < 800) {
-      return cached.stats;
-    }
-
-    const pingMs = this.getPeerPing(peerId);
-    let fps: number | null = null;
-    let width: number | null = null;
-    let height: number | null = null;
-    let bitrateKbps: number | null = cached?.stats.bitrateKbps ?? null;
-    let connectionType = 'Rota desconhecida';
-
-    try {
-      const peers = this.room?.getPeers?.() || {};
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const peerObj: any = peers[peerId];
-      const pc: RTCPeerConnection = peerObj?.connection || peerObj?.pc || peerObj;
-      if (pc && typeof pc.getStats === 'function') {
-        const stats = await pc.getStats();
-        const routeReports: IceStat[] = [];
-        let bytesReceived: number | null = null;
-        let timestamp: number = Date.now();
-
-        stats.forEach((report) => {
-          routeReports.push(report);
-          if (report.type === 'inbound-rtp' && report.kind === 'video') {
-            if (typeof report.framesPerSecond === 'number') {
-              fps = Math.round(report.framesPerSecond);
-            }
-            if (typeof report.frameWidth === 'number' && typeof report.frameHeight === 'number') {
-              width = report.frameWidth;
-              height = report.frameHeight;
-            }
-            if (typeof report.bytesReceived === 'number') {
-              bytesReceived = report.bytesReceived;
-            }
-            if (typeof report.timestamp === 'number') {
-              timestamp = report.timestamp;
-            }
-          }
-        });
-        const route = selectedIceRoute(routeReports);
-        connectionType = route.connectionType;
-
-        if (bytesReceived !== null) {
-          const last = this.lastPeerStats.get(peerId);
-          if (last) {
-            const deltaBytes = bytesReceived - last.bytesReceived;
-            const deltaSec = (timestamp - last.timestamp) / 1000;
-            if (deltaSec >= 0.5 && deltaBytes >= 0) {
-              bitrateKbps = Math.round((deltaBytes * 8) / (deltaSec * 1000));
-              this.lastPeerStats.set(peerId, { bytesReceived, timestamp });
-            }
-          } else {
-            this.lastPeerStats.set(peerId, { bytesReceived, timestamp });
-          }
-        }
-
-        const result: PeerStatsInfo = {
-          pingMs: route.pingMs ?? pingMs,
-          fps,
-          width,
-          height,
-          bitrateKbps,
-          connectionType,
-        };
-        this.peerStatsCache.set(peerId, { stats: result, timestamp: Date.now() });
-        return result;
-      }
-    } catch {}
-
-    const fallbackResult: PeerStatsInfo = {
-      pingMs,
-      fps: null,
-      width: null,
-      height: null,
-      bitrateKbps,
-      connectionType,
-    };
-    this.peerStatsCache.set(peerId, { stats: fallbackResult, timestamp: Date.now() });
-    return fallbackResult;
-  }
-
-  /** Tells viewers which encoder produces a local stream when it first appears or changes. */
-  private shareLocalEncoder(mediaId: string, encoder: CodecInfo | null): void {
-    if (!encoder || sameCodecInfo(this.localEncoders.get(mediaId), encoder)) return;
-    this.localEncoders.set(mediaId, encoder);
-    this.sendRoomAction(this.mediaEncoderAction, { mediaId, encoder });
-  }
-
-  /** Samples local encoders while streaming, even when no local card polls statistics. */
-  private sampleLocalEncoders(now: number): void {
-    if (now - this.lastEncoderSampleAt < 5000) return;
-    this.lastEncoderSampleAt = now;
-    for (const mediaId of this.localEncoders.keys())
-      if (!this.localMedia.has(mediaId)) this.localEncoders.delete(mediaId);
-    if (!this.localMedia.size || !this.admittedTargets().length) return;
-    for (const slot of this.getAllRoomSlots())
-      if (slot.isLocal && slot.mediaId && slot.isStreaming) void this.getMediaStats(slot).catch(() => {});
-  }
-
-  private async getMediaStats(slot: RoomSlotInfo): Promise<PeerStatsInfo> {
-    const key = slot.peerId;
-    const cached = this.peerStatsCache.get(key);
-    if (cached && Date.now() - cached.timestamp < 800) return cached.stats;
-    const track = slot.stream?.getVideoTracks()[0];
-    const settings = track?.getSettings?.();
-    const result: PeerStatsInfo = {
-      pingMs: slot.isLocal ? 0 : this.getPeerPing(slot.ownerPeerId || key),
-      fps: settings?.frameRate ? Math.round(settings.frameRate) : null,
-      width: settings?.width || null,
-      height: settings?.height || null,
-      bitrateKbps: cached?.stats.bitrateKbps ?? null,
-      connectionType: 'P2P Direto',
-    };
-    let bytes = 0;
-    let timestamp = 0;
-    let connections = 0;
-    let nativeFrames: number | undefined;
-    let browserCodec: CodecInfo | null = null;
-    const peers = this.room?.getPeers?.() || {};
-    try {
-      for (const [owner, peer] of Object.entries(peers) as Array<[string, any]>) {
-        if (!slot.isLocal && owner !== slot.ownerPeerId) continue;
-        const pc: RTCPeerConnection =
-          (!slot.isLocal && slot.mediaId ? this.nativeVideo?.receiver(owner, slot.mediaId) : undefined) ||
-          peer?.connection ||
-          peer?.pc ||
-          peer;
-        const endpoint = slot.isLocal
-          ? pc?.getSenders?.().find((sender) => sender.track === track)
-          : pc?.getReceivers?.().find((receiver) => receiver.track === track);
-        if (!endpoint?.getStats) continue;
-        const reports = await endpoint.getStats();
-        if (slot.isLocal) MediaCoordinator.logSenderEncoder(endpoint as RTCRtpSender, reports, slot.mediaId);
-        browserCodec ??= codecFromRtpStats(reports, slot.isLocal ? 'encoder' : 'decoder');
-        reports.forEach((report) => {
-          if (report.type !== (slot.isLocal ? 'outbound-rtp' : 'inbound-rtp') || report.kind !== 'video') return;
-          if (typeof report.framesPerSecond === 'number') result.fps = Math.round(report.framesPerSecond);
-          if (report.frameWidth) result.width = report.frameWidth;
-          if (report.frameHeight) result.height = report.frameHeight;
-          bytes += (slot.isLocal ? report.bytesSent : report.bytesReceived) || 0;
-          timestamp = Math.max(timestamp, report.timestamp || 0);
-        });
-        connections++;
-        if (!slot.isLocal) {
-          const routeReports: IceStat[] = [];
-          (await pc.getStats()).forEach((report) => routeReports.push(report));
-          const route = selectedIceRoute(routeReports);
-          result.connectionType = route.connectionType;
-          if (route.pingMs !== null) {
-            result.pingMs = route.pingMs;
-            this.peerTracker.setPing(slot.ownerPeerId || key, route.pingMs);
-          }
-        }
-      }
-      if (slot.isLocal && slot.mediaId) {
-        const native = await this.nativeVideo?.senderStats(slot.mediaId);
-        // Native routes carry the capture's own hardware encoder output; prefer it when present.
-        const nativeEncoder = native?.map((sender) => codecFromNativeEncoder(sender.encoder)).find(Boolean) ?? null;
-        result.encoder = nativeEncoder ?? browserCodec;
-        this.shareLocalEncoder(slot.mediaId, result.encoder);
-        if (native?.length) {
-          bytes += native.reduce((total, sender) => total + sender.bytes, 0);
-          nativeFrames = native.reduce((total, sender) => total + sender.frames, 0);
-          timestamp = Date.now();
-          connections += native.length;
-        }
-      }
-      const previous = this.mediaStatsSamples.get(key);
-      if (timestamp && previous && timestamp - previous.at >= 500 && bytes >= previous.bytes) {
-        result.bitrateKbps = Math.round(
-          ((bytes - previous.bytes) * 8) / (timestamp - previous.at) / Math.max(1, connections),
-        );
-        if (
-          nativeFrames !== undefined &&
-          previous.nativeFrames !== undefined &&
-          nativeFrames >= previous.nativeFrames
-        ) {
-          result.fps = Math.round(
-            ((nativeFrames - previous.nativeFrames) * 1000) / (timestamp - previous.at) / Math.max(1, connections),
-          );
-        }
-      }
-      if (timestamp && (!previous || timestamp - previous.at >= 500))
-        this.mediaStatsSamples.set(key, { bytes, at: timestamp, nativeFrames });
-      if (!slot.isLocal) {
-        result.decoder = await completeHiddenDecoder(browserCodec);
-        result.encoder = this.remoteEncoders.get(key) ?? null;
-      }
-    } catch (error) {
-      console.warn('[Media] Could not sample transmission stats:', error);
-    }
-    this.peerStatsCache.set(key, { stats: result, timestamp: Date.now() });
-    return result;
+  public getPeerStats(peerId: string): Promise<PeerStatsInfo | null> {
+    return this.mediaStats.peerStats(peerId);
   }
 
   public async getFileTransportDiagnostics(
@@ -6239,9 +5939,7 @@ export class GroupRoomManager {
     this.lastDisconnectedPing.clear();
     this.unsubscribeNetworkChange?.();
     this.unsubscribeNetworkChange = null;
-    this.mediaStatsSamples.clear();
-    this.localEncoders.clear();
-    this.remoteEncoders.clear();
+    this.mediaStats.clear();
     this.localMedia.clear();
     this.lastBroadcasterStreamIds.clear();
     this.lastStreamRecoveryRequests.clear();
@@ -6252,9 +5950,6 @@ export class GroupRoomManager {
     this.existingAtJoinIds.clear();
     this.pendingJoinNotices.clear();
     this.initialRosterReceived = false;
-    this.lastPeerStats.clear();
-    this.peerStatsCache.clear();
-    this.localStatsCache = null;
     this.initialJoinComplete = false;
     this.chatHistory = [];
     this.reservedChatOrder = 0;

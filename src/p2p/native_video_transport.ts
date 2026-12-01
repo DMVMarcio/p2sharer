@@ -74,7 +74,7 @@ interface TransportConfig {
   ready?: (peer: string, mediaId: string) => void;
   isMainRouteDirect?: (peer: string) => Promise<boolean> | boolean;
 }
-interface NativeSenderStats {
+export interface NativeSenderStats {
   frames: number;
   bytes: number;
   keyframes: number;

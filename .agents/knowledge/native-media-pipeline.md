@@ -218,7 +218,7 @@ Automatic capture tries NVENC, then hardware-only Media Foundation, then JPEG. G
 
 ## Encoder and decoder on stream overlays
 
-The stream stats quality badge (tooltip) and the remote control panel show the streamer's encoder and, for viewers, their own decoder (`components/room/stream/StreamCodecDetails.tsx`). `GroupRoomManager.getMediaStats` fills `PeerStatsInfo.encoder`/`decoder` through `core/media/codec_info.ts`:
+The stream stats quality badge (tooltip) and the remote control panel show the streamer's encoder and, for viewers, their own decoder (`components/room/stream/StreamCodecDetails.tsx`). `RoomMediaStatsController` (`p2p/room_media_stats.ts`, owned by `GroupRoomManager`) fills `PeerStatsInfo.encoder`/`decoder` through `core/media/codec_info.ts`:
 
 - Local native routes: `get_native_video_stats` returns `encoder: { kind: 'nvenc' | 'mediafoundation', codec }` from `screen_sources::encoder_identity`, which reads the capture session's `encoder_kind` and `video_codec` (MF here is hardware-only, `MFT_ENUM_FLAG_HARDWARE`). Native output is preferred over the browser sender when both exist; JPEG-fed sessions report no native encoder and fall back to the browser's.
 - Browser WebRTC: `outbound-rtp`/`inbound-rtp` `encoderImplementation`/`decoderImplementation` with `powerEfficientEncoder`/`powerEfficientDecoder` and the `codec` report's MIME type. Since M110 Chromium withholds implementation names from documents that are not capturing a camera or microphone, so a viewer outside voice sees none. `completeHiddenDecoder` then shows the decoder as `WebView2` with GPU/CPU from a cached `MediaCapabilities.decodingInfo({ type: 'webrtc' })` 1080p60 probe (`powerEfficient`): it states platform capability, not the instance in use.

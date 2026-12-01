@@ -106,7 +106,7 @@ Budgets are higher than the generic defaults because many existing files are lar
 ## 6. Known Structure Debt
 Observed, not yet fixed. Restructure gradually: small in-scope moves happen inside a task; larger moves are proposed to the user and committed separately as `refactor(structure)` with `git mv`.
 - Oversized files whose remaining size is one large class, hook, or component. Split them by responsibility when a task changes that area, extracting collaborators with their own regression tests (not as a blind move):
-  - `src/p2p/group_room.ts` (~6,000 lines, `GroupRoomManager`): chat file transfer is extracted into `room_file_transfer.ts`; remaining seams are stream sharing and watching, room administration and host transfer, peer exchange/verification, and signaling switching.
+  - `src/p2p/group_room.ts` (~6,000 lines, `GroupRoomManager`): chat file transfer is extracted into `room_file_transfer.ts` and stream statistics/codec identities into `room_media_stats.ts` (both a controller plus a narrow host interface); remaining seams are stream sharing and watching, room administration and host transfer, peer exchange/verification, and signaling switching.
   - `src/services/room_service.ts` (~2,850, `RoomService`): room lifecycle (create/join/leave), connecting overlay state, chat and file actions, and stream controls.
   - `src/apps/whiteboard/whiteboard_canvas2d.ts` (~2,200, `WhiteboardCanvas2DRenderer`): pure stroke/clip geometry helpers, layer canvas cache, live stroke sessions.
   - `src/apps/whiteboard/WhiteboardCanvas.tsx` (~1,800): pointer gesture handling, text editing overlay, and shape geometry helpers.
