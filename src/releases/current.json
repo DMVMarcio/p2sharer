@@ -12,7 +12,8 @@
       "**Files find a way.** When a direct route is blocked, chat files now punch through NATs or hop a relay disk to disk, instead of squeezing through the room connection.",
       "**Snappier port tunnels.** Game servers and local services you share now ride a QUIC link that punches through NATs and keeps going when your network changes.",
       "**Calmer rooms and calls.** The window no longer redraws itself every time someone checks in or your mic level wiggles, saving CPU and memory in busy rooms.",
-      "**Hosts can come right back.** If the room owner's app closes unexpectedly and they reopen the room, everyone reconnects in seconds instead of staying split."
+      "**Hosts can come right back.** If the room owner's app closes unexpectedly and they reopen the room, everyone reconnects in seconds instead of staying split.",
+      "**Snappier chat in long conversations.** Typing and new messages no longer redraw the whole history, so the chat stays quick however long it gets."
     ],
     "pt-BR": [
       "**Seu mouse fica com você.** Depois do Ctrl+Shift+Q, ou com as Configurações abertas, o controle remoto não puxa mais o mouse — clique no stream para voltar.",
@@ -25,7 +26,8 @@
       "**Arquivos sempre acham um caminho.** Sem rota direta, os arquivos do chat atravessam NAT ou passam por um relay de disco a disco, sem espremer a conexão da sala.",
       "**Túneis de porta mais ágeis.** Servidores de jogo e serviços locais compartilhados agora usam um link QUIC que atravessa NAT e segue firme quando a rede muda.",
       "**Salas e chamadas mais leves.** A janela não se redesenha mais a cada sinal de presença ou oscilação do microfone, poupando CPU e memória em salas cheias.",
-      "**O dono da sala volta na hora.** Se o app de quem criou a sala fechar de repente e ele reabrir a sala, todos se reconectam em segundos em vez de ficarem separados."
+      "**O dono da sala volta na hora.** Se o app de quem criou a sala fechar de repente e ele reabrir a sala, todos se reconectam em segundos em vez de ficarem separados.",
+      "**Chat mais ágil em conversas longas.** Digitar ou receber mensagens não redesenha mais todo o histórico, então o chat continua rápido por maior que fique."
     ],
     "es": [
       "**Tu ratón sigue siendo tuyo.** Tras Ctrl+Shift+Q, o con Ajustes abierto, el control remoto ya no recupera el ratón: haz clic en el stream para volver.",
@@ -38,7 +40,8 @@
       "**Los archivos encuentran el camino.** Sin ruta directa, los archivos del chat atraviesan NAT o pasan por un relé de disco a disco, sin apretar la conexión de la sala.",
       "**Túneles de puertos más ágiles.** Los servidores de juegos y servicios locales compartidos usan un enlace QUIC que atraviesa NAT y aguanta cambios de red.",
       "**Salas y llamadas más ligeras.** La ventana ya no se redibuja con cada señal de presencia o variación del micrófono, ahorrando CPU y memoria en salas llenas.",
-      "**El anfitrión vuelve al instante.** Si la app del dueño de la sala se cierra de golpe y vuelve a abrirla, todos se reconectan en segundos en lugar de quedar separados."
+      "**El anfitrión vuelve al instante.** Si la app del dueño de la sala se cierra de golpe y vuelve a abrirla, todos se reconectan en segundos en lugar de quedar separados.",
+      "**Chat más ágil en conversaciones largas.** Escribir o recibir mensajes ya no redibuja todo el historial, así el chat sigue rápido por largo que sea."
     ],
     "fr": [
       "**Votre souris reste à vous.** Après Ctrl+Maj+Q, ou avec les Paramètres ouverts, le contrôle à distance ne reprend plus la souris : cliquez sur le flux.",
@@ -51,7 +54,8 @@
       "**Les fichiers trouvent leur chemin.** Sans route directe, les fichiers du chat traversent les NAT ou passent par un relais, de disque à disque.",
       "**Tunnels de ports plus vifs.** Serveurs de jeu et services locaux partagés passent par un lien QUIC qui traverse les NAT et tient bon quand le réseau change.",
       "**Salons et appels plus légers.** La fenêtre ne se redessine plus à chaque signal de présence ou variation du micro, ce qui économise CPU et mémoire.",
-      "**L'hôte revient tout de suite.** Si l'app du propriétaire du salon se ferme soudainement et qu'il le rouvre, tout le monde se reconnecte en quelques secondes."
+      "**L'hôte revient tout de suite.** Si l'app du propriétaire du salon se ferme soudainement et qu'il le rouvre, tout le monde se reconnecte en quelques secondes.",
+      "**Un chat plus vif dans les longues discussions.** Écrire ou recevoir un message ne redessine plus tout l'historique : le chat reste rapide."
     ],
     "de": [
       "**Deine Maus bleibt deine.** Nach Strg+Umschalt+Q oder bei offenen Einstellungen holt sich die Fernsteuerung die Maus nicht mehr – klicke zum Fortsetzen ins Bild.",
@@ -64,7 +68,8 @@
       "**Dateien finden ihren Weg.** Ohne direkte Route gehen Chat-Dateien jetzt durch NATs oder über ein Relay, von Platte zu Platte statt durch die Raumverbindung.",
       "**Flinkere Port-Tunnel.** Geteilte Spielserver und lokale Dienste laufen über eine QUIC-Verbindung, die NATs durchdringt und Netzwechsel übersteht.",
       "**Leichtere Räume und Anrufe.** Das Fenster zeichnet sich nicht mehr bei jedem Präsenzsignal oder Mikrofonpegel neu – das spart CPU und Speicher.",
-      "**Gastgeber sind sofort zurück.** Schließt sich die App des Raumbesitzers unerwartet und er öffnet den Raum erneut, verbinden sich alle in Sekunden wieder."
+      "**Gastgeber sind sofort zurück.** Schließt sich die App des Raumbesitzers unerwartet und er öffnet den Raum erneut, verbinden sich alle in Sekunden wieder.",
+      "**Flotterer Chat in langen Unterhaltungen.** Tippen und neue Nachrichten zeichnen nicht mehr den ganzen Verlauf neu – der Chat bleibt schnell."
     ],
     "it": [
       "**Il mouse resta tuo.** Dopo Ctrl+Maiusc+Q, o con le Impostazioni aperte, il controllo remoto non si riprende più il mouse: clicca sullo stream per tornare.",
@@ -77,7 +82,8 @@
       "**I file trovano la strada.** Senza percorso diretto, i file della chat attraversano i NAT o passano da un relay, da disco a disco.",
       "**Tunnel di porte più scattanti.** Server di gioco e servizi locali condivisi viaggiano su un collegamento QUIC che supera i NAT e regge ai cambi di rete.",
       "**Stanze e chiamate più leggere.** La finestra non si ridisegna più a ogni segnale di presenza o variazione del microfono, risparmiando CPU e memoria.",
-      "**L'host torna subito.** Se l'app del proprietario della stanza si chiude all'improvviso e la riapre, tutti si ricollegano in pochi secondi invece di restare divisi."
+      "**L'host torna subito.** Se l'app del proprietario della stanza si chiude all'improvviso e la riapre, tutti si ricollegano in pochi secondi invece di restare divisi.",
+      "**Chat più scattante nelle conversazioni lunghe.** Scrivere o ricevere messaggi non ridisegna più tutta la cronologia, così la chat resta veloce."
     ],
     "zh-CN": [
       "**鼠标归你掌控。** 按下 Ctrl+Shift+Q 后或打开设置时，远程控制不再抢回鼠标——点击画面即可继续控制。",
@@ -90,7 +96,8 @@
       "**文件总能找到路。** 没有直连路线时，聊天文件会穿透 NAT 或经中继从磁盘直达磁盘，不再挤占房间连接。",
       "**端口隧道更灵敏。** 共享的游戏服务器和本地服务现在走能穿透 NAT 的 QUIC 链路，网络切换时也不掉线。",
       "**房间和通话更轻快。** 窗口不再因每次在线信号或麦克风音量波动而整体重绘，人多的房间更省 CPU 和内存。",
-      "**房主可以立刻回来。** 房主的应用意外关闭后重新打开房间，大家会在几秒内重新连接，而不是一直分开。"
+      "**房主可以立刻回来。** 房主的应用意外关闭后重新打开房间，大家会在几秒内重新连接，而不是一直分开。",
+      "**长对话中的聊天更流畅。** 输入或收到消息时不再重绘全部历史，聊天再长也依然迅速。"
     ],
     "zh-TW": [
       "**滑鼠由你掌控。** 按下 Ctrl+Shift+Q 後或開啟設定時，遠端控制不再搶回滑鼠——點擊畫面即可繼續控制。",
@@ -103,7 +110,8 @@
       "**檔案總能找到路。** 沒有直連路線時，聊天檔案會穿透 NAT 或經中繼從磁碟直達磁碟，不再擠占房間連線。",
       "**連接埠通道更靈敏。** 分享的遊戲伺服器與本機服務現在走能穿透 NAT 的 QUIC 連結，網路切換時也不斷線。",
       "**房間與通話更輕快。** 視窗不再因每次上線訊號或麥克風音量波動而整體重繪，人多的房間更省 CPU 與記憶體。",
-      "**房主可以馬上回來。** 房主的應用程式意外關閉後重新開啟房間，大家會在幾秒內重新連線，而不是一直分開。"
+      "**房主可以馬上回來。** 房主的應用程式意外關閉後重新開啟房間，大家會在幾秒內重新連線，而不是一直分開。",
+      "**長對話中的聊天更流暢。** 輸入或收到訊息時不再重繪全部歷史，聊天再長也依然迅速。"
     ],
     "ja": [
       "**マウスはあなたのもの。** Ctrl+Shift+Q の後や設定を開いている間、リモート操作がマウスを奪い返さなくなりました。再開は画面をクリック。",
@@ -116,7 +124,8 @@
       "**ファイルは必ず道を見つけます。** 直接の経路がなくても、チャットのファイルは NAT を越えるかリレー経由で、ディスクからディスクへ届きます。",
       "**ポートトンネルがきびきびに。** 共有したゲームサーバーやローカルサービスは NAT を越える QUIC リンクを使い、ネットワークが変わっても途切れません。",
       "**ルームと通話が軽く。** 在室シグナルやマイク音量の揺れのたびにウィンドウ全体を描き直さなくなり、にぎやかなルームでも CPU とメモリを節約します。",
-      "**ホストがすぐ戻れるように。** ルームのオーナーのアプリが突然閉じても、ルームを開き直せば数秒で全員が再接続し、離れ離れのままになりません。"
+      "**ホストがすぐ戻れるように。** ルームのオーナーのアプリが突然閉じても、ルームを開き直せば数秒で全員が再接続し、離れ離れのままになりません。",
+      "**長い会話でもチャットがきびきび。** 入力やメッセージ受信のたびに履歴全体を描き直さなくなり、どれだけ長くなっても軽快です。"
     ],
     "ko": [
       "**마우스는 당신 것.** Ctrl+Shift+Q 후나 설정이 열려 있을 때 원격 제어가 더 이상 마우스를 다시 가져가지 않아요. 화면을 클릭하면 재개됩니다.",
@@ -129,7 +138,8 @@
       "**파일은 길을 찾아요.** 직접 경로가 막혀도 채팅 파일이 NAT를 뚫거나 릴레이를 거쳐 디스크에서 디스크로 바로 가요.",
       "**포트 터널이 더 빨라졌어요.** 공유한 게임 서버와 로컬 서비스가 NAT를 뚫는 QUIC 링크로 오가고, 네트워크가 바뀌어도 이어져요.",
       "**더 가벼운 방과 통화.** 접속 신호나 마이크 음량이 바뀔 때마다 창 전체를 다시 그리지 않아, 붐비는 방에서도 CPU와 메모리를 아껴요.",
-      "**방장이 바로 돌아올 수 있어요.** 방장의 앱이 갑자기 꺼져도 방을 다시 열면 몇 초 만에 모두 다시 연결돼요."
+      "**방장이 바로 돌아올 수 있어요.** 방장의 앱이 갑자기 꺼져도 방을 다시 열면 몇 초 만에 모두 다시 연결돼요.",
+      "**긴 대화에서도 빠른 채팅.** 입력하거나 메시지를 받을 때 전체 기록을 다시 그리지 않아, 대화가 길어져도 채팅이 빨라요."
     ],
     "hi": [
       "**माउस आपके पास रहता है।** Ctrl+Shift+Q के बाद या सेटिंग्स खुली होने पर रिमोट कंट्रोल अब माउस वापस नहीं खींचता — फिर से चलाने के लिए स्ट्रीम पर क्लिक करें।",
@@ -142,7 +152,8 @@
       "**फ़ाइलें रास्ता ढूँढ लेती हैं।** सीधा रास्ता न हो तो चैट फ़ाइलें अब NAT पार करके या रिले से होकर सीधे डिस्क से डिस्क तक जाती हैं।",
       "**तेज़ पोर्ट टनल।** शेयर किए गेम सर्वर और लोकल सर्विस अब QUIC लिंक पर चलते हैं जो NAT पार करता है और नेटवर्क बदलने पर भी जुड़ा रहता है।",
       "**हल्के रूम और कॉल।** हर उपस्थिति संकेत या माइक लेवल बदलने पर अब पूरी विंडो दोबारा नहीं बनती, भरे रूम में CPU और मेमोरी बचती है।",
-      "**होस्ट तुरंत लौट सकते हैं।** रूम के मालिक का ऐप अचानक बंद हो जाए और वे रूम फिर खोलें, तो सब कुछ ही सेकंड में दोबारा जुड़ जाते हैं।"
+      "**होस्ट तुरंत लौट सकते हैं।** रूम के मालिक का ऐप अचानक बंद हो जाए और वे रूम फिर खोलें, तो सब कुछ ही सेकंड में दोबारा जुड़ जाते हैं।",
+      "**लंबी बातचीत में तेज़ चैट।** टाइप करने या मैसेज आने पर अब पूरा इतिहास दोबारा नहीं बनता, इसलिए चैट कितनी भी लंबी हो, तेज़ रहती है।"
     ],
     "fi": [
       "**Hiiri pysyy sinulla.** Ctrl+Shift+Q:n jälkeen tai asetusten ollessa auki etäohjaus ei enää nappaa hiirtä takaisin – jatka napsauttamalla kuvaa.",
@@ -155,7 +166,8 @@
       "**Tiedostot löytävät tiensä.** Ilman suoraa reittiä chat-tiedostot kulkevat NATin läpi tai välityspalvelimen kautta levyltä levylle.",
       "**Ripeämmät porttitunnelit.** Jaetut pelipalvelimet ja paikalliset palvelut kulkevat QUIC-yhteydellä, joka läpäisee NATin ja kestää verkon vaihdon.",
       "**Kevyemmät huoneet ja puhelut.** Ikkuna ei enää piirry uudelleen jokaisesta läsnäolosignaalista tai mikin tason värähdyksestä, mikä säästää suoritinta ja muistia.",
-      "**Isäntä palaa heti.** Jos huoneen omistajan sovellus sulkeutuu yllättäen ja hän avaa huoneen uudelleen, kaikki yhdistyvät sekunneissa."
+      "**Isäntä palaa heti.** Jos huoneen omistajan sovellus sulkeutuu yllättäen ja hän avaa huoneen uudelleen, kaikki yhdistyvät sekunneissa.",
+      "**Sujuvampi chat pitkissä keskusteluissa.** Kirjoittaminen ja uudet viestit eivät enää piirrä koko historiaa uudelleen, joten chat pysyy nopeana."
     ],
     "ru": [
       "**Мышь остаётся вашей.** После Ctrl+Shift+Q или при открытых настройках удалённое управление больше не забирает мышь — щёлкните по трансляции, чтобы продолжить.",
@@ -168,7 +180,8 @@
       "**Файлы найдут дорогу.** Без прямого маршрута файлы из чата пробиваются через NAT или идут через ретранслятор прямо с диска на диск.",
       "**Шустрые туннели портов.** Общие игровые серверы и локальные сервисы идут по QUIC-каналу, который пробивает NAT и не рвётся при смене сети.",
       "**Комнаты и звонки легче.** Окно больше не перерисовывается при каждом сигнале присутствия или колебании микрофона — меньше нагрузка на CPU и память.",
-      "**Хозяин комнаты возвращается сразу.** Если приложение владельца внезапно закрылось и он снова открыл комнату, все переподключатся за секунды."
+      "**Хозяин комнаты возвращается сразу.** Если приложение владельца внезапно закрылось и он снова открыл комнату, все переподключатся за секунды.",
+      "**Быстрый чат в длинных переписках.** Набор текста и новые сообщения больше не перерисовывают всю историю — чат остаётся быстрым."
     ]
   }
 }

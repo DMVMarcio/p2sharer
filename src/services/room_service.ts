@@ -506,7 +506,7 @@ export class RoomService {
       this.roomConnectingTimeout = null;
     }
     if (this.connectingOverlay.visible) {
-      this.connectingOverlay.visible = false;
+      this.connectingOverlay = { ...this.connectingOverlay, visible: false };
       this.notify();
     }
   }
@@ -912,7 +912,9 @@ export class RoomService {
             this.fileRequests = this.fileRequests.filter((request) => request.messageId !== msg.id);
             const preview = this.imagePreviews[msg.id];
             if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview);
-            delete this.imagePreviews[msg.id];
+            // Replace rather than mutate: useRoom consumers compare field identity.
+            const { [msg.id]: _removed, ...remainingPreviews } = this.imagePreviews;
+            this.imagePreviews = remainingPreviews;
             delete this.imagePreviewBytes[msg.id];
           }
           this.notify();
@@ -2663,7 +2665,7 @@ export class RoomService {
       isSystem: true,
       systemType,
     };
-    this.chatMessages.push(msg);
+    this.chatMessages = [...this.chatMessages, msg];
     this.notify();
   }
 

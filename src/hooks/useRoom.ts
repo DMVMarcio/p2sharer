@@ -1,32 +1,117 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { roomService } from '../services/room_service';
 import { stateStore } from '../core/state_store';
-import { useStore } from './useStore';
+
+/**
+ * Room state exposed by `useRoom`, read live from the state store and the room service. Each
+ * consumer re-renders only when a field it read during its last render changed: the service
+ * notifies for any room change (chat, voice, transfers, remote control...), and re-rendering all
+ * of its ~36 consumers for each one redrew the whole app. Fields must be replaced, not mutated
+ * in place, for a change to be seen.
+ */
+const ROOM_FIELDS = {
+  roomSlots: () => stateStore.roomSlots,
+  layoutMode: () => stateStore.layoutMode,
+  pinnedPeerId: () => stateStore.pinnedPeerId,
+  isSharingScreen: () => stateStore.isSharingScreen,
+  currentRoomCode: () => stateStore.currentRoomCode,
+  currentRoomInvite: () => stateStore.currentRoomInvite,
+  currentRoomName: () => stateStore.currentRoomName,
+  currentRoomPassword: () => stateStore.currentRoomPassword,
+  isCreator: () => stateStore.isCreator,
+  username: () => stateStore.username,
+  isSidebarCollapsed: () => stateStore.isSidebarCollapsed,
+  sidebarTab: () => stateStore.sidebarTab,
+  unreadChatMessages: () => stateStore.unreadChatMessages,
+  isSpotlightTrayCollapsed: () => stateStore.isSpotlightTrayCollapsed,
+  streamFilter: () => stateStore.streamFilter,
+  isInRoom: () => stateStore.roomSlots.length > 0 && Boolean(stateStore.currentRoomCode),
+  chatMessages: () => roomService.chatMessages,
+  fileRequests: () => roomService.fileRequests,
+  fileProgress: () => roomService.fileProgress,
+  localFilePreviews: () => roomService.localFilePreviews,
+  imagePreviews: () => roomService.imagePreviews,
+  savedDownloads: () => roomService.savedDownloads,
+  peers: () => roomService.peers,
+  roomStatusText: () => roomService.roomStatusText,
+  connectingOverlay: () => roomService.connectingOverlay,
+  joinOutcome: () => roomService.joinOutcome,
+  joinError: () => roomService.joinError,
+  joinDialogRevision: () => roomService.joinDialogRevision,
+  isRoomHost: () => roomService.isRoomHost(),
+  isRoomAdmin: () => roomService.isRoomAdmin(),
+  isWaitingForAdmission: () => roomService.isWaitingForAdmission(),
+  isAdmitterOnline: () => roomService.isAdmitterOnline(),
+  remoteControlRequests: () => roomService.remoteControlRequests,
+  remoteControlElevationRequests: () => roomService.remoteControlElevationRequests,
+  remoteControllers: () => roomService.remoteControllers,
+  remoteControlHostBusy: () => roomService.remoteControlHostBusy,
+  remoteControlHostPriorityEnabled: () => roomService.remoteControlHostPriorityEnabled,
+  remoteControlElevationBlocked: () => roomService.remoteControlElevationBlocked,
+  remoteControlElevationReady: () => roomService.remoteControlElevationReady,
+  remoteControlGamepadDriverAvailable: () => roomService.remoteControlGamepadDriverAvailable,
+  remoteControlGamepadDriverInstallStage: () => roomService.remoteControlGamepadDriverInstallStage,
+  remoteControlGamepadDriverNeedsReboot: () => roomService.remoteControlGamepadDriverNeedsReboot,
+  remoteControlVirtualGamepads: () => roomService.remoteControlVirtualGamepads,
+  remoteControlViewerStates: () => roomService.remoteControlViewerStates,
+  remoteCursorStates: () => roomService.remoteCursorStates,
+  remoteCursorImages: () => roomService.remoteCursorImages,
+  selfPeerId: () => roomService.getSelfPeerId(),
+  inVoice: () => roomService.inVoice,
+  voiceMicMuted: () => roomService.voiceMicMuted,
+  voiceDeafened: () => roomService.voiceDeafened,
+  isLocalSpeaking: () => roomService.isLocalSpeaking,
+  voiceInputLevelDb: () => roomService.voiceInputLevelDb,
+  voiceThresholdDb: () => roomService.voiceThresholdDb,
+  voiceMicTestActive: () => roomService.voiceMicTestActive,
+  voiceTestGateOpen: () => roomService.voiceTestGateOpen,
+  voicePreferences: () => roomService.voicePreferences,
+  voicePeers: () => roomService.voicePeers,
+};
+
+type RoomFieldKey = keyof typeof ROOM_FIELDS;
+type RoomFields = { [K in RoomFieldKey]: ReturnType<(typeof ROOM_FIELDS)[K]> };
+const FIELD_KEYS = Object.keys(ROOM_FIELDS) as RoomFieldKey[];
+
+function readRoomFields(): RoomFields {
+  const fields = {} as Record<RoomFieldKey, unknown>;
+  for (const key of FIELD_KEYS) fields[key] = ROOM_FIELDS[key]();
+  return fields as RoomFields;
+}
+
+/** Re-renders the caller when a field in `read` no longer matches what it rendered. */
+function useTrackedRoomFields(): { fields: RoomFields; read: Set<RoomFieldKey> } {
+  const [, rerender] = useReducer((tick: number) => tick + 1, 0);
+  const read = useRef(new Set<RoomFieldKey>());
+  const rendered = useRef<RoomFields | null>(null);
+  const fields = readRoomFields();
+  rendered.current = fields;
+  read.current = new Set();
+  useEffect(() => {
+    const check = () => {
+      const last = rendered.current;
+      if (!last) return;
+      for (const key of read.current) {
+        if (!Object.is(ROOM_FIELDS[key](), last[key])) {
+          rerender();
+          return;
+        }
+      }
+    };
+    const unsubscribeService = roomService.subscribe(check);
+    const unsubscribeStore = stateStore.subscribe(check);
+    // A change between render and subscription would otherwise wait for the next notification.
+    check();
+    return () => {
+      unsubscribeService();
+      unsubscribeStore();
+    };
+  }, []);
+  return { fields, read: read.current };
+}
 
 export function useRoom() {
-  const roomSlots = useStore((s) => s.roomSlots);
-  const layoutMode = useStore((s) => s.layoutMode);
-  const pinnedPeerId = useStore((s) => s.pinnedPeerId);
-  const isSharingScreen = useStore((s) => s.isSharingScreen);
-  const currentRoomCode = useStore((s) => s.currentRoomCode);
-  const currentRoomInvite = useStore((s) => s.currentRoomInvite);
-  const currentRoomName = useStore((s) => s.currentRoomName);
-  const currentRoomPassword = useStore((s) => s.currentRoomPassword);
-  const isCreator = useStore((s) => s.isCreator);
-  const username = useStore((s) => s.username);
-  const isSidebarCollapsed = useStore((s) => s.isSidebarCollapsed);
-  const sidebarTab = useStore((s) => s.sidebarTab);
-  const unreadChatMessages = useStore((s) => s.unreadChatMessages);
-  const isSpotlightTrayCollapsed = useStore((s) => s.isSpotlightTrayCollapsed);
-  const streamFilter = useStore((s) => s.streamFilter);
-
-  const [, setServiceTick] = useState(0);
-
-  useEffect(() => {
-    return roomService.subscribe(() => {
-      setServiceTick((t) => t + 1);
-    });
-  }, []);
+  const { fields, read } = useTrackedRoomFields();
 
   const joinRoom = useCallback((code: string, pass: string, isCreatorFlag: boolean) => {
     roomService.joinRoom(code, pass, isCreatorFlag);
@@ -48,8 +133,10 @@ export function useRoom() {
   }, []);
   const updateRoomName = useCallback((name: string) => roomService.updateRoomName(name), []);
   const transferOwnership = useCallback((peerId: string) => roomService.transferOwnership(peerId), []);
-  const setAdministrator = useCallback((peerId: string, enabled: boolean) =>
-    roomService.setAdministrator(peerId, enabled), []);
+  const setAdministrator = useCallback(
+    (peerId: string, enabled: boolean) => roomService.setAdministrator(peerId, enabled),
+    [],
+  );
   const kickPeer = useCallback((peerId: string) => roomService.kickPeer(peerId), []);
 
   const requestStream = useCallback((peerId: string) => {
@@ -88,7 +175,10 @@ export function useRoom() {
   }, []);
 
   const returnToGrid = useCallback(() => {
-    stateStore.set((state) => { state.layoutMode = 'grid'; state.pinnedPeerId = null; });
+    stateStore.set((state) => {
+      state.layoutMode = 'grid';
+      state.pinnedPeerId = null;
+    });
   }, []);
 
   const toggleSpotlightTray = useCallback(() => {
@@ -103,66 +193,7 @@ export function useRoom() {
     });
   }, []);
 
-  return {
-    // State
-    roomSlots,
-    layoutMode,
-    pinnedPeerId,
-    isSharingScreen,
-    currentRoomCode,
-    currentRoomInvite,
-    currentRoomName,
-    currentRoomPassword,
-    isCreator,
-    username,
-    isSidebarCollapsed,
-    sidebarTab,
-    unreadChatMessages,
-    isSpotlightTrayCollapsed,
-    streamFilter,
-    chatMessages: roomService.chatMessages,
-    fileRequests: roomService.fileRequests,
-    fileProgress: roomService.fileProgress,
-    localFilePreviews: roomService.localFilePreviews,
-    imagePreviews: roomService.imagePreviews,
-    savedDownloads: roomService.savedDownloads,
-    peers: roomService.peers,
-    roomStatusText: roomService.roomStatusText,
-    connectingOverlay: roomService.connectingOverlay,
-    joinOutcome: roomService.joinOutcome,
-    joinError: roomService.joinError,
-    joinDialogRevision: roomService.joinDialogRevision,
-    isInRoom: roomSlots.length > 0 && Boolean(currentRoomCode),
-    isRoomHost: roomService.isRoomHost(),
-    isRoomAdmin: roomService.isRoomAdmin(),
-    isWaitingForAdmission: roomService.isWaitingForAdmission(),
-    isAdmitterOnline: roomService.isAdmitterOnline(),
-    remoteControlRequests: roomService.remoteControlRequests,
-    remoteControlElevationRequests: roomService.remoteControlElevationRequests,
-    remoteControllers: roomService.remoteControllers,
-    remoteControlHostBusy: roomService.remoteControlHostBusy,
-    remoteControlHostPriorityEnabled: roomService.remoteControlHostPriorityEnabled,
-    remoteControlElevationBlocked: roomService.remoteControlElevationBlocked,
-    remoteControlElevationReady: roomService.remoteControlElevationReady,
-    remoteControlGamepadDriverAvailable: roomService.remoteControlGamepadDriverAvailable,
-    remoteControlGamepadDriverInstallStage: roomService.remoteControlGamepadDriverInstallStage,
-    remoteControlGamepadDriverNeedsReboot: roomService.remoteControlGamepadDriverNeedsReboot,
-    remoteControlVirtualGamepads: roomService.remoteControlVirtualGamepads,
-    remoteControlViewerStates: roomService.remoteControlViewerStates,
-    remoteCursorStates: roomService.remoteCursorStates,
-    remoteCursorImages: roomService.remoteCursorImages,
-    selfPeerId: roomService.getSelfPeerId(),
-    inVoice: roomService.inVoice,
-    voiceMicMuted: roomService.voiceMicMuted,
-    voiceDeafened: roomService.voiceDeafened,
-    isLocalSpeaking: roomService.isLocalSpeaking,
-    voiceInputLevelDb: roomService.voiceInputLevelDb,
-    voiceThresholdDb: roomService.voiceThresholdDb,
-    voiceMicTestActive: roomService.voiceMicTestActive,
-    voiceTestGateOpen: roomService.voiceTestGateOpen,
-    voicePreferences: roomService.voicePreferences,
-    voicePeers: roomService.voicePeers,
-
+  const actions = {
     // Actions
     joinVoice: roomService.joinVoice.bind(roomService),
     leaveVoice: roomService.leaveVoice.bind(roomService),
@@ -213,4 +244,13 @@ export function useRoom() {
     getPeerPing: (peerId: string) => roomService.getPeerPing(peerId),
     hideConnecting: () => roomService.hideConnecting(),
   };
+
+  const value = { ...fields, ...actions };
+  // Record which fields this render reads (consumers destructure during render).
+  return new Proxy(value, {
+    get(target, key, receiver) {
+      if (typeof key === 'string' && key in ROOM_FIELDS) read.add(key as RoomFieldKey);
+      return Reflect.get(target, key, receiver);
+    },
+  });
 }
