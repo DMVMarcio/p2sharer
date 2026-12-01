@@ -433,9 +433,9 @@ test('audio-only recovery never restarts a healthy native video route and keeps 
       bitrate: 15000,
       hasAudio: true,
     };
-    internal.remoteDescriptors.set('peer', [remoteDesc]);
-    internal.remoteMediaRevisions.set('peer', 1);
-    internal.remoteDescriptorFirstSeen.set('peer/remote-screen', Date.now() - 5000);
+    internal.incoming.descriptors.set('peer', [remoteDesc]);
+    internal.incoming.revisions.set('peer', 1);
+    internal.incoming.firstSeen.set('peer/remote-screen', Date.now() - 5000);
     internal.lastStreamRecoveryRequests.set('peer', Date.now() - 1000);
 
     const videoOnlyStream = {
@@ -444,7 +444,7 @@ test('audio-only recovery never restarts a healthy native video route and keeps 
       getVideoTracks: () => [{ id: 'rv-1', kind: 'video', readyState: 'live' }],
       getAudioTracks: () => [],
     } as unknown as MediaStream;
-    internal.receivePeerStream(videoOnlyStream, 'peer', remoteDesc, false);
+    internal.incoming.receive(videoOnlyStream, 'peer', remoteDesc, false);
     assert.ok(
       internal.lastStreamRecoveryRequests.has('peer'),
       'cooldown must remain active while required audio is still missing',

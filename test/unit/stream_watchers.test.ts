@@ -35,7 +35,7 @@ function fixture() {
     onStatusChange() {},
   };
   for (const id of ['host', 'alice', 'bob']) manager.peerTracker.addPeer(id, id);
-  manager.remoteDescriptors.set('host', [descriptor('screen'), descriptor('camera')]);
+  manager.incoming.descriptors.set('host', [descriptor('screen'), descriptor('camera')]);
   manager.bindRoomActions();
   manager.bindRoomListeners();
   return { manager, actions, sent, slots };

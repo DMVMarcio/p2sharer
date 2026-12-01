@@ -219,25 +219,25 @@ test('native video and ordinary audio merge into the same advertised slot withou
     const manager = new GroupRoomManager('Viewer', 'test', '', false);
     const internal = manager as any;
     internal.peerTracker.receivePeerExchange('owner', true, 'Owner');
-    internal.remoteDescriptors.set('owner', [descriptor('screen'), descriptor('camera', 'camera')]);
-    internal.remoteMediaRevisions.set('owner', 1);
+    internal.incoming.descriptors.set('owner', [descriptor('screen'), descriptor('camera', 'camera')]);
+    internal.incoming.revisions.set('owner', 1);
     const audio = { id: 'audio', kind: 'audio', readyState: 'live' },
       video = { id: 'native', kind: 'video', readyState: 'live' };
     const camera = { id: 'camera', kind: 'video', readyState: 'live' };
-    internal.receivePeerStream(new TestStream([camera]), 'owner', descriptor('camera', 'camera'));
-    internal.receivePeerStream(new TestStream([audio]), 'owner', descriptor('screen'));
-    internal.receivePeerStream(new TestStream([video]), 'owner', descriptor('screen'));
-    const media = internal.remoteMedia.get('owner');
+    internal.incoming.receive(new TestStream([camera]), 'owner', descriptor('camera', 'camera'));
+    internal.incoming.receive(new TestStream([audio]), 'owner', descriptor('screen'));
+    internal.incoming.receive(new TestStream([video]), 'owner', descriptor('screen'));
+    const media = internal.incoming.media.get('owner');
     assert.deepEqual(media.get('screen').getTracks(), [video, audio]);
     assert.equal(media.get('camera').getVideoTracks()[0], camera);
     const stable = media.get('screen');
     for (let index = 0; index < 10; index++) {
-      internal.receivePeerStream(new TestStream([video, audio]), 'owner', descriptor('screen'));
-      internal.receivePeerStream(new TestStream([audio]), 'owner', descriptor('screen'));
+      internal.incoming.receive(new TestStream([video, audio]), 'owner', descriptor('screen'));
+      internal.incoming.receive(new TestStream([audio]), 'owner', descriptor('screen'));
       assert.equal(media.get('screen'), stable, 'Repeated presence must not reset playback or pointing');
     }
     const replacement = { id: 'generic-fallback', kind: 'video', readyState: 'live' };
-    internal.receivePeerStream(new TestStream([replacement]), 'owner', descriptor('screen'));
+    internal.incoming.receive(new TestStream([replacement]), 'owner', descriptor('screen'));
     assert.deepEqual(media.get('screen').getTracks(), [replacement, audio]);
     assert.equal(media.get('camera').getVideoTracks()[0], camera);
     const cameraStream = media.get('camera');
@@ -256,11 +256,11 @@ test('native video and ordinary audio merge into the same advertised slot withou
       'Browser fallback must observe late video even when only audio had track metadata',
     );
     const playing = media.get('screen');
-    internal.receivePeerStream(new TestStream([]), 'owner', descriptor('screen'));
+    internal.incoming.receive(new TestStream([]), 'owner', descriptor('screen'));
     assert.equal(media.get('screen'), playing, 'An empty cached stream must not replace playable video');
     const nativeTrack = { id: 'confirmed-native', kind: 'video', readyState: 'live' };
     internal.nativeVideo = { receiving: () => true };
-    internal.receivePeerStream(new TestStream([nativeTrack]), 'owner', descriptor('screen'));
+    internal.incoming.receive(new TestStream([nativeTrack]), 'owner', descriptor('screen'));
     internal.room.onPeerStream(browserStream, 'owner', descriptor('screen'));
     assert.equal(
       media.get('screen').getVideoTracks()[0],

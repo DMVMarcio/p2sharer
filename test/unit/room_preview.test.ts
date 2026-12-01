@@ -295,7 +295,7 @@ test('discovery authenticates identities without requesting admission or sending
     assert.deepEqual(previews, [preview]);
     (room as any).onPeerStream({ getTracks: () => [] }, 'member');
     assert.equal(
-      (manager as any).remoteStreams.size,
+      (manager as any).incoming.streams.size,
       0,
       'discovery must reject media even with saved host credentials',
     );
