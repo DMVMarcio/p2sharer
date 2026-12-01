@@ -65,12 +65,12 @@ test('native publication dispatches only audio on the room connection while nego
       return [];
     },
   };
-  internal.dispatchMediaToPeer('watcher');
+  internal.mediaDispatch.dispatchToPeer('watcher');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].kind, 'add');
   assert.equal(calls[0].track, audio);
   ready = true;
-  internal.dispatchMediaToPeer('watcher');
+  internal.mediaDispatch.dispatchToPeer('watcher');
   assert.equal(calls[1].kind, 'remove');
   assert.equal(calls[1].track, video);
   assert.equal(calls[2].track, audio);
@@ -102,7 +102,7 @@ test('browser fallback dispatches only the failed media without renegotiating an
       return [];
     },
   };
-  internal.dispatchMediaToPeer('watcher', false, 'screen');
+  internal.mediaDispatch.dispatchToPeer('watcher', false, 'screen');
   assert.deepEqual(dispatched, [screen]);
   internal.nativeVideo = null;
   internal.room = null;
@@ -133,7 +133,7 @@ test('presence reuses published media and newcomer warmup touches only its conne
   };
   internal.peerTracker.receivePeerExchange('existing', true);
   internal.peerTracker.receivePeerExchange('newcomer', true);
-  internal.applyMediaParameters = (pc: unknown) => tuned.push(pc);
+  internal.mediaDispatch.applyParameters = (pc: unknown) => tuned.push(pc);
   try {
     manager.sendStreamToPeer('existing');
     context.mock.timers.tick(2100);

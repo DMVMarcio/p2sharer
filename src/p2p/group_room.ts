@@ -41,6 +41,8 @@ import { PeerAuthenticator } from '../core/network/peer_auth.ts';
 import { isIceRouteRelay, selectedIcePair, selectedIceRoute, type IceStat } from '../core/network/ice_route.ts';
 import { RoomFileTransferController } from './room_file_transfer.ts';
 import { RoomMediaStatsController } from './room_media_stats.ts';
+import { RoomMediaDispatcher, type MediaRecoveryOptions } from './room_media_dispatch.ts';
+import { RoomStreamWatchController, type WatchStatusPayload } from './room_stream_watch.ts';
 import {
   RoomAuthority,
   type AdminAdmission,
@@ -376,16 +378,6 @@ export class GroupRoomManager {
   private lastNetworkChangeAt = 0;
   private peerLifecycle = new PeerLifecycleTracker();
   private mediaRevision = 0;
-  private mediaDispatches = new Map<
-    string,
-    {
-      room: unknown;
-      connection: RTCPeerConnection | undefined;
-      revision: number;
-      at: number;
-      timers: ReturnType<typeof setTimeout>[];
-    }
-  >();
   private localStream: MediaStream | null = null;
 
   // Single source of truth for peer states and verified connections
@@ -410,6 +402,37 @@ export class GroupRoomManager {
     onFileRequest: (request) => this.callbacks?.onFileRequest?.(request),
     onFileRequestCancelled: (requestId) => this.callbacks?.onFileRequestCancelled?.(requestId),
     onFileProgress: (progress) => this.callbacks?.onFileProgress?.(progress),
+  });
+  private mediaDispatch = new RoomMediaDispatcher({
+    getRoom: () => this.room,
+    getLocalMedia: () => this.localMedia,
+    hasLocalStream: () => Boolean(this.localStream),
+    getMediaRevision: () => this.mediaRevision,
+    getNativeVideo: () => this.nativeVideo,
+    isVerified: (peerId) => this.peerTracker.isVerified(peerId),
+    mayReceiveMedia: (peerId) => !this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId)),
+    directPeers: () => this.peerTracker.directConnectedPeers,
+    publishManifest: (target) => this.publishMediaManifest(target),
+    onSenderConsumerChange: (mediaId, consumerId, active) =>
+      this.callbacks?.onSenderConsumerChange?.(mediaId, consumerId, active),
+  });
+  private streamWatch = new RoomStreamWatchController({
+    getPeerTracker: () => this.peerTracker,
+    getUsername: () => this.username,
+    getLocalNicknameStyle: () => stateStore.nicknameStyle,
+    getPeerNicknameStyle: (peerId) => this.peerNicknameStyles.get(peerId),
+    hasLocalStream: () => Boolean(this.localStream),
+    isLocalMedia: (mediaId) => this.localMedia.has(mediaId),
+    remoteHasMedia: (owner, mediaId) =>
+      Boolean(this.remoteDescriptors.get(owner)?.some((entry) => entry.id === mediaId)),
+    sendWatchState: (payload) => {
+      if (this.watchAction) this.sendRoomAction(this.watchAction, payload);
+    },
+    onWatchStarted: (watcherId, name, broadcasterId) =>
+      this.callbacks?.onWatchStarted?.(watcherId, name, broadcasterId),
+    onWatchStopped: (watcherId, name, broadcasterId) =>
+      this.callbacks?.onWatchStopped?.(watcherId, name, broadcasterId),
+    notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
   });
   private mediaStats = new RoomMediaStatsController({
     getPeers: () => this.room?.getPeers?.() ?? null,
@@ -461,8 +484,7 @@ export class GroupRoomManager {
       isCreator: this.isRoomHost(),
       isStreaming: Boolean(this.localStream),
       joinedAt: this.myJoinedAt,
-      watching: [...this.localWatching],
-      watchRevision: this.watchRevision,
+      ...this.streamWatch.presence(),
       platform: getLocalPlatform(),
       videoCodecs: detectLocalWebRtcReceiveCodecs(),
       ...(irohFileTransportAvailable() ? { transports: [IROH_FILE_CAPABILITY] } : {}),
@@ -680,9 +702,6 @@ export class GroupRoomManager {
   private meshRelayAction: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private watchAction: any = null;
-  private localWatching = new Set<string>();
-  private watchRevision = 0;
-  private remoteWatchRevisions = new Map<string, number>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private pingAction: any = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -3038,11 +3057,11 @@ export class GroupRoomManager {
         }
         if (wasStreaming) {
           this.callbacks?.onStreamStopped?.(peerId, newName, false);
-          this.cleanupStreamWatchers(peerId, newName);
+          this.streamWatch.cleanup(peerId);
         }
       }
 
-      if (data.watching !== undefined) this.applyWatchSnapshot(peerId, data.watching, data.watchRevision);
+      if (data.watching !== undefined) this.streamWatch.applySnapshot(peerId, data.watching, data.watchRevision);
 
       // If I am currently streaming, push stream to this peer on presence
       if (this.localStream) {
@@ -3101,7 +3120,7 @@ export class GroupRoomManager {
         for (const entry of previousDescriptors)
           if (!data.streams.some((next) => next.id === entry.id)) {
             this.remoteDescriptorFirstSeen.delete(streamSlotKey(peerId, entry.id));
-            this.cleanupStreamWatchers(streamSlotKey(peerId, entry.id), senderName);
+            this.streamWatch.cleanup(streamSlotKey(peerId, entry.id));
           }
         const previous = this.remoteMedia.get(peerId);
         if (previous)
@@ -3113,7 +3132,7 @@ export class GroupRoomManager {
         if (!wasStreaming && data.streams.length) this.callbacks?.onStreamStarted?.(peerId, senderName, false);
         if (wasStreaming && !data.streams.length) {
           this.callbacks?.onStreamStopped?.(peerId, senderName, false);
-          this.cleanupStreamWatchers(peerId, senderName);
+          this.streamWatch.cleanup(peerId);
         }
         let missingVideo = false;
         let missingAudio = false;
@@ -3180,7 +3199,7 @@ export class GroupRoomManager {
         }
         if (wasStreaming) {
           this.callbacks?.onStreamStopped?.(peerId, senderName, false);
-          this.cleanupStreamWatchers(peerId, senderName);
+          this.streamWatch.cleanup(peerId);
         }
       }
       this.notifyStreamsUpdate();
@@ -3188,48 +3207,8 @@ export class GroupRoomManager {
 
     // 4.5. Setup Live Watch Status Action (Tracks who is watching whose screen share)
     this.watchAction = this.room.makeAction('watch_status');
-    this.watchAction.onMessage = (
-      data: {
-        broadcasterId?: string;
-        isWatching?: boolean;
-        watcherName?: string;
-        watching?: unknown;
-        revision?: unknown;
-      },
-      meta: { peerId: string },
-    ) => {
-      const watcherPeerId = meta.peerId;
-      if (data?.watching !== undefined) {
-        this.applyWatchSnapshot(watcherPeerId, data.watching, data.revision);
-        return;
-      }
-      if (!data || typeof data.isWatching !== 'boolean') return;
-      const watcherName = this.peerTracker.getUsername(watcherPeerId) || `Participante (${watcherPeerId.slice(0, 4)})`;
-      const broadcasterId = data.broadcasterId;
-      if (
-        typeof broadcasterId !== 'string' ||
-        (streamOwner(broadcasterId) !== selfId && !this.peerTracker.isVerified(streamOwner(broadcasterId))) ||
-        streamOwner(broadcasterId) === watcherPeerId
-      )
-        return;
-
-      const currentWatchers = this.peerTracker.getWatchers(broadcasterId);
-      const isAlreadyWatching = currentWatchers.some((w) => w.peerId === watcherPeerId);
-
-      if (data.isWatching) {
-        if (!isAlreadyWatching) {
-          this.peerTracker.addWatcher(broadcasterId, watcherPeerId, watcherName);
-          this.callbacks?.onWatchStarted?.(watcherPeerId, watcherName, broadcasterId);
-          this.notifyStreamsUpdate();
-        }
-      } else {
-        if (isAlreadyWatching) {
-          this.peerTracker.removeWatcher(broadcasterId, watcherPeerId);
-          this.callbacks?.onWatchStopped?.(watcherPeerId, watcherName, broadcasterId);
-          this.notifyStreamsUpdate();
-        }
-      }
-    };
+    this.watchAction.onMessage = (data: WatchStatusPayload, meta: { peerId: string }) =>
+      this.streamWatch.receive(meta.peerId, data);
 
     // 5. Setup On-Demand Stream Request Action (Stream Recovery Protocol Receiver)
     this.streamReqAction = this.room.makeAction('stream_req');
@@ -3612,7 +3591,7 @@ export class GroupRoomManager {
             ?.some((entry) => entry.id === descriptor.id && entry.videoTrackId === descriptor.videoTrackId)),
       receive: (peerId, stream, descriptor) => this.receivePeerStream(stream, peerId, descriptor),
       ready: (peerId, mediaId) => {
-        if (this.room === boundRoom) this.dispatchMediaToPeer(peerId, false, mediaId);
+        if (this.room === boundRoom) this.mediaDispatch.dispatchToPeer(peerId, false, mediaId);
       },
       isMainRouteDirect: async (peerId) => {
         if (this.room !== boundRoom) return false;
@@ -3628,8 +3607,8 @@ export class GroupRoomManager {
             mediaId,
           });
 
-          this.setSenderConsumer(entry.descriptor.id, peerId, 'required');
-          this.dispatchBrowserMediaToPeer(peerId, entry);
+          this.mediaDispatch.setSenderConsumer(entry.descriptor.id, peerId, 'required');
+          this.mediaDispatch.dispatchBrowserToPeer(peerId, entry);
         }
       },
     });
@@ -3719,7 +3698,7 @@ export class GroupRoomManager {
     // 9. Direct WebRTC Peer Lifecycle Listeners
     this.room.onPeerJoin = (peerId: string) => {
       if (this.room !== boundRoom) return;
-      this.clearMediaDispatch(peerId);
+      this.mediaDispatch.clear(peerId);
       this.admissionRequests.delete(peerId);
       this.admissionReaffirmed.delete(peerId);
       this.announcedPeerNames.delete(peerId);
@@ -4656,7 +4635,7 @@ export class GroupRoomManager {
   }
 
   private removePeer(peerId: string) {
-    this.clearMediaDispatch(peerId);
+    this.mediaDispatch.clear(peerId);
     this.removeVoiceDispatchFromPeer(peerId);
     this.clearVoiceRecovery(peerId);
     this.remoteVoiceTrackIds.delete(peerId);
@@ -4687,14 +4666,13 @@ export class GroupRoomManager {
     profileStats.forget(peerId);
     this.profileTransfer?.forget(peerId);
     this.bannerTransfer?.forget(peerId);
-    this.cleanupStreamWatchers(peerId, '');
-    this.remoteWatchRevisions.delete(peerId);
+    this.streamWatch.removePeer(peerId);
     this.nativeVideo?.stop(undefined, peerId);
     this.nativeVideo?.clearBlocked(undefined, peerId);
     this.peerVideoCodecs.delete(peerId);
     this.peerTransports.delete(peerId);
     for (const entry of this.localMedia.values()) {
-      this.setSenderConsumer(entry.descriptor.id, peerId, 'off');
+      this.mediaDispatch.setSenderConsumer(entry.descriptor.id, peerId, 'off');
     }
     this.pendingChallenges.delete(peerId);
     this.fileBulk.close(peerId);
@@ -4738,70 +4716,6 @@ export class GroupRoomManager {
 
     this.notifyPeersUpdate();
     this.notifyStreamsUpdate();
-  }
-
-  private cleanupStreamWatchers(broadcasterId: string, _broadcasterName: string) {
-    const target = broadcasterId === 'local' ? selfId : broadcasterId;
-    const keys = target.includes('/') ? [target] : this.peerTracker.getStreamKeys(target);
-    for (const key of keys) {
-      for (const watcher of this.peerTracker.getWatchers(key)) {
-        this.peerTracker.removeWatcher(key, watcher.peerId);
-        this.callbacks?.onWatchStopped?.(watcher.peerId, watcher.username, streamOwner(target));
-      }
-      if (this.localWatching.delete(key)) this.publishWatchState();
-    }
-    this.notifyStreamsUpdate();
-  }
-
-  /** Snapshots repair missed stop events and populate late joiners without treating received media as viewing. */
-  private applyWatchSnapshot(watcherId: string, value: unknown, revision: unknown): void {
-    if (
-      !this.peerTracker.isVerified(watcherId) ||
-      !Array.isArray(value) ||
-      value.length > 256 ||
-      !value.every(
-        (key) => typeof key === 'string' && key.length <= 250 && /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)?$/.test(key),
-      ) ||
-      !Number.isSafeInteger(revision) ||
-      (revision as number) < 0 ||
-      (revision as number) < (this.remoteWatchRevisions.get(watcherId) ?? -1)
-    )
-      return;
-    this.remoteWatchRevisions.set(watcherId, revision as number);
-    const targets = new Set<string>(
-      value.filter((key) => {
-        const owner = streamOwner(key);
-        if (owner === watcherId || (owner !== selfId && !this.peerTracker.isVerified(owner))) return false;
-        const mediaId = key.split('/')[1];
-        if (mediaId)
-          return owner === selfId
-            ? this.localMedia.has(mediaId)
-            : Boolean(this.remoteDescriptors.get(owner)?.some((entry) => entry.id === mediaId));
-        return owner === selfId ? Boolean(this.localStream) : this.peerTracker.isStreaming(owner);
-      }),
-    );
-    const old = new Set(this.peerTracker.getWatchedStreams(watcherId));
-    const name = this.peerTracker.getUsername(watcherId) || 'Participante';
-    for (const key of old)
-      if (!targets.has(key)) {
-        this.peerTracker.removeWatcher(key, watcherId);
-        this.callbacks?.onWatchStopped?.(watcherId, name, streamOwner(key));
-      }
-    for (const key of targets)
-      if (!old.has(key)) {
-        this.peerTracker.addWatcher(key, watcherId, name);
-        this.callbacks?.onWatchStarted?.(watcherId, name, streamOwner(key));
-      }
-    this.notifyStreamsUpdate();
-  }
-
-  private publishWatchState(): void {
-    this.watchRevision++;
-    if (this.watchAction)
-      this.sendRoomAction(this.watchAction, {
-        watching: [...this.localWatching],
-        revision: this.watchRevision,
-      });
   }
 
   private bridgeIndirectPeer(targetPeerId: string, intermediaryPeerId: string, targetUsername?: string): void {
@@ -4878,21 +4792,11 @@ export class GroupRoomManager {
   }
 
   public watchStream(broadcasterId: string) {
-    const owner = streamOwner(broadcasterId);
-    if (owner === 'local' || owner === selfId || this.localWatching.has(broadcasterId)) return;
-    this.localWatching.add(broadcasterId);
-    this.peerTracker.addWatcher(broadcasterId, selfId, this.username);
-    this.publishWatchState();
-    this.callbacks?.onWatchStarted?.(selfId, this.username, owner);
-    this.notifyStreamsUpdate();
+    this.streamWatch.watch(broadcasterId);
   }
 
   public stopWatchingStream(broadcasterId: string) {
-    if (!this.localWatching.delete(broadcasterId)) return;
-    this.peerTracker.removeWatcher(broadcasterId, selfId);
-    this.publishWatchState();
-    this.callbacks?.onWatchStopped?.(selfId, this.username, streamOwner(broadcasterId));
-    this.notifyStreamsUpdate();
+    this.streamWatch.stopWatching(broadcasterId);
   }
 
   public requestStreamFromPeer(peerId: string, options?: { missingVideo?: boolean; missingAudio?: boolean }) {
@@ -4920,230 +4824,13 @@ export class GroupRoomManager {
     }
   }
 
-  /**
-   * Targeted Stream Dispatch strictly passing `{ target: peerId }` to eliminate transceiver leaks.
-   */
-  public sendStreamToPeer(
-    peerId: string,
-    recovery = false,
-    options?: { missingVideo?: boolean; missingAudio?: boolean },
-  ) {
-    if (!this.localStream || !this.room || !this.peerTracker.isVerified(peerId)) return;
-    if (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId))) return;
-    try {
-      const peers = this.room.getPeers?.() || {};
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const peerObj: any = peers[peerId];
-      const pc: RTCPeerConnection = peerObj?.connection || peerObj?.pc || peerObj;
-      const previous = this.mediaDispatches.get(peerId);
-      if (
-        previous &&
-        previous.room === this.room &&
-        previous.connection === pc &&
-        previous.revision === this.mediaRevision &&
-        (!recovery || Date.now() - previous.at < 1000)
-      )
-        return;
-      this.clearMediaDispatch(peerId);
-      const dispatch = {
-        room: this.room,
-        connection: pc,
-        revision: this.mediaRevision,
-        at: Date.now(),
-        timers: [] as ReturnType<typeof setTimeout>[],
-      };
-      this.mediaDispatches.set(peerId, dispatch);
-      this.publishMediaManifest(peerId);
-
-      if (pc) {
-        MediaCoordinator.patchPeerConnectionSdp(pc);
-        MediaCoordinator.configureCodecPreferences(pc);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        if (typeof pc.addEventListener === 'function' && !(pc as any).__p2_stable_listener_attached) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (pc as any).__p2_stable_listener_attached = true;
-          pc.addEventListener('signalingstatechange', () => {
-            if (pc.signalingState === 'stable') {
-              this.applyMediaParameters(pc);
-              MediaCoordinator.requestKeyFrame(pc);
-            }
-          });
-        }
-      }
-
-      // Targeted addStream dispatch passing `{ target: peerId }` object option
-      this.dispatchMediaToPeer(peerId, recovery, undefined, options);
-
-      [0, 30, 80, 150, 300, 600, 1200, 2000].forEach((delay) => {
-        dispatch.timers.push(
-          setTimeout(() => {
-            if (
-              this.mediaDispatches.get(peerId) !== dispatch ||
-              this.room !== dispatch.room ||
-              this.mediaRevision !== dispatch.revision ||
-              !this.peerTracker.isVerified(peerId) ||
-              !pc
-            )
-              return;
-            this.applyMediaParameters(pc);
-            void MediaCoordinator.requestKeyFrame(pc);
-          }, delay),
-        );
-      });
-    } catch (err) {
-      this.clearMediaDispatch(peerId);
-      console.warn('[P2P] Error sending stream to peer, fallback:', err);
-      try {
-        this.dispatchMediaToPeer(peerId, recovery, undefined, options);
-      } catch {}
-    }
-  }
-
-  private clearMediaDispatch(peerId?: string): void {
-    for (const [id, dispatch] of this.mediaDispatches) {
-      if (peerId !== undefined && id !== peerId) continue;
-      dispatch.timers.forEach(clearTimeout);
-      this.mediaDispatches.delete(id);
-    }
-  }
-
-  private dispatchBrowserMediaToPeer(
-    peerId: string,
-    entry: { descriptor: StreamDescriptor; stream: MediaStream },
-    recovery = false,
-  ): void {
-    const room = this.room;
-    if (!room) return;
-    const peers = room.getPeers?.() || {};
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const peerObj: any = peers[peerId];
-    const pc: RTCPeerConnection = peerObj?.connection || peerObj?.pc || peerObj;
-
-    const operations: Promise<unknown>[] = [];
-    if (typeof room.addTrack === 'function') {
-      for (const track of entry.stream.getTracks()) {
-        for (const operation of room.addTrack(track, entry.stream, { target: peerId, metadata: entry.descriptor }) ||
-          []) {
-          operations.push(
-            Promise.resolve(operation).catch((error) => console.warn('[Media] Track dispatch failed:', error)),
-          );
-        }
-      }
-    } else if (typeof room.addStream === 'function') {
-      for (const operation of room.addStream(entry.stream, { target: peerId, metadata: entry.descriptor }) || []) {
-        operations.push(
-          Promise.resolve(operation)
-            .then(() => {
-              if (this.room !== room || this.localMedia.get(entry.descriptor.id) !== entry) {
-                room.removeStream?.(entry.stream, { target: peerId });
-                for (const track of entry.stream.getTracks()) room.removeTrack?.(track, { target: peerId });
-              }
-            })
-            .catch((error) => console.warn('[Media] Stream dispatch failed:', error)),
-        );
-      }
-    }
-    if (recovery && typeof room.renegotiate === 'function') {
-      void Promise.allSettled(operations).then(() => {
-        if (this.room === room && this.localMedia.get(entry.descriptor.id) === entry) {
-          for (const pending of room.renegotiate(peerId) || []) {
-            void Promise.resolve(pending).catch(() => {});
-          }
-        }
-      });
-    }
-    if (pc) {
-      this.applyMediaParameters(pc);
-      void MediaCoordinator.requestKeyFrame(pc);
-    }
-    this.publishMediaManifest(peerId);
-  }
-
-  private dispatchMediaToPeer(
-    peerId: string,
-    recovery = false,
-    mediaId?: string,
-    options?: { missingVideo?: boolean; missingAudio?: boolean },
-  ) {
-    const room = this.room;
-    if (!room) return;
-    const peers = room.getPeers?.() || {};
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const peerObj: any = peers[peerId];
-    const pc: RTCPeerConnection = peerObj?.connection || peerObj?.pc || peerObj;
-
-    const wantsVideoRecovery = options?.missingVideo !== false;
-    for (const entry of this.localMedia.values()) {
-      if (mediaId !== undefined && entry.descriptor.id !== mediaId) continue;
-      if (recovery && pc) void MediaCoordinator.requestKeyFrame(pc);
-      if (this.nativeVideo?.isBlocked?.(peerId, entry.descriptor.id)) {
-        this.setSenderConsumer(entry.descriptor.id, peerId, 'required');
-        this.dispatchBrowserMediaToPeer(peerId, entry, recovery);
-        continue;
-      }
-      const forceNativeRestart = Boolean(
-        recovery &&
-        wantsVideoRecovery &&
-        this.nativeVideo?.sending(peerId, entry.descriptor.id) &&
-        !this.nativeVideo?.recentlyConfirmed?.(peerId, entry.descriptor.id),
-      );
-      if (this.nativeVideo?.dispatch(peerId, entry.stream, entry.descriptor, forceNativeRestart)) {
-        const nativeReady = this.nativeVideo.sending(peerId, entry.descriptor.id);
-        this.setSenderConsumer(entry.descriptor.id, peerId, 'off');
-        if (nativeReady && typeof room.removeTrack === 'function') {
-          for (const video of entry.stream.getVideoTracks()) room.removeTrack(video, { target: peerId });
-        }
-        // Keep the room connection for stream audio only while native H.264
-        // negotiates so starting a share does not fire overlapping video+audio
-        // SDP renegotiations (which can cause m-line order mismatches). If
-        // native setup fails, the transport's fallback callback publishes
-        // browser video on the room connection.
-        const tracks = entry.stream.getAudioTracks();
-        const operations: Promise<unknown>[] = [];
-        if (typeof room.addTrack === 'function') {
-          for (const track of tracks) {
-            for (const operation of room.addTrack(track, entry.stream, {
-              target: peerId,
-              metadata: entry.descriptor,
-            }) || []) {
-              operations.push(
-                Promise.resolve(operation).catch((error) => console.warn('[Media] Track dispatch failed:', error)),
-              );
-            }
-          }
-        }
-        if (recovery && typeof room.renegotiate === 'function') {
-          void Promise.allSettled(operations).then(() => {
-            if (this.room === room && this.localMedia.get(entry.descriptor.id) === entry) {
-              for (const pending of room.renegotiate(peerId) || []) {
-                void Promise.resolve(pending).catch(() => {});
-              }
-            }
-          });
-        }
-        continue;
-      }
-      this.setSenderConsumer(entry.descriptor.id, peerId, 'required');
-      this.dispatchBrowserMediaToPeer(peerId, entry, recovery);
-    }
-  }
-
-  private setSenderConsumer(mediaId: string, peerId: string, mode: 'off' | 'probing' | 'required'): void {
-    this.callbacks?.onSenderConsumerChange?.(mediaId, `webrtc-${peerId}`, mode === 'required');
-    this.callbacks?.onSenderConsumerChange?.(mediaId, `webrtc-probing-${peerId}`, mode === 'probing');
+  /** Targeted stream dispatch; see `RoomMediaDispatcher`. */
+  public sendStreamToPeer(peerId: string, recovery = false, options?: MediaRecoveryOptions) {
+    this.mediaDispatch.sendToPeer(peerId, recovery, options);
   }
 
   public syncCaptureConsumers(mediaId: string): void {
-    if (!this.room || !this.localMedia.has(mediaId)) return;
-    for (const peerId of this.peerTracker.directConnectedPeers) {
-      if (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId))) continue;
-      const mode =
-        this.nativeVideo?.sending(peerId, mediaId) ||
-        (!this.nativeVideo?.isBlocked?.(peerId, mediaId) && this.nativeVideo?.hasOutgoing?.(peerId, mediaId))
-          ? 'off'
-          : 'required';
-      this.setSenderConsumer(mediaId, peerId, mode);
-    }
+    this.mediaDispatch.syncCaptureConsumers(mediaId);
   }
 
   private publishMediaManifest(target?: string, heartbeat = false) {
@@ -5234,34 +4921,12 @@ export class GroupRoomManager {
     this.notifyStreamsUpdate();
   }
 
-  private applyMediaParameters(pc: RTCPeerConnection) {
-    for (const entry of this.localMedia.values())
-      void MediaCoordinator.applySenderBitrate(
-        pc,
-        entry.descriptor.bitrate * 1000,
-        entry.descriptor.fps,
-        entry.stream.getVideoTracks()[0]?.id,
-      );
-  }
-
-  public boostSenders(_maxBitrateBps: number = 25000000, _maxFps: number = 60) {
-    try {
-      const peers = this.room?.getPeers?.() || {};
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      Object.values(peers).forEach((peerObj: any) => {
-        const pc: RTCPeerConnection = peerObj?.connection || peerObj?.pc || peerObj;
-        if (pc) {
-          MediaCoordinator.patchPeerConnectionSdp(pc);
-          MediaCoordinator.configureCodecPreferences(pc);
-          this.applyMediaParameters(pc);
-          MediaCoordinator.requestKeyFrame(pc);
-        }
-      });
-    } catch {}
+  public boostSenders() {
+    this.mediaDispatch.boostSenders();
   }
 
   public stopStream(id?: string) {
-    this.clearMediaDispatch();
+    this.mediaDispatch.clear();
     const wasStreaming = this.localMedia.size > 0;
     this.mediaRevision++;
     const entries = id ? [this.localMedia.get(id)].filter(Boolean) : [...this.localMedia.values()];
@@ -5294,12 +4959,12 @@ export class GroupRoomManager {
       }
       this.nativeVideo?.stop(entry.descriptor.id);
       for (const peerId of this.peerTracker.directConnectedPeers) {
-        this.setSenderConsumer(entry.descriptor.id, peerId, 'off');
+        this.mediaDispatch.setSenderConsumer(entry.descriptor.id, peerId, 'off');
       }
       for (const track of entry.stream.getTracks()) this.room?.removeTrack?.(track);
       this.room?.removeStream(entry.stream);
       for (const track of entry.stream.getTracks()) track.stop();
-      this.cleanupStreamWatchers(streamSlotKey(selfId, entry.descriptor.id), this.username);
+      this.streamWatch.cleanup(streamSlotKey(selfId, entry.descriptor.id));
       this.localMedia.delete(entry.descriptor.id);
     }
     this.localStream =
@@ -5313,7 +4978,7 @@ export class GroupRoomManager {
           (error) => console.warn('[Chat] Failed to publish stream notice:', error),
         );
       this.callbacks?.onStreamStopped?.('local', this.username, true);
-      this.cleanupStreamWatchers('local', this.username);
+      this.streamWatch.cleanup('local');
     }
     this.notifyStreamsUpdate();
   }
@@ -5389,17 +5054,7 @@ export class GroupRoomManager {
   }
 
   public getStreamWatchers(broadcasterId: string): StreamWatcher[] {
-    const target = broadcasterId.replace(/^local(?=\/|$)/, selfId);
-    const keys = target.includes('/') ? [target] : this.peerTracker.getStreamKeys(target);
-    const ids = new Set(keys.flatMap((key) => this.peerTracker.getWatchers(key).map((watcher) => watcher.peerId)));
-    return [...ids]
-      .filter((id) => id !== streamOwner(target) && (id === selfId || this.peerTracker.isVerified(id)))
-      .map((id) => ({
-        peerId: id,
-        username: id === selfId ? this.username : this.peerTracker.getUsername(id) || 'Participante',
-        nicknameStyle: id === selfId ? stateStore.nicknameStyle : this.peerNicknameStyles.get(id),
-        isSelf: id === selfId,
-      }));
+    return this.streamWatch.watchers(broadcasterId);
   }
 
   public getPeerPing(peerId: string): number | null {
@@ -5924,9 +5579,8 @@ export class GroupRoomManager {
     }
 
     this.peerTracker.clear();
-    this.localWatching.clear();
     this.observedRemoteStreams = new WeakSet<MediaStream>();
-    this.remoteWatchRevisions.clear();
+    this.streamWatch.clear();
     this.remoteStreams.clear();
     this.remoteMedia.clear();
     this.pendingRemoteMedia.clear();
