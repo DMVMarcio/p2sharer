@@ -5,30 +5,26 @@
 //! when either side changes networks. The endpoint is ephemeral per process (no long-lived
 //! identifier) and publishes nothing to DNS: its address travels only inside the sender's
 //! signed room acceptance. File bytes go from disk to disk without entering the WebView.
-use crate::chat_files::{self, ChatFileState};
-use iroh::{
-    endpoint::presets, Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl, TransportAddr,
+use crate::{
+    chat_files::{self, ChatFileState},
+    iroh_node::{self, IrohAddress, CONNECT_TIMEOUT, FILE_ALPN as ALPN},
 };
+use iroh::EndpointAddr;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, net::SocketAddr, str::FromStr, sync::Mutex, time::Duration};
+use std::{collections::HashMap, sync::Mutex, time::Duration};
 use subtle::ConstantTimeEq;
 use tauri::{ipc::Channel, Manager, State};
 use tokio::{
     io::AsyncReadExt,
-    sync::{OnceCell, Semaphore},
     task::AbortHandle,
     time::{timeout, Instant},
 };
 
-const ALPN: &[u8] = b"p2sharer/chat-file/1";
 /// Relay setup and hole punching take longer than a LAN TLS dial.
 const OFFER_LIFETIME: Duration = Duration::from_secs(60);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
-const ONLINE_WAIT: Duration = Duration::from_secs(5);
 const BUFFER: usize = 256 * 1024;
 const MAX_TRANSFERS: usize = 8;
-const MAX_ADDRESSES: usize = 8;
 
 struct PendingOffer {
     id: String,
@@ -40,7 +36,6 @@ struct PendingOffer {
 
 #[derive(Default)]
 pub struct IrohFileState {
-    endpoint: OnceCell<Endpoint>,
     offers: Mutex<Vec<PendingOffer>>,
     tasks: Mutex<HashMap<String, AbortHandle>>,
 }
@@ -48,9 +43,8 @@ pub struct IrohFileState {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IrohFileOffer {
-    pub endpoint_id: String,
-    pub relay_url: Option<String>,
-    pub addresses: Vec<String>,
+    #[serde(flatten)]
+    pub address: IrohAddress,
     pub token: String,
 }
 
@@ -66,69 +60,10 @@ fn valid_token(token: &str) -> bool {
 
 /// Parses and bounds a peer-supplied offer before any connection attempt.
 fn endpoint_addr(offer: &IrohFileOffer) -> Result<EndpointAddr, String> {
-    if !valid_token(&offer.token)
-        || offer.endpoint_id.len() > 80
-        || offer.addresses.len() > MAX_ADDRESSES
-    {
+    if !valid_token(&offer.token) {
         return Err("Invalid Iroh file offer".into());
     }
-    let id = EndpointId::from_str(&offer.endpoint_id).map_err(|_| "Invalid Iroh endpoint")?;
-    let mut addrs = Vec::new();
-    if let Some(relay) = &offer.relay_url {
-        if relay.len() > 256 || !relay.starts_with("https://") {
-            return Err("Invalid Iroh relay".into());
-        }
-        addrs.push(TransportAddr::Relay(
-            RelayUrl::from_str(relay).map_err(|_| "Invalid Iroh relay")?,
-        ));
-    }
-    for address in &offer.addresses {
-        if address.len() > 64 {
-            return Err("Invalid Iroh address".into());
-        }
-        let socket = SocketAddr::from_str(address).map_err(|_| "Invalid Iroh address")?;
-        if socket.port() == 0 || socket.ip().is_unspecified() || socket.ip().is_multicast() {
-            return Err("Invalid Iroh address".into());
-        }
-        addrs.push(TransportAddr::Ip(socket));
-    }
-    if addrs.is_empty() {
-        return Err("Iroh offer has no route".into());
-    }
-    Ok(EndpointAddr::new(id).with_addrs(addrs))
-}
-
-async fn shared_endpoint(app: &tauri::AppHandle) -> Result<Endpoint, String> {
-    let state = app.state::<IrohFileState>();
-    state
-        .endpoint
-        .get_or_try_init(|| async {
-            let endpoint = Endpoint::builder(presets::Minimal)
-                .relay_mode(RelayMode::Default)
-                .alpns(vec![ALPN.to_vec()])
-                .bind()
-                .await
-                .map_err(|e| e.to_string())?;
-            tokio::spawn(accept_loop(app.clone(), endpoint.clone()));
-            Ok::<_, String>(endpoint)
-        })
-        .await
-        .cloned()
-}
-
-async fn accept_loop(app: tauri::AppHandle, endpoint: Endpoint) {
-    // Unsolicited connections are expected on a public UDP socket; bound concurrent work.
-    let limit = std::sync::Arc::new(Semaphore::new(MAX_TRANSFERS));
-    while let Some(incoming) = endpoint.accept().await {
-        let Ok(permit) = limit.clone().try_acquire_owned() else {
-            continue;
-        };
-        let app = app.clone();
-        tokio::spawn(async move {
-            let _permit = permit;
-            let _ = serve_connection(&app, incoming).await;
-        });
-    }
+    offer.address.to_endpoint_addr()
 }
 
 fn take_offer(app: &tauri::AppHandle, token: &[u8]) -> Option<PendingOffer> {
@@ -142,17 +77,10 @@ fn take_offer(app: &tauri::AppHandle, token: &[u8]) -> Option<PendingOffer> {
     Some(offers.swap_remove(index))
 }
 
-async fn serve_connection(
+pub(crate) async fn serve_connection(
     app: &tauri::AppHandle,
-    incoming: iroh::endpoint::Incoming,
+    connection: iroh::endpoint::Connection,
 ) -> Result<(), String> {
-    let connection = timeout(
-        CONNECT_TIMEOUT,
-        incoming.accept().map_err(|e| e.to_string())?,
-    )
-    .await
-    .map_err(|_| "Iroh handshake timed out")?
-    .map_err(|e| e.to_string())?;
     let (mut send, mut recv) = timeout(Duration::from_secs(5), connection.accept_bi())
         .await
         .map_err(|_| "Iroh stream timed out")?
@@ -252,19 +180,10 @@ pub async fn offer_iroh_chat_file(
         return Err("Invalid transfer ID".into());
     }
     let source = chat_files::open_direct_source(&files, &source_id, size)?;
-    let endpoint = shared_endpoint(&app).await?;
-    // A relay URL makes the offer dialable across NATs; direct addresses still work without it.
-    let _ = timeout(ONLINE_WAIT, endpoint.online()).await;
-    let addr = endpoint.addr();
+    let endpoint = iroh_node::endpoint(&app).await?;
     let token = format!("{}{}", chat_files::random_id()?, chat_files::random_id()?);
     let offer = IrohFileOffer {
-        endpoint_id: endpoint.id().to_string(),
-        relay_url: addr.relay_urls().next().map(|url| url.to_string()),
-        addresses: addr
-            .ip_addrs()
-            .take(MAX_ADDRESSES)
-            .map(|socket| socket.to_string())
-            .collect(),
+        address: iroh_node::local_address(&endpoint, false).await,
         token: token.clone(),
     };
     let state = app.state::<IrohFileState>();
@@ -293,7 +212,7 @@ async fn receive(
     progress: Channel<u64>,
     bytes: &mut u64,
 ) -> Result<(), String> {
-    let endpoint = shared_endpoint(app).await?;
+    let endpoint = iroh_node::endpoint(app).await?;
     let connection = timeout(CONNECT_TIMEOUT, endpoint.connect(addr, ALPN))
         .await
         .map_err(|_| "Iroh connection timed out")?
@@ -378,27 +297,22 @@ pub fn cancel_iroh_chat_file(state: State<'_, IrohFileState>, id: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iroh::{RelayMode, TransportAddr};
 
     fn offer() -> IrohFileOffer {
-        let key = iroh::SecretKey::generate();
         IrohFileOffer {
-            endpoint_id: key.public().to_string(),
-            relay_url: Some("https://relay.example.org./".into()),
-            addresses: vec!["192.0.2.1:4433".into()],
+            address: IrohAddress {
+                endpoint_id: iroh::SecretKey::generate().public().to_string(),
+                relay_url: Some("https://relay.example.org./".into()),
+                addresses: vec!["192.0.2.1:4433".into()],
+            },
             token: "a".repeat(64),
         }
     }
 
     #[tokio::test]
     async fn file_streams_between_two_endpoints_over_quic() {
-        let bind = || async {
-            Endpoint::builder(presets::Minimal)
-                .relay_mode(RelayMode::Disabled)
-                .alpns(vec![ALPN.to_vec()])
-                .bind()
-                .await
-                .unwrap()
-        };
+        let bind = || async { iroh_node::bind(RelayMode::Disabled).await.unwrap() };
         let (sender, receiver) = (bind().await, bind().await);
         let expected: Vec<u8> = (0..BUFFER * 2 + 4099).map(|i| (i % 251) as u8).collect();
         let path = std::env::temp_dir().join(format!(
@@ -427,8 +341,16 @@ mod tests {
                 let _ = timeout(IO_TIMEOUT, connection.closed()).await;
             }
         });
-        let addr = EndpointAddr::new(sender.id())
-            .with_addrs(sender.addr().ip_addrs().map(|ip| TransportAddr::Ip(*ip)));
+        // Production dials relay-first; without a relay here, use the one loopback path.
+        let port = sender
+            .addr()
+            .ip_addrs()
+            .find(|ip| ip.is_ipv4())
+            .unwrap()
+            .port();
+        let addr = EndpointAddr::new(sender.id()).with_addrs([TransportAddr::Ip(
+            std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        )]);
         let connection = receiver.connect(addr, ALPN).await.unwrap();
         assert_eq!(
             connection.remote_id(),
@@ -459,17 +381,12 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    const BULK_MIB: usize = 32;
+
     #[tokio::test]
     #[ignore = "Uses the public n0 relay over the Internet; run explicitly to check relay reachability"]
     async fn relay_only_route_reaches_a_second_endpoint() {
-        let bind = || async {
-            Endpoint::builder(presets::Minimal)
-                .relay_mode(RelayMode::Default)
-                .alpns(vec![ALPN.to_vec()])
-                .bind()
-                .await
-                .unwrap()
-        };
+        let bind = || async { iroh_node::bind(RelayMode::Default).await.unwrap() };
         let (sender, receiver) = (bind().await, bind().await);
         timeout(Duration::from_secs(15), sender.online())
             .await
@@ -495,6 +412,11 @@ mod tests {
                 let mut probe = [0u8; 4];
                 recv.read_exact(&mut probe).await.unwrap();
                 send.write_all(&probe).await.unwrap();
+                // Keep streaming while Iroh may promote the relayed path to a direct one.
+                let block = vec![7u8; 1 << 20];
+                for _ in 0..BULK_MIB {
+                    send.write_all(&block).await.unwrap();
+                }
                 send.finish().unwrap();
                 let _ = timeout(IO_TIMEOUT, connection.closed()).await;
             }
@@ -516,28 +438,47 @@ mod tests {
             "relay connection and echo in {} ms",
             started.elapsed().as_millis()
         );
+        let bulk = Instant::now();
+        let mut buffer = vec![0u8; BUFFER];
+        let mut total = 0usize;
+        while let Some(count) = timeout(IO_TIMEOUT, recv.read(&mut buffer))
+            .await
+            .unwrap()
+            .unwrap()
+        {
+            total += count;
+        }
+        assert_eq!(
+            total,
+            BULK_MIB << 20,
+            "a path upgrade must not interrupt the stream"
+        );
+        let seconds = bulk.elapsed().as_secs_f64();
+        let paths = connection.paths();
+        let selected = paths.iter().find(|path| path.is_selected());
+        eprintln!(
+            "{} MiB in {:.2}s ({:.1} MiB/s); selected path relay={:?}",
+            BULK_MIB,
+            seconds,
+            BULK_MIB as f64 / seconds,
+            selected.map(|path| path.is_relay())
+        );
         connection.close(0u32.into(), b"done");
         server.await.unwrap();
     }
 
     #[test]
-    fn offers_are_bounded_before_dialing() {
+    fn offers_keep_the_flat_wire_shape_and_require_a_capability() {
+        let json = serde_json::to_value(offer()).unwrap();
+        for key in ["endpointId", "relayUrl", "addresses", "token"] {
+            assert!(json.get(key).is_some(), "missing {key}");
+        }
         assert!(endpoint_addr(&offer()).is_ok());
         let mut invalid = offer();
         invalid.token.push('a');
         assert!(endpoint_addr(&invalid).is_err());
         let mut invalid = offer();
-        invalid.relay_url = Some("http://relay.example.org/".into());
-        assert!(endpoint_addr(&invalid).is_err());
-        let mut invalid = offer();
-        invalid.addresses = vec!["0.0.0.0:1".into()];
-        assert!(endpoint_addr(&invalid).is_err());
-        let mut invalid = offer();
-        invalid.addresses = vec!["192.0.2.1:1".into(); MAX_ADDRESSES + 1];
-        assert!(endpoint_addr(&invalid).is_err());
-        let mut invalid = offer();
-        invalid.relay_url = None;
-        invalid.addresses.clear();
+        invalid.address.addresses = vec!["0.0.0.0:1".into()];
         assert!(endpoint_addr(&invalid).is_err());
     }
 }

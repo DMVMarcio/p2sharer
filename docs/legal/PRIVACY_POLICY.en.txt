@@ -50,8 +50,9 @@ need to work, under their own privacy policies:
   settings.
 - Google and Cloudflare STUN servers, used to discover a direct connection route, and
   any TURN server you configure.
-- Public Iroh relay servers operated by n0, used by the Windows app to deliver chat files
-  when no direct route exists. They forward end-to-end encrypted traffic and see your IP
+- Public Iroh relay servers operated by n0, used by the Windows app to connect chat files
+  and port tunnels; connections start through them and then switch to a direct route
+  when one is found. They forward end-to-end encrypted traffic and see your IP
   address, a temporary connection key and the amount of data transferred.
 - YouTube and Twitch players, YouTube title lookups, public Invidious instances for
   search and playlists, and Twitch sign-in if you choose to use it. Embedded players may

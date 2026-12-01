@@ -53,7 +53,8 @@ necessários para funcionar, conforme suas próprias políticas de privacidade:
 - Servidores STUN do Google e da Cloudflare, usados para descobrir uma rota de conexão
   direta, e qualquer servidor TURN que você configurar.
 - Servidores relay públicos do Iroh, operados pela n0, usados pelo app para Windows para
-  entregar arquivos do chat quando não há rota direta. Eles encaminham tráfego com
+  conectar arquivos do chat e túneis de porta; as conexões começam por eles e passam para
+  uma rota direta quando uma é encontrada. Eles encaminham tráfego com
   criptografia de ponta a ponta e veem seu endereço IP, uma chave de conexão temporária e
   o volume de dados transferido.
 - Players do YouTube e da Twitch, consultas de títulos do YouTube, instâncias públicas

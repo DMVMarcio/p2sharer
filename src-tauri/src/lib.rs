@@ -18,6 +18,10 @@ pub mod chat_files;
 mod chat_file_direct;
 #[path = "files/chat_file_iroh.rs"]
 mod chat_file_iroh;
+#[path = "network/iroh_node.rs"]
+mod iroh_node;
+#[path = "network/iroh_tunnel.rs"]
+mod iroh_tunnel;
 #[path = "app/pip_manager.rs"]
 pub mod pip_manager;
 #[path = "input/stream_pointer.rs"]
@@ -223,6 +227,7 @@ pub fn run() {
         .manage(ChatFileState::default())
         .manage(chat_file_direct::DirectFileState::default())
         .manage(chat_file_iroh::IrohFileState::default())
+        .manage(iroh_node::IrohNode::default())
         .manage(shared_browser::BrowserState::default())
         .manage(profile_image::ProfileImageState::default())
         .manage(lan_signaling::LanSignalingState::default())

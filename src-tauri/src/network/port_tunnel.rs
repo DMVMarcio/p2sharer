@@ -26,7 +26,7 @@ pub enum Packet {
     Close { session: String },
 }
 impl Packet {
-    fn session(&self) -> &str { match self { Self::Open { session, .. } | Self::Ready { session } |
+    pub(crate) fn session(&self) -> &str { match self { Self::Open { session, .. } | Self::Ready { session } |
         Self::Data { session, .. } | Self::Datagram { session, .. } | Self::Ack { session, .. } | Self::End { session } | Self::Close { session } => session } }
 }
 #[derive(Clone, Serialize)]
@@ -497,6 +497,118 @@ mod tests {
             state.stop(SCOPE); pump.await.unwrap();
         }).await.unwrap();
     }
+    /// Connects one side of a hub to a real Iroh QUIC connection with the production
+    /// framing: reliable packets on one length-prefixed stream, datagrams as QUIC datagrams
+    /// (or on the stream when larger than the path allows). `from` names the remote peer.
+    fn wire_iroh(hub: TunnelState, from: String, conn: iroh::endpoint::Connection,
+        mut send: iroh::endpoint::SendStream, mut recv: iroh::endpoint::RecvStream,
+        tasks: &mut Vec<tokio::task::JoinHandle<()>>) -> Sink {
+        use crate::{iroh_tunnel::{fits_datagram, read_frame, write_frame}, native_tunnel::{decode_tunnel_packet, encode_tunnel_packet}};
+        let (tx, mut rx) = mpsc::unbounded_channel::<Event>();
+        let out_conn = conn.clone();
+        tasks.push(tokio::spawn(async move {
+            while let Some(event) = rx.recv().await {
+                let (is_datagram, frame) = encode_tunnel_packet(&event.packet).unwrap();
+                if is_datagram && fits_datagram(&out_conn, &frame) { let _ = out_conn.send_datagram(frame); }
+                else if write_frame(&mut send, &frame).await.is_err() { break; }
+            }
+        }));
+        let sink: Sink = Arc::new(move |e| tx.send(e).map_err(|e| e.to_string()));
+        let (stream_hub, stream_sink, stream_from) = (hub.clone(), sink.clone(), from.clone());
+        tasks.push(tokio::spawn(async move {
+            while let Some(frame) = read_frame(&mut recv).await {
+                let packet = decode_tunnel_packet(&frame).unwrap();
+                let _ = stream_hub.receive(SCOPE.into(), stream_from.clone(), packet, stream_sink.clone()).await;
+            }
+        }));
+        let datagram_sink = sink.clone();
+        tasks.push(tokio::spawn(async move {
+            while let Ok(datagram) = conn.read_datagram().await {
+                let packet = decode_tunnel_packet(&datagram).unwrap();
+                let _ = hub.receive(SCOPE.into(), from.clone(), packet, datagram_sink.clone()).await;
+            }
+        }));
+        sink
+    }
+
+    async fn iroh_pair(e: Export) -> (TunnelState, TunnelState, Sink, Vec<tokio::task::JoinHandle<()>>) {
+        use crate::iroh_tunnel::{confirm_hello, dial_handshake, read_hello};
+        let left = TunnelState::default(); let right = TunnelState::default();
+        left.configure(SCOPE, vec![], vec!["right".into()]).unwrap();
+        right.configure(SCOPE, vec![e], vec!["left".into()]).unwrap();
+        let a = crate::iroh_node::bind(iroh::RelayMode::Disabled).await.unwrap();
+        let b = crate::iroh_node::bind(iroh::RelayMode::Disabled).await.unwrap();
+        // Production dials relay-first; without a relay here, use the one loopback path.
+        let port = b.addr().ip_addrs().find(|ip| ip.is_ipv4()).unwrap().port();
+        let addr = iroh::EndpointAddr::new(b.id())
+            .with_addrs([iroh::TransportAddr::Ip(std::net::SocketAddr::from(([127, 0, 0, 1], port)))]);
+        let acceptor = b.clone();
+        let accept = tokio::spawn(async move { acceptor.accept().await.unwrap().accept().unwrap().await.unwrap() });
+        let left_conn = a.connect(addr, crate::iroh_node::TUNNEL_ALPN).await.unwrap();
+        let (mut left_send, mut left_recv) = left_conn.open_bi().await.unwrap();
+        // The production handshake: the dialer waits for the acceptor's confirmation.
+        let dialer = tokio::spawn(async move {
+            dial_handshake(&mut left_send, &mut left_recv, SCOPE).await.unwrap();
+            (left_send, left_recv)
+        });
+        let right_conn = accept.await.unwrap();
+        let (mut right_send, mut right_recv) = right_conn.accept_bi().await.unwrap();
+        assert_eq!(read_hello(&mut right_recv).await.unwrap(), SCOPE.as_bytes());
+        confirm_hello(&mut right_send).await.unwrap();
+        let (left_send, left_recv) = dialer.await.unwrap();
+        // Dropping an endpoint closes its connections; keep both until the test aborts the tasks.
+        let mut tasks = vec![tokio::spawn(async move { let _endpoints = (a, b); std::future::pending::<()>().await })];
+        // The right hub receives what "left" sends; its sink answers back over the same connection.
+        let _ = wire_iroh(right.clone(), "left".into(), right_conn, right_send, right_recv, &mut tasks);
+        let to_right = wire_iroh(left.clone(), "right".into(), left_conn, left_send, left_recv, &mut tasks);
+        (left, right, to_right, tasks)
+    }
+
+    #[tokio::test]
+    async fn tcp_and_udp_tunnels_roundtrip_over_iroh_quic() {
+        tokio::time::timeout(Duration::from_secs(20), async {
+            let service = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+            let e = export(service.local_addr().unwrap().port(), "tcp");
+            let echo = tokio::spawn(async move {
+                let (mut socket, _) = service.accept().await.unwrap();
+                let mut bytes = Vec::new(); socket.read_to_end(&mut bytes).await.unwrap();
+                socket.write_all(&bytes).await.unwrap(); socket.shutdown().await.unwrap();
+            });
+            let (left, right, output, tasks) = iroh_pair(e.clone()).await;
+            let f = left.forward(SCOPE.into(), "right".into(), e, 0, output).await.unwrap();
+            let mut client = TcpStream::connect(("127.0.0.1", f.port)).await.unwrap();
+            let bytes: Vec<u8> = (0..300_000).map(|i| (i % 251) as u8).collect();
+            client.write_all(&bytes).await.unwrap(); client.shutdown().await.unwrap();
+            let mut received = Vec::new(); client.read_to_end(&mut received).await.unwrap();
+            assert_eq!(received, bytes, "TCP bytes and half-close survive the QUIC stream");
+            left.stop(SCOPE); right.stop(SCOPE); echo.await.unwrap();
+            tasks.iter().for_each(|task| task.abort());
+
+            let service = UdpSocket::bind(("127.0.0.1", 0)).await.unwrap();
+            let e = export(service.local_addr().unwrap().port(), "udp");
+            let echo = tokio::spawn(async move {
+                let mut buffer = vec![0u8; 65_536];
+                for _ in 0..2 {
+                    let (count, from) = service.recv_from(&mut buffer).await.unwrap();
+                    service.send_to(&buffer[..count], from).await.unwrap();
+                }
+            });
+            let (left, right, output, tasks) = iroh_pair(e.clone()).await;
+            let f = left.forward(SCOPE.into(), "right".into(), e, 0, output).await.unwrap();
+            let client = UdpSocket::bind(("127.0.0.1", 0)).await.unwrap();
+            client.connect(("127.0.0.1", f.port)).await.unwrap();
+            let mut buffer = vec![0u8; 65_536];
+            // A small datagram rides a QUIC datagram; a large one falls back to the stream.
+            for payload in [vec![1u8; 200], vec![2u8; 20_000]] {
+                client.send(&payload).await.unwrap();
+                let count = client.recv(&mut buffer).await.unwrap();
+                assert_eq!(&buffer[..count], payload.as_slice());
+            }
+            left.stop(SCOPE); right.stop(SCOPE); echo.await.unwrap();
+            tasks.iter().for_each(|task| task.abort());
+        }).await.unwrap();
+    }
+
     const SCOPE: &str = "11111111-1111-4111-8111-111111111111";
     fn export(port: u16, protocol: &str) -> Export {
         Export { id: "22222222-2222-4222-8222-222222222222".into(), generation: "33333333-3333-4333-8333-333333333333".into(),
