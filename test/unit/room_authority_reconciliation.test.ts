@@ -87,12 +87,12 @@ test('admitted peers reconcile signed commands; unauthenticated peers cannot req
       sent.some((item) => item.action === 'presence' && item.target === 'unproved'),
       false,
     );
-    (manager as any).localStream = { getTracks: () => [] };
+    (manager as any).outgoing.stream = { getTracks: () => [] };
     manager.sendStreamToPeer('unproved');
     room.onPeerStream({ getTracks: () => [] } as unknown as MediaStream, 'unproved');
     assert.equal(mediaSends, 0, 'a direct WebRTC edge alone must not receive media');
     assert.equal((manager as any).incoming.streams.has('unproved'), false);
-    (manager as any).localStream = null;
+    (manager as any).outgoing.stream = null;
     await actions.get('room_admission')!.onMessage!({ kind: 'sync-request' }, { peerId: 'unproved' });
     assert.equal(
       sent.some((item) => item.action === 'room_admission' && item.data.kind === 'sync' && item.target === 'unproved'),
@@ -117,10 +117,10 @@ test('admitted peers reconcile signed commands; unauthenticated peers cannot req
       manager.getAllRoomSlots().some((slot) => slot.peerId === 'member'),
       false,
     );
-    (manager as any).localStream = { getTracks: () => [] };
+    (manager as any).outgoing.stream = { getTracks: () => [] };
     manager.sendStreamToPeer('member');
     assert.equal(mediaSends, 0, 'a verified identity still requires room admission');
-    (manager as any).localStream = null;
+    (manager as any).outgoing.stream = null;
     await actions.get('room_admission')!.onMessage!({ kind: 'request', password: '' }, { peerId: 'member' });
 
     const firstAdmission = sent.findLast(

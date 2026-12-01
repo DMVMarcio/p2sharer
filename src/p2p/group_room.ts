@@ -43,6 +43,7 @@ import { RoomFileTransferController } from './room_file_transfer.ts';
 import { RoomMediaStatsController } from './room_media_stats.ts';
 import { RoomMediaDispatcher, type MediaRecoveryOptions } from './room_media_dispatch.ts';
 import { RoomRemoteMedia } from './room_remote_media.ts';
+import { RoomLocalMedia } from './room_local_media.ts';
 import { RoomStreamWatchController, type WatchStatusPayload } from './room_stream_watch.ts';
 import {
   RoomAuthority,
@@ -363,7 +364,6 @@ export class GroupRoomManager {
   private room: any = null;
   private nativeVideo: NativeVideoTransport | null = null;
   private nativeVideoAction: any = null;
-  private localMedia = new Map<string, { descriptor: StreamDescriptor; stream: MediaStream }>();
   private lastDisconnectedPing = new Map<string, number>();
   private disconnectedPeers = new Set<string>();
   // When each live edge first lost ICE connectivity; drives broker re-announcement so
@@ -372,8 +372,6 @@ export class GroupRoomManager {
   private unsubscribeNetworkChange: (() => void) | null = null;
   private lastNetworkChangeAt = 0;
   private peerLifecycle = new PeerLifecycleTracker();
-  private mediaRevision = 0;
-  private localStream: MediaStream | null = null;
 
   // Single source of truth for peer states and verified connections
   private peerTracker = new PeerTracker();
@@ -397,6 +395,39 @@ export class GroupRoomManager {
     onFileRequestCancelled: (requestId) => this.callbacks?.onFileRequestCancelled?.(requestId),
     onFileProgress: (progress) => this.callbacks?.onFileProgress?.(progress),
   });
+  private outgoing = new RoomLocalMedia({
+    getRoom: () => this.room,
+    getUsername: () => this.username,
+    directPeers: () => this.peerTracker.directConnectedPeers,
+    mayReceiveMedia: (peerId) => !this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId)),
+    sendToPeer: (peerId) => this.sendStreamToPeer(peerId),
+    boostSenders: () => this.mediaDispatch.boostSenders(),
+    clearDispatch: () => this.mediaDispatch.clear(),
+    releaseSender: (mediaId, peerId) => this.mediaDispatch.setSenderConsumer(mediaId, peerId, 'off'),
+    stopNativeSend: (mediaId) => this.nativeVideo?.stop(mediaId),
+    clearNativeBlocked: (mediaId) => this.nativeVideo?.clearBlocked(mediaId),
+    updateNativeBitrate: (mediaId, bitrate) => this.nativeVideo?.update(mediaId, bitrate),
+    endWatches: (mediaId) => this.streamWatch.cleanup(mediaId ? streamSlotKey(selfId, mediaId) : 'local'),
+    announce: (text, type) =>
+      void this.sendSystemMessage(text, type, this.username).catch((error) =>
+        console.warn('[Chat] Failed to publish stream notice:', error),
+      ),
+    onStreamStarted: () => this.callbacks?.onStreamStarted?.('local', this.username, true),
+    onStreamStopped: () => this.callbacks?.onStreamStopped?.('local', this.username, true),
+    sendManifest: (payload, mode) => {
+      if (!this.streamStatusAction) return;
+      if (mode === 'heartbeat') this.sendHeartbeatRoomAction(this.streamStatusAction, payload);
+      else if (mode === 'broadcast') this.sendRoomAction(this.streamStatusAction, payload);
+      else if (this.isLivePeerTarget(mode.target)) {
+        this.streamStatusAction.send(payload, { target: mode.target });
+        this.mediaStats.replayEncoders(mode.target);
+      }
+    },
+    invalidateStreams: () => {
+      this.lastStreamsHash = '';
+    },
+    notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
+  });
   private incoming = new RoomRemoteMedia({
     isPreviewOnly: () => this.previewOnly,
     mayReceiveFrom: (peerId) =>
@@ -419,9 +450,9 @@ export class GroupRoomManager {
   });
   private mediaDispatch = new RoomMediaDispatcher({
     getRoom: () => this.room,
-    getLocalMedia: () => this.localMedia,
-    hasLocalStream: () => Boolean(this.localStream),
-    getMediaRevision: () => this.mediaRevision,
+    getLocalMedia: () => this.outgoing.entries,
+    hasLocalStream: () => Boolean(this.outgoing.stream),
+    getMediaRevision: () => this.outgoing.revision,
     getNativeVideo: () => this.nativeVideo,
     isVerified: (peerId) => this.peerTracker.isVerified(peerId),
     mayReceiveMedia: (peerId) => !this.authority || (this.localAdmitted && this.isAdmittedPeer(peerId)),
@@ -435,8 +466,8 @@ export class GroupRoomManager {
     getUsername: () => this.username,
     getLocalNicknameStyle: () => stateStore.nicknameStyle,
     getPeerNicknameStyle: (peerId) => this.peerNicknameStyles.get(peerId),
-    hasLocalStream: () => Boolean(this.localStream),
-    isLocalMedia: (mediaId) => this.localMedia.has(mediaId),
+    hasLocalStream: () => Boolean(this.outgoing.stream),
+    isLocalMedia: (mediaId) => this.outgoing.entries.has(mediaId),
     remoteHasMedia: (owner, mediaId) => this.incoming.hasMedia(owner, mediaId),
     sendWatchState: (payload) => {
       if (this.watchAction) this.sendRoomAction(this.watchAction, payload);
@@ -450,10 +481,10 @@ export class GroupRoomManager {
   private mediaStats = new RoomMediaStatsController({
     getPeers: () => this.room?.getPeers?.() ?? null,
     getRoomSlots: () => this.getAllRoomSlots(),
-    getLocalStream: () => this.localStream,
-    getTargetFps: () => this.currentTargetFps,
-    isLocalMedia: (mediaId) => this.localMedia.has(mediaId),
-    hasLocalViewers: () => this.localMedia.size > 0 && this.admittedTargets().length > 0,
+    getLocalStream: () => this.outgoing.stream,
+    getTargetFps: () => this.outgoing.targetFps,
+    isLocalMedia: (mediaId) => this.outgoing.entries.has(mediaId),
+    hasLocalViewers: () => this.outgoing.entries.size > 0 && this.admittedTargets().length > 0,
     getNativeReceiver: (owner, mediaId) => this.nativeVideo?.receiver(owner, mediaId),
     getNativeSenderStats: async (mediaId) => this.nativeVideo?.senderStats(mediaId),
     getTrackedPing: (peerId) => this.peerTracker.getPing(peerId) ?? null,
@@ -495,7 +526,7 @@ export class GroupRoomManager {
       nicknameStyle: stateStore.nicknameStyle,
       username: this.username,
       isCreator: this.isRoomHost(),
-      isStreaming: Boolean(this.localStream),
+      isStreaming: Boolean(this.outgoing.stream),
       joinedAt: this.myJoinedAt,
       ...this.streamWatch.presence(),
       platform: getLocalPlatform(),
@@ -736,7 +767,6 @@ export class GroupRoomManager {
   private existingAtJoinIds: Set<string> = new Set();
   private pendingJoinNotices: Map<string, PeerInfo> = new Map();
   private lastRumorReannounceTime: number = 0;
-  private currentTargetFps: number = 60;
   private signalingTopic: string = '';
   private rtcConfig: RTCConfiguration | null = null;
   private fallbackRtcConfig: RTCConfiguration | null = null;
@@ -1134,7 +1164,7 @@ export class GroupRoomManager {
       {
         peerId: selfId,
         username: this.username,
-        isStreaming: Boolean(this.localStream),
+        isStreaming: Boolean(this.outgoing.stream),
         isCreator: this.isCreator,
         joinedAt: this.myJoinedAt,
         platform: getLocalPlatform(),
@@ -1535,8 +1565,8 @@ export class GroupRoomManager {
     }
 
     // Re-announce active stream if currently sharing
-    if (this.localStream && this.streamStatusAction) {
-      const payload = MediaCoordinator.buildStreamStatusPayload(this.localStream, true, this.username);
+    if (this.outgoing.stream && this.streamStatusAction) {
+      const payload = MediaCoordinator.buildStreamStatusPayload(this.outgoing.stream, true, this.username);
       this.sendRoomAction(this.streamStatusAction, payload);
 
       const verified = Array.from(this.peerTracker.directConnectedPeers);
@@ -1664,7 +1694,7 @@ export class GroupRoomManager {
     this.pexAction?.send({ peers: this.getPeersPayload() }, { target: peerId });
     this.historyAction?.send({ history: this.chatHistory }, { target: peerId });
     this.historyAction?.send({ request: true }, { target: peerId });
-    if (this.localStream) this.sendStreamToPeer(peerId);
+    if (this.outgoing.stream) this.sendStreamToPeer(peerId);
     this.incoming.flushPending(peerId);
     this.flushPendingVoiceStreams(peerId);
     this.syncVoiceWithPeer(peerId);
@@ -2177,8 +2207,8 @@ export class GroupRoomManager {
           this.callbacks?.onStreamPointerState?.(packet, meta.peerId);
         return;
       }
-      if (!this.localStream || !validStreamPointer(packet)) return;
-      if (packet.mediaId && this.localMedia.get(packet.mediaId)?.descriptor.kind !== 'screen') return;
+      if (!this.outgoing.stream || !validStreamPointer(packet)) return;
+      if (packet.mediaId && this.outgoing.entries.get(packet.mediaId)?.descriptor.kind !== 'screen') return;
       if (!this.getStreamWatchers('local').some((watcher) => watcher.peerId === meta.peerId)) return;
       this.callbacks?.onStreamPointer?.(packet, meta.peerId);
     };
@@ -3066,7 +3096,7 @@ export class GroupRoomManager {
       if (data.watching !== undefined) this.streamWatch.applySnapshot(peerId, data.watching, data.watchRevision);
 
       // If I am currently streaming, push stream to this peer on presence
-      if (this.localStream) {
+      if (this.outgoing.stream) {
         this.sendStreamToPeer(peerId);
       }
 
@@ -3206,7 +3236,7 @@ export class GroupRoomManager {
       this.peerTracker.touchPeer(requesterId);
 
       console.log(`[P2P] Received stream request from peer ${requesterId}`);
-      if (this.localStream) {
+      if (this.outgoing.stream) {
         const missingVideo = typeof data.missingVideo === 'boolean' ? data.missingVideo : undefined;
         const missingAudio = typeof data.missingAudio === 'boolean' ? data.missingAudio : undefined;
         this.sendStreamToPeer(requesterId, true, { missingVideo, missingAudio });
@@ -3419,7 +3449,7 @@ export class GroupRoomManager {
                     username: this.username,
                     isCreator: this.isCreator,
                     joinedAt: this.myJoinedAt,
-                    isStreaming: Boolean(this.localStream),
+                    isStreaming: Boolean(this.outgoing.stream),
                     publicKey: this.chatAuth?.publicKey,
                   },
                 },
@@ -3506,7 +3536,7 @@ export class GroupRoomManager {
           }
         } else if (data.kind === 'action_relay') {
           this.handleRelayedAction(data.action, data.payload, data.origin, meta.peerId);
-        } else if (data.kind === 'stream_req' && data.origin === meta.peerId && this.localStream) {
+        } else if (data.kind === 'stream_req' && data.origin === meta.peerId && this.outgoing.stream) {
           this.sendStreamToPeer(data.origin, true);
         }
       } else if (
@@ -3574,7 +3604,7 @@ export class GroupRoomManager {
         return stats ? isIceRouteRelay(stats.values() as Iterable<IceStat>) === false : false;
       },
       fallback: (peerId, mediaId) => {
-        const entry = this.localMedia.get(mediaId);
+        const entry = this.outgoing.entries.get(mediaId);
         if (entry && this.room === boundRoom) {
           logDiagnostic('INFO', 'transmission.fallback', 'Publishing browser video after native route failure', {
             mediaId,
@@ -3719,7 +3749,7 @@ export class GroupRoomManager {
       }
 
       // If I am already sharing a stream, broadcast it to the new peer with burst bitrate
-      if (this.localStream) {
+      if (this.outgoing.stream) {
         this.sendStreamToPeer(peerId);
       }
       this.syncVoiceWithPeer(peerId);
@@ -4279,7 +4309,7 @@ export class GroupRoomManager {
       }
 
       // Refresh keyframes periodically (every 10s) during active browser WebRTC broadcast to prevent QP lock without CPU spikes
-      if (this.localStream && now - lastKeyframeAt >= 10000) {
+      if (this.outgoing.stream && now - lastKeyframeAt >= 10000) {
         lastKeyframeAt = now;
         const peers = this.room?.getPeers?.() || {};
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -4477,7 +4507,7 @@ export class GroupRoomManager {
     this.nativeVideo?.clearBlocked(undefined, peerId);
     this.peerVideoCodecs.delete(peerId);
     this.peerTransports.delete(peerId);
-    for (const entry of this.localMedia.values()) {
+    for (const entry of this.outgoing.entries.values()) {
       this.mediaDispatch.setSenderConsumer(entry.descriptor.id, peerId, 'off');
     }
     this.pendingChallenges.delete(peerId);
@@ -4551,7 +4581,7 @@ export class GroupRoomManager {
               username: this.username,
               isCreator: this.isCreator,
               joinedAt: this.myJoinedAt,
-              isStreaming: Boolean(this.localStream),
+              isStreaming: Boolean(this.outgoing.stream),
               publicKey: this.chatAuth?.publicKey,
               targetUsername,
             },
@@ -4631,91 +4661,19 @@ export class GroupRoomManager {
   }
 
   private publishMediaManifest(target?: string, heartbeat = false) {
-    if (!this.streamStatusAction) return;
-    const payload = {
-      ...MediaCoordinator.buildStreamStatusPayload(this.localStream, !!this.localStream, this.username),
-      revision: this.mediaRevision,
-      streams: Array.from(this.localMedia.values(), (entry) => entry.descriptor),
-    };
-    if (target) {
-      if (this.isLivePeerTarget(target)) {
-        this.streamStatusAction.send(payload, { target });
-        this.mediaStats.replayEncoders(target);
-      }
-    } else if (heartbeat) {
-      this.sendHeartbeatRoomAction(this.streamStatusAction, payload);
-    } else {
-      this.sendRoomAction(this.streamStatusAction, payload);
-    }
+    this.outgoing.publishManifest(target, heartbeat);
   }
 
   public shareStream(stream: MediaStream, targetBitrateBps = 15000000, targetFps = 60, descriptor?: StreamDescriptor) {
-    const wasStreaming = this.localMedia.size > 0;
-    const entry = descriptor || {
-      id: stream.id,
-      kind: 'screen' as const,
-      label: 'Tela',
-      videoTrackId: stream.getVideoTracks()[0]?.id || '',
-      fps: targetFps,
-      bitrate: targetBitrateBps / 1000,
-    };
-    this.localMedia.set(entry.id, { descriptor: entry, stream });
-    this.mediaRevision++;
-    this.localStream =
-      Array.from(this.localMedia.values()).find((item) => item.descriptor.kind === 'screen')?.stream || stream;
-    this.currentTargetFps = targetFps;
-    this.publishMediaManifest();
-    for (const peerId of this.peerTracker.directConnectedPeers) this.sendStreamToPeer(peerId);
-    this.callbacks?.onStreamStarted?.('local', this.username, true);
-    if (!wasStreaming && this.room)
-      void this.sendSystemMessage(`${this.username} iniciou uma transmissão`, 'stream-start', this.username).catch(
-        (error) => console.warn('[Chat] Failed to publish stream notice:', error),
-      );
-    this.notifyStreamsUpdate();
+    this.outgoing.share(stream, targetBitrateBps, targetFps, descriptor);
   }
 
-  public async replaceMediaTrack(id: string, replacement: MediaStreamTrack, descriptor: StreamDescriptor) {
-    const entry = this.localMedia.get(id);
-    if (!entry) throw new Error('Transmission no longer exists');
-    const old = entry.stream.getVideoTracks()[0];
-    const peers = this.room?.getPeers?.() || {};
-    const replaced: RTCRtpSender[] = [];
-    try {
-      for (const peer of Object.values(peers) as any[]) {
-        const pc: RTCPeerConnection = peer?.connection || peer?.pc || peer;
-        for (const sender of pc?.getSenders?.() || [])
-          if (sender.track === old) {
-            await sender.replaceTrack(replacement);
-            replaced.push(sender);
-          }
-      }
-    } catch (error) {
-      await Promise.allSettled(replaced.map((sender) => sender.replaceTrack(old)));
-      throw error;
-    }
-    entry.stream.addTrack(replacement);
-    if (old) entry.stream.removeTrack(old);
-    entry.descriptor = descriptor;
-    this.mediaRevision++;
-    old?.stop();
-    this.publishMediaManifest();
-    this.nativeVideo?.stop(id);
-    this.nativeVideo?.clearBlocked(id);
-    for (const peerId of this.peerTracker.directConnectedPeers) this.sendStreamToPeer(peerId);
-    this.boostSenders();
-    this.lastStreamsHash = '';
-    this.notifyStreamsUpdate();
+  public replaceMediaTrack(id: string, replacement: MediaStreamTrack, descriptor: StreamDescriptor): Promise<void> {
+    return this.outgoing.replaceTrack(id, replacement, descriptor);
   }
 
   public updateMediaSettings(id: string, fps: number, bitrate: number) {
-    const entry = this.localMedia.get(id);
-    if (!entry) throw new Error('Transmission no longer exists');
-    entry.descriptor = { ...entry.descriptor, fps, bitrate };
-    this.nativeVideo?.update(id, bitrate);
-    this.mediaRevision++;
-    this.publishMediaManifest();
-    this.boostSenders();
-    this.notifyStreamsUpdate();
+    this.outgoing.updateSettings(id, fps, bitrate);
   }
 
   public boostSenders() {
@@ -4723,61 +4681,7 @@ export class GroupRoomManager {
   }
 
   public stopStream(id?: string) {
-    this.mediaDispatch.clear();
-    const wasStreaming = this.localMedia.size > 0;
-    this.mediaRevision++;
-    const entries = id ? [this.localMedia.get(id)].filter(Boolean) : [...this.localMedia.values()];
-    for (const entry of entries) {
-      if (!entry) continue;
-      const audio = entry.stream.getAudioTracks()[0];
-      const nextScreen =
-        id && audio
-          ? Array.from(this.localMedia.values()).find(
-              (other) => other.descriptor.id !== id && other.descriptor.kind === 'screen',
-            )
-          : undefined;
-      if (audio && nextScreen) {
-        const transferredAudio = audio.clone();
-        nextScreen.stream.addTrack(transferredAudio);
-        for (const peerId of this.peerTracker.directConnectedPeers) {
-          if (this.authority && (!this.localAdmitted || !this.isAdmittedPeer(peerId))) continue;
-          for (const pending of this.room?.addTrack(transferredAudio, nextScreen.stream, {
-            target: peerId,
-            metadata: nextScreen.descriptor,
-          }) || []) {
-            void Promise.resolve(pending)
-              .then(() => {
-                if (!this.localMedia.has(nextScreen.descriptor.id))
-                  this.room?.removeTrack(transferredAudio, { target: peerId });
-              })
-              .catch((error) => console.warn('[Media] Audio transfer failed:', error));
-          }
-        }
-      }
-      this.nativeVideo?.stop(entry.descriptor.id);
-      for (const peerId of this.peerTracker.directConnectedPeers) {
-        this.mediaDispatch.setSenderConsumer(entry.descriptor.id, peerId, 'off');
-      }
-      for (const track of entry.stream.getTracks()) this.room?.removeTrack?.(track);
-      this.room?.removeStream(entry.stream);
-      for (const track of entry.stream.getTracks()) track.stop();
-      this.streamWatch.cleanup(streamSlotKey(selfId, entry.descriptor.id));
-      this.localMedia.delete(entry.descriptor.id);
-    }
-    this.localStream =
-      Array.from(this.localMedia.values()).find((entry) => entry.descriptor.kind === 'screen')?.stream ||
-      this.localMedia.values().next().value?.stream ||
-      null;
-    this.publishMediaManifest();
-    if (wasStreaming && !this.localStream) {
-      if (this.room)
-        void this.sendSystemMessage(`${this.username} parou de transmitir`, 'stream-stop', this.username).catch(
-          (error) => console.warn('[Chat] Failed to publish stream notice:', error),
-        );
-      this.callbacks?.onStreamStopped?.('local', this.username, true);
-      this.streamWatch.cleanup('local');
-    }
-    this.notifyStreamsUpdate();
+    this.outgoing.stop(id);
   }
 
   public getAllActiveStreams(): ActiveStreamInfo[] {
@@ -4798,8 +4702,8 @@ export class GroupRoomManager {
     list.push({
       peerId: 'local',
       senderName: this.username,
-      stream: this.localStream,
-      isStreaming: Boolean(this.localStream),
+      stream: this.outgoing.stream,
+      isStreaming: Boolean(this.outgoing.stream),
       isLocal: true,
       color: profileImages.local.color,
       watchers: this.getStreamWatchers('local'),
@@ -4829,7 +4733,7 @@ export class GroupRoomManager {
 
     return list.flatMap((slot) => {
       const descriptors = slot.isLocal
-        ? Array.from(this.localMedia.values(), (entry) => entry.descriptor)
+        ? Array.from(this.outgoing.entries.values(), (entry) => entry.descriptor)
         : this.incoming.descriptors.get(slot.peerId);
       if (!descriptors?.length) return [slot];
       const ordered = [...descriptors].sort((a, b) => Number(b.kind === 'screen') - Number(a.kind === 'screen'));
@@ -4844,7 +4748,7 @@ export class GroupRoomManager {
         watchers: this.getStreamWatchers(streamSlotKey(slot.peerId, entry.id)),
         pointerEligible: entry.kind === 'screen',
         stream: slot.isLocal
-          ? this.localMedia.get(entry.id)?.stream || null
+          ? this.outgoing.entries.get(entry.id)?.stream || null
           : this.incoming.media.get(slot.peerId)?.get(entry.id) || null,
       }));
     });
@@ -5371,7 +5275,7 @@ export class GroupRoomManager {
     this.unsubscribeNetworkChange?.();
     this.unsubscribeNetworkChange = null;
     this.mediaStats.clear();
-    this.localMedia.clear();
+    this.outgoing.clear();
     this.lastBroadcasterStreamIds.clear();
     this.lastStreamRecoveryRequests.clear();
     this.lastBridgeAttempts.clear();

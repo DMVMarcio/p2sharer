@@ -89,7 +89,7 @@ test('receive gate accepts scenes only from the watched broadcaster and pointer 
   };
   manager.peerTracker.isVerified = (id: string) => id !== 'rumor';
   manager.incoming.streams.set('host', {});
-  manager.localStream = {};
+  manager.outgoing.stream = {};
   manager.getStreamWatchers = () => [{ peerId: 'alice' }];
   const scenes: string[] = [],
     pointers: string[] = [];
@@ -103,8 +103,8 @@ test('receive gate accepts scenes only from the watched broadcaster and pointer 
   for (const peerId of ['alice', 'outsider', 'rumor']) action.onMessage({ kind: 'ping', x: 0.5, y: 0.5 }, { peerId });
   assert.deepEqual(scenes, ['host']);
   assert.deepEqual(pointers, ['alice']);
-  manager.localMedia.set('second-screen', { descriptor: { kind: 'screen' } });
-  manager.localMedia.set('camera', { descriptor: { kind: 'camera' } });
+  manager.outgoing.entries.set('second-screen', { descriptor: { kind: 'screen' } });
+  manager.outgoing.entries.set('camera', { descriptor: { kind: 'camera' } });
   manager.incoming.descriptors.set('host', [{ id: 'second-screen', kind: 'screen' }]);
   action.onMessage({ kind: 'move', x: 0.5, y: 0.5, mediaId: 'second-screen' }, { peerId: 'alice' });
   action.onMessage({ kind: 'move', x: 0.5, y: 0.5, mediaId: 'camera' }, { peerId: 'alice' });

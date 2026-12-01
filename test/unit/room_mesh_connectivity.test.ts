@@ -336,10 +336,10 @@ test('PEX reveals a missing third peer and direct handshake promotes it', async 
     (mock.room as any).addStream = () => {
       mediaDispatches++;
     };
-    (manager as any).localStream = { id: 'local-test-stream' };
+    (manager as any).outgoing.stream = { id: 'local-test-stream' };
     manager.sendStreamToPeer('peer-c');
     assert.equal(mediaDispatches, 0, 'PEX rumors must never receive media before direct verification');
-    (manager as any).localStream = null;
+    (manager as any).outgoing.stream = null;
     mock.room.onPeerJoin('peer-c');
     assert.equal(manager.getConnectedPeers().find((peer) => peer.id === 'peer-c')?.connectionState, 'connected');
     assert.equal(manager.getAllRoomSlots().find((slot) => slot.peerId === 'peer-c')?.connectionState, 'connected');
@@ -413,8 +413,8 @@ test('audio-only recovery never restarts a healthy native video route and keeps 
       bitrate: 15000,
       hasAudio: true,
     };
-    internal.localMedia.set('screen-1', { descriptor, stream: localStream });
-    internal.localStream = localStream;
+    internal.outgoing.entries.set('screen-1', { descriptor, stream: localStream });
+    internal.outgoing.stream = localStream;
 
     mock.actions.get('stream_req')!.onMessage!(
       { request: true, missingVideo: false, missingAudio: true },

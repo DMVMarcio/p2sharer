@@ -54,7 +54,7 @@ test('native publication dispatches only audio on the room connection while nego
   Object.assign(stream, { getAudioTracks: () => [audio], getTracks: () => [video, audio] });
   const calls: Array<{ kind: string; track: any; options: any }> = [];
   const internal = manager as any;
-  internal.localMedia.set('native-screen', { stream, descriptor: descriptor('native-screen') });
+  internal.outgoing.entries.set('native-screen', { stream, descriptor: descriptor('native-screen') });
   let ready = false;
   internal.nativeVideo = { dispatch: () => true, sending: () => ready };
   internal.room = {
@@ -85,8 +85,8 @@ test('browser fallback dispatches only the failed media without renegotiating an
   const internal = manager as any;
   const screen = fakeStream('screen'),
     camera = fakeStream('camera');
-  internal.localMedia.set('screen', { stream: screen, descriptor: descriptor('screen') });
-  internal.localMedia.set('camera', { stream: camera, descriptor: descriptor('camera', 'camera') });
+  internal.outgoing.entries.set('screen', { stream: screen, descriptor: descriptor('screen') });
+  internal.outgoing.entries.set('camera', { stream: camera, descriptor: descriptor('camera', 'camera') });
   const dispatched: unknown[] = [];
   internal.nativeVideo = {
     dispatch: (_peer: string, stream: unknown) => {
@@ -120,8 +120,8 @@ test('presence reuses published media and newcomer warmup touches only its conne
   const peers: Record<string, unknown> = { existing, newcomer };
   const sent: string[] = [],
     tuned: unknown[] = [];
-  internal.localStream = stream;
-  internal.localMedia.set('screen', { stream, descriptor: descriptor('screen') });
+  internal.outgoing.stream = stream;
+  internal.outgoing.entries.set('screen', { stream, descriptor: descriptor('screen') });
   internal.room = {
     getPeers: () => peers,
     addStream: (_stream: unknown, options: { target: string }) => {
@@ -156,7 +156,7 @@ test('presence reuses published media and newcomer warmup touches only its conne
     peers.newcomer = connection();
     manager.sendStreamToPeer('newcomer');
     assert.equal(sent.length, 4, 'a replacement connection receives the active tracks');
-    internal.mediaRevision++;
+    internal.outgoing.revision++;
     manager.sendStreamToPeer('newcomer');
     assert.equal(sent.length, 5, 'a changed publication is sent even during recovery cooldown');
     manager.stopStream();
