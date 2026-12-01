@@ -45,6 +45,7 @@ import { RoomMediaDispatcher, type MediaRecoveryOptions } from './room_media_dis
 import { RoomRemoteMedia } from './room_remote_media.ts';
 import { RoomLocalMedia } from './room_local_media.ts';
 import { RoomSession } from './room_session.ts';
+import { RoomAdministration } from './room_administration.ts';
 import { RoomStreamWatchController, type WatchStatusPayload } from './room_stream_watch.ts';
 import {
   RoomAuthority,
@@ -52,14 +53,8 @@ import {
   type AuthorityTransfer,
   type HostCommand,
 } from '../core/room/room_authority.ts';
-import {
-  compareRoomInvites,
-  formatRoomInvite,
-  parseRoomInvite,
-  signRoomInvite,
-  validRoomName,
-} from '../core/room/room_invite.ts';
-import { isAuthorityChainPrefix, verifyRoomInvite } from '../core/room/room_invite_validation.ts';
+import { compareRoomInvites, formatRoomInvite, parseRoomInvite } from '../core/room/room_invite.ts';
+import { verifyRoomInvite } from '../core/room/room_invite_validation.ts';
 import { savedRoomCustomName, savedRooms, type SavedRoom } from '../core/room/saved_rooms.ts';
 import { roomStateFingerprint } from '../core/room/room_state_sync.ts';
 import type {
@@ -704,6 +699,7 @@ export class GroupRoomManager {
   private chatAuth: PeerAuthenticator | null = null;
   /** Authorization state shared with every room collaborator. */
   private readonly session: RoomSession;
+  private readonly admin: RoomAdministration;
   private pendingChallenges = new Map<string, string>();
   private relayedAdmissionPeers = new Set<string>();
   private lastAuthoritySummary = 0;
@@ -783,6 +779,72 @@ export class GroupRoomManager {
     this.session = new RoomSession(roomId, this.roomId, password, {
       knownKey: (peerId) => this.chatAuth?.getKnownKey(peerId),
       isVerified: (peerId) => this.peerTracker.isVerified(peerId),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const manager = this;
+    this.admin = new RoomAdministration(this.session, {
+      get roomId() {
+        return manager.roomId;
+      },
+      get username() {
+        return manager.username;
+      },
+      get previewOnly() {
+        return manager.previewOnly;
+      },
+      get isCreator() {
+        return manager.isCreator;
+      },
+      set isCreator(value: boolean) {
+        manager.isCreator = value;
+      },
+      get chatAuth() {
+        return manager.chatAuth;
+      },
+      get peerTracker() {
+        return manager.peerTracker;
+      },
+      get room() {
+        return manager.room;
+      },
+      get callbacks() {
+        return manager.callbacks;
+      },
+      get admissionAction() {
+        return manager.admissionAction;
+      },
+      get inviteAction() {
+        return manager.inviteAction;
+      },
+      get authorityAction() {
+        return manager.authorityAction;
+      },
+      get passwordAction() {
+        return manager.passwordAction;
+      },
+      get relayedAdmissionPeers() {
+        return manager.relayedAdmissionPeers;
+      },
+      get indirectPeerCount() {
+        return manager.indirectPeerReports.size;
+      },
+      applyAdmittedPeer: (peerId, key, batch) => this.applyAdmittedPeer(peerId, key, batch),
+      removePeer: (peerId) => this.removePeer(peerId),
+      leave: () => this.leave(),
+      announceToPeer: (peerId) => this.announceToPeer(peerId),
+      admittedTargets: () => this.admittedTargets(),
+      isLivePeerTarget: (peerId) => this.isLivePeerTarget(peerId),
+      sendRoomAction: (action, data) => this.sendRoomAction(action, data),
+      sendSystemMessage: (text, type, actor) => this.sendSystemMessage(text, type, actor),
+      flushPendingMedia: () => {
+        this.incoming.flushPending();
+        this.flushPendingVoiceStreams();
+      },
+      isRoomAdmin: () => this.isRoomAdmin(),
+      isRoomHost: () => this.isRoomHost(),
+      notifyPeersUpdate: () => this.notifyPeersUpdate(),
+      notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
+      notifyVoiceStatesUpdate: () => this.notifyVoiceStatesUpdate(),
     });
     this.isCreator = isCreator;
     this.myJoinedAt = Date.now();
@@ -1293,7 +1355,7 @@ export class GroupRoomManager {
       } else {
         this.session.password = trimmedPassword;
       }
-      await this.ensureInitialHostPasswordCommand();
+      await this.admin.ensureInitialHostPasswordCommand();
       await this.persistJoinedIdentity(saved);
       if (this.leavePromise) return;
       this.startHeartbeatLoop();
@@ -1303,7 +1365,7 @@ export class GroupRoomManager {
         this.verifiedPreviewCanAdmit.clear();
       }
       if (this.isRoomAdmin()) {
-        await this.issueAdminAdmission(selfId);
+        await this.admin.issueAdminAdmission(selfId);
       }
       for (const peerId of this.peerTracker.directConnectedPeers) {
         if (!this.chatAuth?.getKnownKey(peerId)) {
@@ -1399,7 +1461,7 @@ export class GroupRoomManager {
         this.isCreator = this.session.authority.isLocalHost();
         this.session.localAdmitted = this.session.authority.isLocalHost();
         if (saved?.hostCommands) {
-          await this.acceptHostCommands(saved.hostCommands, true);
+          await this.admin.acceptHostCommands(saved.hostCommands, true);
         }
         if (
           this.session.authority.isLocalHost() &&
@@ -1410,7 +1472,7 @@ export class GroupRoomManager {
           this.session.password = saved.password;
         }
         if (!this.previewOnly && this.isCreator && this.session.password && this.session.roles.passwordUnset) {
-          await this.ensureInitialHostPasswordCommand();
+          await this.admin.ensureInitialHostPasswordCommand();
         }
         if (this.isRoomAdmin()) this.session.localAdmitted = true;
         await this.persistJoinedIdentity(saved);
@@ -1447,7 +1509,7 @@ export class GroupRoomManager {
         this.isCreator &&
         (!this.session.snapshot || this.session.snapshot.epoch < this.session.authority!.epoch)
       ) {
-        await this.publishSnapshot(this.session.roomName);
+        await this.admin.publishSnapshot(this.session.roomName);
       }
       this.callbacks?.onInviteChange?.(this.session.invite ?? '', this.session.roomName);
       if (this.isCreator) {
@@ -1617,58 +1679,6 @@ export class GroupRoomManager {
     );
   }
 
-  private syncHostRole(): void {
-    if (!this.session.authority || !this.chatAuth) return;
-    this.isCreator = this.session.authority.isLocalHost();
-    const host = this.peerTracker
-      .getVerifiedPeers()
-      .find((peer) => this.chatAuth?.getKnownKey(peer.id) === this.session.authority?.currentKey);
-    if (host) this.session.admittedPeers.set(host.id, this.session.authority.currentKey);
-    this.peerTracker.setAuthenticatedHost(host?.id ?? null);
-    this.callbacks?.onHostChange?.(this.isCreator);
-    if (
-      !this.previewOnly &&
-      this.session.invite &&
-      (!this.session.guestInOwnedRoom || this.session.authority.isLocalHost())
-    ) {
-      void savedRooms
-        .get(this.roomId)
-        .then((record) => {
-          if (record && this.session.authority && this.chatAuth) {
-            if (this.session.authority.isLocalHost()) this.session.guestInOwnedRoom = false;
-            const nextInvite =
-              this.session.invite && parseRoomInvite(this.session.invite)?.roomId === record.roomId
-                ? this.session.invite
-                : record.invite;
-            const rawName =
-              typeof this.session.roomName === 'string' && this.session.roomName.trim()
-                ? this.session.roomName.trim()
-                : record.name;
-            const nextName = rawName.slice(0, 80) || record.name;
-            return savedRooms.put({
-              ...record,
-              invite: nextInvite,
-              name: nextName,
-              customName: savedRoomCustomName(record),
-              owned: this.session.authority.isLocalHost(),
-              identity: this.session.authority.isLocalHost() ? this.chatAuth.exportIdentity() : record.identity,
-              authorityChain: this.session.authority.history().slice(-100),
-              hostCommands: record.hostCommands?.slice(-200),
-            });
-          }
-        })
-        .catch((error) => {
-          console.warn('[Rooms] Failed to persist host transition:', error);
-          logDiagnostic('WARN', 'p2p.rooms', 'Failed to persist host transition', {
-            roomId: this.roomId.slice(0, 8),
-            errorName: error instanceof Error ? error.name : typeof error,
-            errorMessage: error instanceof Error ? error.message : String(error),
-          });
-        });
-    }
-    this.notifyPeersUpdate();
-  }
-
   private announceToPeer(peerId: string): void {
     if (this.previewOnly) return;
     if (!this.room || !this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
@@ -1756,363 +1766,9 @@ export class GroupRoomManager {
       this.notifyStreamsUpdate();
       this.notifyVoiceStatesUpdate();
     }
-    void this.sendAuthoritySummary(peerId === selfId ? undefined : peerId).catch((error) =>
-      console.warn('[Rooms] Initial authority reconciliation failed:', error),
-    );
-  }
-
-  private removeKickedPeer(peerId: string, key: string): void {
-    this.session.roles.bannedKeys.add(key);
-    this.session.admittedPeers.delete(peerId);
-    if (peerId === selfId && this.chatAuth?.publicKey === key) {
-      this.session.localAdmitted = false;
-      this.callbacks?.onStatusChange('Você foi removido da sala');
-      void this.leave();
-      return;
-    }
-    const connection = this.room?.getPeers?.()?.[peerId] as RTCPeerConnection | undefined;
-    connection?.close();
-    this.removePeer(peerId);
-  }
-
-  private async issueAdmission(peerId: string): Promise<void> {
-    if (this.previewOnly) return;
-    if (!this.session.authority?.isLocalHost() || !this.chatAuth) return;
-    const key = this.chatAuth.getKnownKey(peerId);
-    if (!key || this.session.roles.bannedKeys.has(key)) return;
-    // A returning client may already have consumed the previous command while
-    // restoring its saved history. Admission must renew its signed sequence.
-    const command = await this.session.authority.makeCommand('admit', { targetPeerId: peerId, targetKey: key });
-    this.session.roles.record(command);
-    await this.persistHostCommands();
-    // Send the admission command and history before announcing presence/media/voice so
-    // the newcomer sets localAdmitted before our initial room packets arrive.
-    await this.admissionAction?.send({ kind: 'command', command });
-    await this.admissionAction?.send(
-      {
-        kind: 'sync',
-        commands: this.session.roles.history,
-        adminAdmissions: this.session.roles.activeAdminAdmissions(),
-      },
-      { target: peerId },
-    );
-    this.applyAdmittedPeer(peerId, key);
-  }
-
-  private async issueAdminAdmission(peerId: string): Promise<void> {
-    if (this.previewOnly) return;
-    if (!this.session.authority || !this.chatAuth || !this.session.localAdmitted) return;
-    const key = peerId === selfId ? this.chatAuth.publicKey : this.chatAuth.getKnownKey(peerId);
-    const grant = this.session.roles.adminGrant(this.chatAuth.publicKey);
-    if (!key || !grant || this.session.roles.bannedKeys.has(key)) return;
-    const admission = await this.session.authority.signAdminAdmission(peerId, key, grant);
-    this.session.roles.adminAdmissions.set(peerId, admission);
-    await this.admissionAction?.send({ kind: 'admin-admit', admission });
-    if (peerId !== selfId) {
-      await this.admissionAction?.send(
-        {
-          kind: 'sync',
-          commands: this.session.roles.history,
-          adminAdmissions: this.session.roles.activeAdminAdmissions(),
-        },
-        { target: peerId },
-      );
-      this.applyAdmittedPeer(peerId, key);
-    }
-  }
-
-  private async deliverRelayedAdmission(
-    targetPeerId: string,
-    packet: Record<string, unknown>,
-    issuer: 'host' | 'admin',
-  ): Promise<void> {
-    if (
-      !this.relayedAdmissionPeers.delete(targetPeerId) ||
-      !this.isLivePeerTarget(targetPeerId) ||
-      !this.admissionAction
-    )
-      return;
-    const selfKey = this.chatAuth?.publicKey;
-    const selfAdmit = selfKey ? this.session.roles.latestAdmission(selfId, selfKey) : undefined;
-    if (selfAdmit) {
-      await this.admissionAction.send({ kind: 'command', command: selfAdmit }, { target: targetPeerId });
-    } else {
-      const selfAdminAdmit = this.session.roles.adminAdmissions.get(selfId);
-      if (selfAdminAdmit) {
-        await this.admissionAction.send({ kind: 'admin-admit', admission: selfAdminAdmit }, { target: targetPeerId });
-      }
-    }
-    await this.admissionAction.send(packet, { target: targetPeerId });
-    await this.admissionAction.send(
-      {
-        kind: 'sync',
-        commands: this.session.roles.history,
-        adminAdmissions: this.session.roles.activeAdminAdmissions(),
-      },
-      { target: targetPeerId },
-    );
-    logDiagnostic('INFO', 'p2p.admission', 'Delivered relayed admission to newcomer', {
-      targetPeer: targetPeerId.slice(0, 6),
-      issuer,
-    });
-  }
-
-  private async acceptAdminAdmission(admission: AdminAdmission): Promise<void> {
-    if (
-      !this.session.authority ||
-      !this.chatAuth ||
-      !(await this.session.authority.verifyAdminAdmission(admission)) ||
-      this.session.roles.bannedKeys.has(admission.adminKey) ||
-      this.session.roles.bannedKeys.has(admission.targetKey)
-    )
-      return;
-    const knownGrant = this.session.roles.has({ epoch: admission.epoch, sequence: admission.grant.sequence });
-    if (!knownGrant) await this.acceptHostCommand(admission.grant);
-    if (this.session.roles.adminGrant(admission.adminKey)?.sequence !== admission.grant.sequence) return;
-    const targetKey =
-      admission.targetPeerId === selfId ? this.chatAuth.publicKey : this.chatAuth.getKnownKey(admission.targetPeerId);
-    if (!targetKey) {
-      this.session.roles.adminAdmissions.set(admission.targetPeerId, admission);
-      return;
-    }
-    if (targetKey !== admission.targetKey) return;
-    this.session.roles.adminAdmissions.set(admission.targetPeerId, admission);
-    await this.deliverRelayedAdmission(admission.targetPeerId, { kind: 'admin-admit', admission }, 'admin');
-    this.applyAdmittedPeer(admission.targetPeerId, admission.targetKey);
-  }
-
-  private async persistHostCommands(): Promise<void> {
-    if (this.previewOnly) return;
-    if (!this.session.invite || !this.session.authority) return;
-    const record = await savedRooms.get(this.roomId);
-    if (record) await savedRooms.put({ ...record, hostCommands: this.session.roles.history.slice(-200) });
-  }
-
-  private async ensureInitialHostPasswordCommand(): Promise<void> {
-    if (
-      this.previewOnly ||
-      !this.session.authority?.isLocalHost() ||
-      !this.session.password ||
-      !this.session.roles.passwordUnset
-    )
-      return;
-    const command = await this.session.authority.makeCommand('password', { password: this.session.password });
-    this.session.roles.applyPassword(command);
-    this.session.roles.record(command);
-    await this.persistHostCommands();
-  }
-
-  private async persistRememberedPassword(): Promise<void> {
-    if (this.previewOnly) return;
-    if (!this.session.invite) return;
-    const record = await savedRooms.get(this.roomId);
-    if (!record) return;
-    const nextPassword = this.session.password || undefined;
-    if (record.owned || record.password !== undefined || record.protected !== Boolean(nextPassword)) {
-      await savedRooms.put({
-        ...record,
-        protected: Boolean(nextPassword),
-        password: record.owned || record.password !== undefined ? nextPassword : undefined,
-      });
-    }
-  }
-
-  private async persistSnapshot(): Promise<void> {
-    if (this.previewOnly) return;
-    if (!this.session.invite) return;
-    const record = await savedRooms.get(this.roomId);
-    if (record)
-      await savedRooms.put({
-        ...record,
-        invite: this.session.invite,
-        name: this.session.roomName,
-        customName: savedRoomCustomName(record),
-      });
-    this.callbacks?.onInviteChange?.(this.session.invite, this.session.roomName);
-  }
-
-  private async publishSnapshot(name: string): Promise<boolean> {
-    if (!this.session.authority?.isLocalHost() || !this.chatAuth || !this.session.rootKey || !validRoomName(name))
-      return false;
-    const revision = this.session.authority.nextSnapshotRevision();
-    const snapshot = await signRoomInvite(
-      {
-        version: this.session.snapshot?.version ?? 4,
-        roomId: this.roomId,
-        rootKey: this.session.rootKey,
-        name,
-        epoch: this.session.authority.epoch,
-        revision,
-        adminKeys: this.session.roles.activeAdminKeys(),
-        authorityChain: this.session.authority.history(),
-        ...(this.session.snapshot?.connection ? { connection: this.session.snapshot.connection } : {}),
-      },
-      this.chatAuth,
-    );
-    this.session.snapshot = snapshot;
-    this.session.roomName = name;
-    this.session.invite = formatRoomInvite(snapshot);
-    await this.persistSnapshot();
-    this.sendRoomAction(this.inviteAction, { invite: this.session.invite });
-    this.notifyPeersUpdate();
-    return true;
-  }
-
-  private async acceptSnapshot(value: string): Promise<void> {
-    if (!this.session.authority || !this.session.rootKey || typeof value !== 'string' || value.length > 30010) return;
-    const candidate = await verifyRoomInvite(value);
-    if (
-      !candidate ||
-      candidate.version === 3 ||
-      candidate.roomId !== this.roomId ||
-      candidate.rootKey !== this.session.rootKey
-    )
-      return;
-    // Renaming and role changes cannot silently move an active room to another endpoint/mode.
-    if (JSON.stringify(candidate.connection) !== JSON.stringify(this.session.snapshot?.connection)) return;
-    if (this.session.snapshot && compareRoomInvites(candidate, this.session.snapshot) <= 0) return;
-    const knownChain = this.session.authority.history();
-    if (candidate.epoch < this.session.authority.epoch || !isAuthorityChainPrefix(knownChain, candidate.authorityChain))
-      return;
-    if (!(await this.session.authority.importChain(candidate.authorityChain))) return;
-    this.session.authority.observeRevision(candidate.revision);
-    this.session.snapshot = candidate;
-    this.session.invite = value;
-    this.session.roomName = candidate.name;
-    if (this.isRoomAdmin() && !this.session.localAdmitted) {
-      this.session.localAdmitted = true;
-      await this.issueAdminAdmission(selfId);
-    }
-    this.syncHostRole();
-    await this.persistSnapshot();
-    this.notifyPeersUpdate();
-  }
-
-  public async updateRoomName(name: string): Promise<boolean> {
-    return this.publishSnapshot(name.trim());
-  }
-
-  private async sendAuthoritySummary(peerId?: string): Promise<void> {
-    if (!this.session.authority || !this.session.localAdmitted || !this.admissionAction) return;
-    const targets = peerId ? [peerId] : this.admittedTargets();
-    const fingerprint = await roomStateFingerprint(this.session.authority.epoch, this.session.roles.history);
-    for (const target of targets) {
-      const key = this.chatAuth?.getKnownKey(target);
-      if (!key || this.session.admittedPeers.get(target) !== key) continue;
-      await this.admissionAction.send(
-        { kind: 'summary', epoch: this.session.authority.epoch, fingerprint },
-        { target },
-      );
-      if (this.session.snapshot && this.session.invite) {
-        await this.inviteAction?.send({ invite: this.session.invite }, { target });
-      }
-    }
-  }
-
-  private async acceptHostCommands(commands: HostCommand[], silent = false): Promise<void> {
-    if (!this.session.authority || commands.length === 0) return;
-    let historyAdded = false;
-    let peersUpdated = false;
-    let selfAdmitted = false;
-    const announcedTargets = new Set<string>();
-    for (const command of commands) {
-      const result = await this.acceptHostCommand(command, true, silent);
-      if (!result) continue;
-      if (result.historyAdded) historyAdded = true;
-      if (result.peersUpdated) peersUpdated = true;
-      if (result.selfAdmitted) selfAdmitted = true;
-      if (
-        result.admittedPeerId &&
-        result.admittedKey &&
-        this.chatAuth?.getKnownKey(result.admittedPeerId) === result.admittedKey &&
-        result.admittedPeerId !== selfId
-      ) {
-        announcedTargets.add(result.admittedPeerId);
-      }
-    }
-    if (historyAdded) void this.persistHostCommands();
-    if (selfAdmitted) {
-      this.incoming.flushPending();
-      this.flushPendingVoiceStreams();
-      for (const peerId of this.peerTracker.directConnectedPeers) {
-        if (this.session.admittedPeers.has(peerId)) announcedTargets.add(peerId);
-      }
-    }
-    for (const peerId of announcedTargets) {
-      if (this.session.admittedPeers.has(peerId)) this.announceToPeer(peerId);
-    }
-    if (peersUpdated || selfAdmitted || announcedTargets.size > 0) {
-      this.notifyPeersUpdate();
-      if (this.indirectPeerReports.size > 0) {
-        this.notifyStreamsUpdate();
-        this.notifyVoiceStatesUpdate();
-      }
-    }
-    if (selfAdmitted || announcedTargets.size > 0) {
-      void this.sendAuthoritySummary().catch((error) =>
-        console.warn('[Rooms] Initial authority reconciliation failed:', error),
-      );
-    }
-  }
-
-  private async acceptHostCommand(
-    command: HostCommand,
-    batch = false,
-    silent = false,
-  ): Promise<{
-    historyAdded: boolean;
-    peersUpdated: boolean;
-    selfAdmitted: boolean;
-    admittedPeerId?: string;
-    admittedKey?: string;
-  } | null> {
-    if (!this.session.authority || !(await this.session.authority.verifyCommand(command))) return null;
-    let historyAdded = false;
-    let peersUpdated = false;
-    let selfAdmitted = false;
-    let admittedPeerId: string | undefined;
-    let admittedKey: string | undefined;
-    if (this.session.roles.record(command)) {
-      historyAdded = true;
-      if (!batch) void this.persistHostCommands();
-    }
-    if (command.kind === 'admit' && command.targetPeerId && command.targetKey) {
-      if (command.targetPeerId !== selfId) {
-        await this.deliverRelayedAdmission(command.targetPeerId, { kind: 'command', command }, 'host');
-      }
-      this.applyAdmittedPeer(command.targetPeerId, command.targetKey, batch);
-      peersUpdated = true;
-      admittedPeerId = command.targetPeerId;
-      admittedKey = command.targetKey;
-      if (command.targetPeerId === selfId) {
-        selfAdmitted = true;
-      }
-    } else if (command.kind === 'kick' && command.targetPeerId && command.targetKey) {
-      this.removeKickedPeer(command.targetPeerId, command.targetKey);
-      peersUpdated = true;
-    } else if (command.kind === 'admin' && command.targetKey) {
-      if (command.targetKey === this.chatAuth?.publicKey && this.isRoomAdmin()) {
-        this.session.localAdmitted = true;
-        this.callbacks?.onStatusChange('Administrador conectado');
-      }
-      peersUpdated = true;
-      if (!batch) this.notifyPeersUpdate();
-    } else if (command.kind === 'revoke-admin' && command.targetKey) {
-      this.session.roles.dropAdmissionsBy(command.targetKey);
-      peersUpdated = true;
-      if (!batch) this.notifyPeersUpdate();
-    } else if (
-      command.kind === 'password' &&
-      typeof command.password === 'string' &&
-      this.session.roles.applyPassword(command)
-    ) {
-      this.session.password = command.password;
-      if (!silent) {
-        void this.persistRememberedPassword();
-        this.callbacks?.onPasswordChange?.(this.session.password, 'Anfitrião');
-      }
-    }
-    return { historyAdded, peersUpdated, selfAdmitted, admittedPeerId, admittedKey };
+    void this.admin
+      .sendAuthoritySummary(peerId === selfId ? undefined : peerId)
+      .catch((error) => console.warn('[Rooms] Initial authority reconciliation failed:', error));
   }
 
   private bindRoomActions(): void {
@@ -2260,7 +1916,7 @@ export class GroupRoomManager {
         }
         return;
       }
-      await this.acceptSnapshot(data.invite);
+      await this.admin.acceptSnapshot(data.invite);
     };
 
     this.previewAction = this.room.makeAction('room_preview_v1');
@@ -2445,7 +2101,7 @@ export class GroupRoomManager {
         if (this.session.invite && this.session.snapshot && this.isLivePeerTarget(meta.peerId)) {
           await this.inviteAction?.send({ invite: this.session.invite }, { target: meta.peerId });
         }
-        this.syncHostRole();
+        this.admin.syncHostRole();
         if (this.previewOnly) {
           this.requestPreview();
           return;
@@ -2463,11 +2119,11 @@ export class GroupRoomManager {
             this.isPeerAdmin(meta.peerId) ||
             this.session.admittedPeers.get(meta.peerId) === data.key
           ) {
-            await this.acceptAdminAdmission(deferredAdmin);
+            await this.admin.acceptAdminAdmission(deferredAdmin);
           }
         }
         const pendingAdminAdmission = this.session.roles.adminAdmissions.get(meta.peerId);
-        if (pendingAdminAdmission) await this.acceptAdminAdmission(pendingAdminAdmission);
+        if (pendingAdminAdmission) await this.admin.acceptAdminAdmission(pendingAdminAdmission);
         if (
           this.session.localAdmitted &&
           this.isLivePeerTarget(meta.peerId) &&
@@ -2482,13 +2138,13 @@ export class GroupRoomManager {
         }
         if (this.session.admittedPeers.get(meta.peerId) === data.key) this.announceToPeer(meta.peerId);
         if (this.session.admittedPeers.get(meta.peerId) === data.key && this.isLivePeerTarget(meta.peerId)) {
-          await this.sendAuthoritySummary(meta.peerId);
+          await this.admin.sendAuthoritySummary(meta.peerId);
         }
         if (this.session.authority?.isPeerHost(meta.peerId) || this.isPeerAdmin(meta.peerId)) {
-          if (this.isRoomAdmin()) await this.issueAdminAdmission(selfId);
+          if (this.isRoomAdmin()) await this.admin.issueAdminAdmission(selfId);
           if (!this.session.localAdmitted) await this.requestAdmission(meta.peerId);
         } else if (this.session.authority?.isLocalHost() || this.isRoomAdmin()) {
-          if (this.isRoomAdmin()) await this.issueAdminAdmission(selfId);
+          if (this.isRoomAdmin()) await this.admin.issueAdminAdmission(selfId);
           if (this.isLivePeerTarget(meta.peerId)) {
             await this.admissionAction?.send({ kind: 'prompt' }, { target: meta.peerId });
           }
@@ -2520,7 +2176,7 @@ export class GroupRoomManager {
         );
       } else if (data.kind === 'chain' && data.chain && (await this.session.authority.importChain(data.chain))) {
         if (this.room !== boundRoom) return;
-        this.syncHostRole();
+        this.admin.syncHostRole();
         if (this.previewOnly) {
           this.requestPreview();
           return;
@@ -2538,11 +2194,11 @@ export class GroupRoomManager {
         } catch {}
       } else if (data.kind === 'commit' && data.transfer) {
         if ((await this.session.authority.applyTransfer(data.transfer)) && this.room === boundRoom) {
-          this.syncHostRole();
+          this.admin.syncHostRole();
           if (this.isRoomHost()) {
             await this.authorityAction.send({ kind: 'chain', chain: this.session.authority.history() });
-            await this.publishSnapshot(this.session.roomName);
-            for (const peerId of this.peerTracker.directConnectedPeers) await this.issueAdmission(peerId);
+            await this.admin.publishSnapshot(this.session.roomName);
+            for (const peerId of this.peerTracker.directConnectedPeers) await this.admin.issueAdmission(peerId);
           }
         }
       }
@@ -2586,8 +2242,8 @@ export class GroupRoomManager {
           const previous = this.admissionRequests.get(meta.peerId);
           if (previous !== undefined && now - previous < 1500) return;
           this.admissionRequests.set(meta.peerId, now);
-          if (this.session.authority.isLocalHost()) await this.issueAdmission(meta.peerId);
-          else await this.issueAdminAdmission(meta.peerId);
+          if (this.session.authority.isLocalHost()) await this.admin.issueAdmission(meta.peerId);
+          else await this.admin.issueAdminAdmission(meta.peerId);
         } else if (this.isLivePeerTarget(meta.peerId)) {
           await this.admissionAction.send({ kind: 'denied' }, { target: meta.peerId });
         }
@@ -2601,7 +2257,7 @@ export class GroupRoomManager {
           await this.admissionAction.send({ kind: 'admin-hello-request' }, { target: meta.peerId });
         }
       } else if (data.kind === 'admin-hello-request' && this.isRoomAdmin()) {
-        await this.issueAdminAdmission(selfId);
+        await this.admin.issueAdminAdmission(selfId);
         if (this.isLivePeerTarget(meta.peerId)) {
           await this.admissionAction.send({ kind: 'prompt' }, { target: meta.peerId });
         }
@@ -2660,7 +2316,7 @@ export class GroupRoomManager {
           if (this.session.authority.isLocalHost()) {
             const command = await this.session.authority.makeCommand('admit', { targetPeerId, targetKey });
             this.session.roles.record(command);
-            await this.persistHostCommands();
+            await this.admin.persistHostCommands();
             if (this.isLivePeerTarget(meta.peerId)) {
               await this.admissionAction.send({ kind: 'command', command }, { target: meta.peerId });
             }
@@ -2762,15 +2418,15 @@ export class GroupRoomManager {
         }
       } else if (data.kind === 'sync' && trustedStateSender) {
         if (Array.isArray(data.commands) && data.commands.length <= 200) {
-          await this.acceptHostCommands(data.commands);
+          await this.admin.acceptHostCommands(data.commands);
         }
         if (Array.isArray(data.adminAdmissions) && data.adminAdmissions.length <= 64) {
           for (const adm of data.adminAdmissions) {
-            if (adm && typeof adm === 'object') await this.acceptAdminAdmission(adm);
+            if (adm && typeof adm === 'object') await this.admin.acceptAdminAdmission(adm);
           }
         }
       } else if (data.kind === 'command' && data.command) {
-        await this.acceptHostCommand(data.command);
+        await this.admin.acceptHostCommand(data.command);
       } else if (data.kind === 'admin-admit' && data.admission) {
         const senderPeerKey = this.chatAuth.getKnownKey(meta.peerId);
         if (!senderPeerKey) {
@@ -2784,7 +2440,7 @@ export class GroupRoomManager {
           data.admission.targetKey === senderPeerKey ||
           trustedStateSender
         ) {
-          await this.acceptAdminAdmission(data.admission);
+          await this.admin.acceptAdminAdmission(data.admission);
           if (data.admission.targetPeerId === meta.peerId && this.isPeerAdmin(meta.peerId)) {
             if (!this.session.localAdmitted) await this.requestAdmission(meta.peerId);
           }
@@ -4281,9 +3937,9 @@ export class GroupRoomManager {
       }
       if (this.session.authority && now - this.lastAuthoritySummary >= 20_000) {
         this.lastAuthoritySummary = now;
-        void this.sendAuthoritySummary().catch((error) =>
-          console.warn('[Rooms] Authority reconciliation failed:', error),
-        );
+        void this.admin
+          .sendAuthoritySummary()
+          .catch((error) => console.warn('[Rooms] Authority reconciliation failed:', error));
       }
       // Trystero replaces an edge that has been down for over 6s only when that peer's
       // broker message arrives, so both sides re-announce while an edge stays down.
@@ -5016,87 +4672,24 @@ export class GroupRoomManager {
     this.callbacks.onPeersUpdate(peers);
   }
 
-  public async updateRoomPassword(newPassword: string): Promise<boolean> {
-    if (!this.isRoomHost() || newPassword.length > 128) return false;
-    if (this.session.authority) {
-      const command = await this.session.authority.makeCommand('password', { password: newPassword.trim() });
-      this.session.password = newPassword.trim();
-      this.session.roles.record(command);
-      await this.persistHostCommands();
-      await this.persistRememberedPassword();
-      for (const peerId of this.admittedTargets()) {
-        await this.admissionAction?.send({ kind: 'command', command }, { target: peerId });
-      }
-      this.callbacks?.onPasswordChange?.(this.session.password, this.username);
-      return true;
-    }
-    this.session.password = newPassword.trim();
-    if (this.passwordAction) {
-      this.passwordAction.send({
-        newPassword: this.session.password,
-        updatedBy: this.username,
-      });
-    }
-    if (this.callbacks?.onPasswordChange) {
-      this.callbacks.onPasswordChange(this.session.password, this.username);
-    }
-    void this.sendSystemMessage(`Senha alterada por ${this.username}`, 'info', this.username).catch((error) =>
-      console.warn('[Chat] Failed to publish password notice:', error),
-    );
-    return true;
+  public updateRoomName(name: string): Promise<boolean> {
+    return this.admin.updateRoomName(name);
   }
 
-  public async transferOwnership(peerId: string): Promise<boolean> {
-    if (!this.session.authority?.isLocalHost() || !this.chatAuth || !this.session.isAdmittedPeer(peerId)) return false;
-    const key = this.chatAuth.getKnownKey(peerId);
-    if (!key) return false;
-    const proposal = await this.session.authority.proposeTransfer(key, peerId);
-    await this.authorityAction?.send({ kind: 'offer', proposal }, { target: peerId });
-    return true;
+  public updateRoomPassword(newPassword: string): Promise<boolean> {
+    return this.admin.updateRoomPassword(newPassword);
   }
 
-  public async setAdministrator(peerId: string, enabled: boolean): Promise<boolean> {
-    if (!this.session.authority?.isLocalHost() || !this.chatAuth || !this.peerTracker.isVerified(peerId)) return false;
-    const key = this.chatAuth.getKnownKey(peerId);
-    if (!key || this.session.admittedPeers.get(peerId) !== key || this.hasAdminGrant(key) === enabled) return false;
-    if (enabled && this.session.roles.activeAdminKeys().length >= 32) return false;
-    const command = await this.session.authority.makeCommand(enabled ? 'admin' : 'revoke-admin', {
-      targetPeerId: peerId,
-      targetKey: key,
-    });
-    await this.acceptHostCommand(command);
-    await this.admissionAction?.send({ kind: 'command', command });
-    await this.publishSnapshot(this.session.roomName);
-    return true;
+  public transferOwnership(peerId: string): Promise<boolean> {
+    return this.admin.transferOwnership(peerId);
   }
 
-  public async kickPeer(peerId: string): Promise<boolean> {
-    if (!this.session.authority?.isLocalHost() || !this.chatAuth || !this.peerTracker.isVerified(peerId)) return false;
-    const key = this.chatAuth.getKnownKey(peerId);
-    if (!key || this.session.admittedPeers.get(peerId) !== key) return false;
-    const command = await this.session.authority.makeCommand('kick', { targetPeerId: peerId, targetKey: key });
-    this.session.roles.record(command);
-    await this.persistHostCommands();
-    const rotatedPassword = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-      byte.toString(16).padStart(2, '0'),
-    ).join('');
-    this.session.password = rotatedPassword;
-    if (this.session.invite) {
-      const record = await savedRooms.get(this.roomId);
-      if (record) await savedRooms.put({ ...record, protected: true, password: rotatedPassword });
-    }
-    await this.admissionAction?.send({ kind: 'command', command });
-    this.removeKickedPeer(peerId, key);
-    const rotation = await this.session.authority.makeCommand('password', { password: rotatedPassword });
-    this.session.roles.record(rotation);
-    await this.persistHostCommands();
-    for (const remaining of this.peerTracker.directConnectedPeers) {
-      if (this.session.isAdmittedPeer(remaining)) {
-        await this.admissionAction?.send({ kind: 'command', command: rotation }, { target: remaining });
-      }
-    }
-    this.callbacks?.onPasswordChange?.(rotatedPassword, this.username);
-    return true;
+  public setAdministrator(peerId: string, enabled: boolean): Promise<boolean> {
+    return this.admin.setAdministrator(peerId, enabled);
+  }
+
+  public kickPeer(peerId: string): Promise<boolean> {
+    return this.admin.kickPeer(peerId);
   }
 
   public requestStream(peerId: string): void {
