@@ -1,5 +1,5 @@
 //! Direct Rust-to-Rust WebRTC data channels for low-latency port tunnels and virtual network packets.
-use bytes::{Bytes, BytesMut, BufMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -21,7 +21,10 @@ use webrtc::{
         RTCDataChannel,
     },
     ice::network_type::NetworkType,
-    ice_transport::{ice_candidate::RTCIceCandidateInit, ice_server::RTCIceServer},
+    ice_transport::{
+        ice_candidate::RTCIceCandidateInit, ice_candidate_type::RTCIceCandidateType,
+        ice_server::RTCIceServer,
+    },
     interceptor::registry::Registry,
     peer_connection::{
         configuration::RTCConfiguration, peer_connection_state::RTCPeerConnectionState,
@@ -73,6 +76,8 @@ struct PeerLink {
     pc: Arc<RTCPeerConnection>,
     reliable_open: Arc<AtomicBool>,
     datagram_open: Arc<AtomicBool>,
+    /// Whether ICE selected a pair without a TURN relay on either side.
+    direct: Arc<AtomicBool>,
     tx_reliable: mpsc::Sender<Bytes>,
     tx_datagram: mpsc::Sender<Bytes>,
     remote_ready: AtomicBool,
@@ -87,6 +92,33 @@ static LINKS: LazyLock<Mutex<HashMap<(String, String), Arc<PeerLink>>>> =
 enum Carrier {
     Iroh,
     Rtc,
+}
+
+/// Picks the carrier for new traffic. Iroh is preferred, except while it is still relayed
+/// and WebRTC has a direct pair: a relayed Iroh path may cross an ocean (the n0 relays are
+/// in North America, Europe and Asia) while the direct pair does not.
+/// `iroh` is `None` without an open Iroh link, otherwise whether its path is direct.
+fn preferred_carrier(iroh: Option<bool>, rtc_direct: bool) -> Carrier {
+    match iroh {
+        Some(false) if rtc_direct => Carrier::Rtc,
+        Some(_) => Carrier::Iroh,
+        None => Carrier::Rtc,
+    }
+}
+
+fn rtc_link(scope: &str, peer: &str) -> Option<Arc<PeerLink>> {
+    LINKS
+        .lock()
+        .ok()?
+        .get(&(scope.to_owned(), peer.to_owned()))
+        .cloned()
+}
+
+fn current_carrier(scope: &str, peer: &str, rtc: Option<&PeerLink>) -> Carrier {
+    let rtc_direct = rtc.is_some_and(|link| {
+        link.reliable_open.load(Ordering::Acquire) && link.direct.load(Ordering::Acquire)
+    });
+    preferred_carrier(crate::iroh_tunnel::is_direct(scope, peer), rtc_direct)
 }
 
 /// Each tunnel session stays on the carrier that sent its first packet: switching carriers
@@ -221,39 +253,36 @@ pub fn decode_tunnel_packet(frame: &[u8]) -> Result<crate::port_tunnel::Packet, 
 }
 
 pub fn try_send_virtual(scope: &str, peer: &str, bytes: &[u8]) -> bool {
-    // IP packets tolerate reordering, so they always prefer the Iroh link when it is open.
-    if crate::iroh_tunnel::try_send_datagram(scope, peer, encode_virtual_frame(bytes)) {
+    // IP packets tolerate reordering, so each one takes the currently preferred carrier.
+    let link = rtc_link(scope, peer);
+    if current_carrier(scope, peer, link.as_deref()) == Carrier::Iroh
+        && crate::iroh_tunnel::try_send_datagram(scope, peer, encode_virtual_frame(bytes))
+    {
         return true;
     }
-    let link = {
-        let links = LINKS.lock().unwrap();
-        links.get(&(scope.to_owned(), peer.to_owned())).cloned()
-    };
-    let Some(link) = link else {
-        return false;
-    };
-    if !link.datagram_open.load(Ordering::Acquire) {
-        return false;
+    match link {
+        Some(link) if link.datagram_open.load(Ordering::Acquire) => {
+            let _ = link.tx_datagram.try_send(encode_virtual_frame(bytes));
+            true
+        }
+        // A relayed Iroh link still beats dropping the packet.
+        _ => crate::iroh_tunnel::try_send_datagram(scope, peer, encode_virtual_frame(bytes)),
     }
-    let _ = link.tx_datagram.try_send(encode_virtual_frame(bytes));
-    true
 }
 
-pub fn try_send_port_tunnel(
-    scope: &str,
-    peer: &str,
-    packet: &crate::port_tunnel::Packet,
-) -> bool {
-    let key = (scope.to_owned(), peer.to_owned(), packet.session().to_owned());
+pub fn try_send_port_tunnel(scope: &str, peer: &str, packet: &crate::port_tunnel::Packet) -> bool {
+    let key = (
+        scope.to_owned(),
+        peer.to_owned(),
+        packet.session().to_owned(),
+    );
     let carrier = {
-        let Ok(mut carriers) = SESSION_CARRIERS.lock() else { return false };
-        let carrier = *carriers.entry(key.clone()).or_insert_with(|| {
-            if crate::iroh_tunnel::is_open(scope, peer) {
-                Carrier::Iroh
-            } else {
-                Carrier::Rtc
-            }
-        });
+        let Ok(mut carriers) = SESSION_CARRIERS.lock() else {
+            return false;
+        };
+        let carrier = *carriers
+            .entry(key.clone())
+            .or_insert_with(|| current_carrier(scope, peer, rtc_link(scope, peer).as_deref()));
         if matches!(packet, crate::port_tunnel::Packet::Close { .. }) {
             carriers.remove(&key);
         }
@@ -305,9 +334,7 @@ pub fn retain_peers(scope: &str, peers: &HashSet<String>) {
             .filter(|(s, p)| s == scope && !peers.contains(p))
             .cloned()
             .collect();
-        keys.into_iter()
-            .filter_map(|k| links.remove(&k))
-            .collect()
+        keys.into_iter().filter_map(|k| links.remove(&k)).collect()
     };
     for link in removed {
         close_link(link);
@@ -321,14 +348,9 @@ pub fn stop_scope(scope: &str) {
     }
     let removed: Vec<Arc<PeerLink>> = {
         let mut links = LINKS.lock().unwrap();
-        let keys: Vec<(String, String)> = links
-            .keys()
-            .filter(|(s, _)| s == scope)
-            .cloned()
-            .collect();
-        keys.into_iter()
-            .filter_map(|k| links.remove(&k))
-            .collect()
+        let keys: Vec<(String, String)> =
+            links.keys().filter(|(s, _)| s == scope).cloned().collect();
+        keys.into_iter().filter_map(|k| links.remove(&k)).collect()
     };
     for link in removed {
         close_link(link);
@@ -417,6 +439,17 @@ async fn create_peer_link(
 
     let reliable_open = Arc::new(AtomicBool::new(false));
     let datagram_open = Arc::new(AtomicBool::new(false));
+    let direct = Arc::new(AtomicBool::new(false));
+    let pair_direct = direct.clone();
+    pc.sctp()
+        .transport()
+        .ice_transport()
+        .on_selected_candidate_pair_change(Box::new(move |pair| {
+            let relayed = pair.local.typ == RTCIceCandidateType::Relay
+                || pair.remote.typ == RTCIceCandidateType::Relay;
+            pair_direct.store(!relayed, Ordering::Release);
+            Box::pin(async {})
+        }));
     let (tx_reliable, mut rx_reliable) = mpsc::channel::<Bytes>(2048);
     let (tx_datagram, mut rx_datagram) = mpsc::channel::<Bytes>(4096);
 
@@ -425,6 +458,7 @@ async fn create_peer_link(
         pc: pc.clone(),
         reliable_open: reliable_open.clone(),
         datagram_open: datagram_open.clone(),
+        direct,
         tx_reliable,
         tx_datagram,
         remote_ready: AtomicBool::new(false),
@@ -597,17 +631,29 @@ fn setup_channel_handlers(
 }
 
 /// Delivers an unreliable frame (virtual network packet or UDP tunnel datagram).
-pub(crate) async fn dispatch_datagram(app: &tauri::AppHandle, scope: &str, peer: &str, data: &[u8]) {
+pub(crate) async fn dispatch_datagram(
+    app: &tauri::AppHandle,
+    scope: &str,
+    peer: &str,
+    data: &[u8],
+) {
     let Some(&tag) = data.first() else {
         return;
     };
     if tag == TAG_VIRTUAL_PACKET {
         let vnet = app.state::<crate::virtual_network::VirtualNetworkState>();
-        let _ = crate::virtual_network::receive_bytes(&vnet, scope.to_owned(), peer.to_owned(), data[1..].to_vec());
+        let _ = crate::virtual_network::receive_bytes(
+            &vnet,
+            scope.to_owned(),
+            peer.to_owned(),
+            data[1..].to_vec(),
+        );
     } else if tag == TAG_TUNNEL_DATAGRAM {
         if let Ok(packet) = decode_tunnel_packet(data) {
             let tunnels = app.state::<crate::port_tunnel::TunnelState>();
-            let _ = tunnels.receive_binary(app.clone(), scope.to_owned(), peer.to_owned(), packet).await;
+            let _ = tunnels
+                .receive_binary(app.clone(), scope.to_owned(), peer.to_owned(), packet)
+                .await;
         }
     }
 }
@@ -622,7 +668,9 @@ pub(crate) fn reliable_worker(
     tokio::spawn(async move {
         while let Some(packet) = rx.recv().await {
             let tunnels = app.state::<crate::port_tunnel::TunnelState>();
-            let _ = tunnels.receive_binary(app.clone(), scope.clone(), peer.clone(), packet).await;
+            let _ = tunnels
+                .receive_binary(app.clone(), scope.clone(), peer.clone(), packet)
+                .await;
         }
     });
     tx
@@ -697,7 +745,11 @@ pub async fn connect_native_tunnel_peer(
         relay_only,
     )
     .await?;
-    let offer = link.pc.create_offer(None).await.map_err(|e| e.to_string())?;
+    let offer = link
+        .pc
+        .create_offer(None)
+        .await
+        .map_err(|e| e.to_string())?;
     let sdp = offer.sdp.clone();
     link.pc
         .set_local_description(offer)
@@ -810,8 +862,13 @@ pub async fn signal_native_tunnel_peer(
                 if !crate::iroh_tunnel::is_open(&scope, &peer) {
                     let (app, scope, peer) = (app.clone(), scope.clone(), peer.clone());
                     tokio::spawn(async move {
-                        if let Err(error) = crate::iroh_tunnel::dial(app, scope, peer, remote).await {
-                            crate::logger::log_msg("WARN", "tunnel.iroh", &format!("Iroh tunnel unavailable: {error}"));
+                        if let Err(error) = crate::iroh_tunnel::dial(app, scope, peer, remote).await
+                        {
+                            crate::logger::log_msg(
+                                "WARN",
+                                "tunnel.iroh",
+                                &format!("Iroh tunnel unavailable: {error}"),
+                            );
                         }
                     });
                 }
@@ -880,6 +937,16 @@ pub async fn signal_native_tunnel_peer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relayed_iroh_yields_to_a_direct_webrtc_pair_only() {
+        assert!(preferred_carrier(Some(true), true) == Carrier::Iroh);
+        assert!(preferred_carrier(Some(true), false) == Carrier::Iroh);
+        assert!(preferred_carrier(Some(false), true) == Carrier::Rtc);
+        assert!(preferred_carrier(Some(false), false) == Carrier::Iroh);
+        assert!(preferred_carrier(None, true) == Carrier::Rtc);
+        assert!(preferred_carrier(None, false) == Carrier::Rtc);
+    }
 
     #[test]
     fn binary_tunnel_frames_roundtrip_data_datagram_and_control() {
@@ -969,33 +1036,17 @@ mod tests {
 
         let mut gather_a = link_a.pc.gathering_complete_promise().await;
         let offer = link_a.pc.create_offer(None).await.unwrap();
-        link_a
-            .pc
-            .set_local_description(offer)
-            .await
-            .unwrap();
+        link_a.pc.set_local_description(offer).await.unwrap();
         let _ = gather_a.recv().await;
         let offer_full = link_a.pc.local_description().await.unwrap();
 
         let mut gather_b = link_b.pc.gathering_complete_promise().await;
-        link_b
-            .pc
-            .set_remote_description(offer_full)
-            .await
-            .unwrap();
+        link_b.pc.set_remote_description(offer_full).await.unwrap();
         let answer = link_b.pc.create_answer(None).await.unwrap();
-        link_b
-            .pc
-            .set_local_description(answer)
-            .await
-            .unwrap();
+        link_b.pc.set_local_description(answer).await.unwrap();
         let _ = gather_b.recv().await;
         let answer_full = link_b.pc.local_description().await.unwrap();
-        link_a
-            .pc
-            .set_remote_description(answer_full)
-            .await
-            .unwrap();
+        link_a.pc.set_remote_description(answer_full).await.unwrap();
 
         for _ in 0..100 {
             if link_a.reliable_open.load(Ordering::Acquire)
@@ -1016,7 +1067,11 @@ mod tests {
             .lock()
             .unwrap()
             .insert((scope.clone(), "peer-b".to_owned()), link_a.clone());
-        assert!(try_send_virtual(&scope, "peer-b", &[0x45, 0x00, 0x00, 0x14]));
+        assert!(try_send_virtual(
+            &scope,
+            "peer-b",
+            &[0x45, 0x00, 0x00, 0x14]
+        ));
         assert!(try_send_port_tunnel(
             &scope,
             "peer-b",

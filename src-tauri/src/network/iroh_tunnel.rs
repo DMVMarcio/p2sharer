@@ -31,6 +31,8 @@ struct IrohLink {
     connection: Connection,
     reliable: mpsc::Sender<Bytes>,
     open: AtomicBool,
+    /// Whether the selected path is a direct IP path rather than the relay.
+    direct: AtomicBool,
 }
 
 /// A responder accepts one connection from the endpoint key announced for (scope, peer).
@@ -56,6 +58,11 @@ fn link(scope: &str, peer: &str) -> Option<Arc<IrohLink>> {
 
 pub fn is_open(scope: &str, peer: &str) -> bool {
     link(scope, peer).is_some()
+}
+
+/// `None` without an open link; otherwise whether its selected path is direct.
+pub fn is_direct(scope: &str, peer: &str) -> Option<bool> {
+    link(scope, peer).map(|link| link.direct.load(Ordering::Acquire))
 }
 
 /// This side's address for a tunnel offer or answer, or `None` when Iroh is unavailable.
@@ -197,6 +204,7 @@ fn install(
         connection: connection.clone(),
         reliable,
         open: AtomicBool::new(true),
+        direct: AtomicBool::new(false),
     });
     let previous = {
         let Ok(mut links) = LINKS.lock() else { return };
@@ -223,6 +231,7 @@ fn install(
         peer.clone(),
         connection.clone(),
     ));
+    tokio::spawn(watch_paths(link.clone(), connection.clone()));
     tokio::spawn(async move {
         connection.closed().await;
         link.open.store(false, Ordering::Release);
@@ -235,6 +244,18 @@ fn install(
             }
         }
     });
+}
+
+/// Tracks whether the connection runs on a direct path; the stream ends when it closes.
+async fn watch_paths(link: Arc<IrohLink>, connection: Connection) {
+    use futures_util::StreamExt;
+    let mut paths = connection.paths_stream();
+    while let Some(snapshot) = paths.next().await {
+        let direct = snapshot
+            .iter()
+            .any(|path| path.is_selected() && path.is_ip());
+        link.direct.store(direct, Ordering::Release);
+    }
 }
 
 /// Writes one length-prefixed frame on the ordered stream.
