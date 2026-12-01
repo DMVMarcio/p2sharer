@@ -150,8 +150,8 @@ describe('M7: P2P Mesh Connectivity, Indirect Bridging & Signaling Stability Har
           sent.push({ data, target: options.target });
         },
       };
-      (manager as any).sendIdentityChallenge('peer-bob');
-      (manager as any).sendIdentityChallenge('peer-bob');
+      (manager as any).verification.challenge('peer-bob');
+      (manager as any).verification.challenge('peer-bob');
       assert.equal(sent.length, 2);
       assert.equal(sent[0]!.data.nonce, sent[1]!.data.nonce);
       assert.equal(sent[1]!.target, 'peer-bob');
@@ -204,14 +204,19 @@ describe('M7: P2P Mesh Connectivity, Indirect Bridging & Signaling Stability Har
       assert.equal(rtcConfig.iceCandidatePoolSize, 0);
       assert.ok(Array.isArray(rtcConfig.iceServers));
       assert.ok(rtcConfig.iceServers.length >= 1);
-      assert.ok(rtcConfig.iceServers.every((server) =>
-        (Array.isArray(server.urls) ? server.urls : [server.urls]).every((url) => !url.includes('openrelay.metered.ca'))
-      ));
+      assert.ok(
+        rtcConfig.iceServers.every((server) =>
+          (Array.isArray(server.urls) ? server.urls : [server.urls]).every(
+            (url) => !url.includes('openrelay.metered.ca'),
+          ),
+        ),
+      );
     });
 
     it('3.2: formatJoinError describes the timeout without asserting a NAT diagnosis', () => {
       const err = formatJoinError({
-        error: 'could not connect to peer after exchanging SDP; configure TURN servers with turnConfig or rtcConfig.iceServers',
+        error:
+          'could not connect to peer after exchanging SDP; configure TURN servers with turnConfig or rtcConfig.iceServers',
         peerId: 'peer-test-99',
       });
       assert.ok(err.includes('Tempo esgotado'));
@@ -255,7 +260,10 @@ describe('M7: P2P Mesh Connectivity, Indirect Bridging & Signaling Stability Har
       };
 
       // 1. Target is self -> ignored
-      (roomManager as any).bridgeIndirectPeer((roomManager as any).peerTracker.isVerified('self') ? 'self' : (roomManager as any).username, 'peer-bob');
+      (roomManager as any).bridgeIndirectPeer(
+        (roomManager as any).peerTracker.isVerified('self') ? 'self' : (roomManager as any).username,
+        'peer-bob',
+      );
       assert.equal(sentRelayMessages.length, 0);
 
       // 2. Target is already verified peer -> ignored

@@ -718,7 +718,7 @@ test('admin-managed room without host keeps indirect admins and preview-promoted
       { peerId: 'eduardo-peer' },
     );
 
-    const previewNonce = (manager as any).previewNonce;
+    const previewNonce = (manager as any).verification.previewNonce;
     const preview = {
       name: 'Admin room without host',
       protected: false,

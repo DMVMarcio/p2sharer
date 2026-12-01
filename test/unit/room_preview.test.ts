@@ -97,7 +97,7 @@ test('short lookup requires a live authenticated member before promotion and ret
       protected: false,
       participants: [{ id: 'host', name: 'Host', color: '#06b6d4' }],
     };
-    const requestNonce = (manager as any).previewNonce;
+    const requestNonce = (manager as any).verification.previewNonce;
     const response = {
       kind: 'response',
       nonce: requestNonce,
@@ -273,7 +273,7 @@ test('discovery authenticates identities without requesting admission or sending
       'preview requests are rate limited',
     );
     (manager as any).previewOnly = true;
-    const previewNonce = (manager as any).previewNonce;
+    const previewNonce = (manager as any).verification.previewNonce;
     const preview = {
       name: 'Room',
       protected: false,
@@ -459,7 +459,7 @@ test('promoting a guest keeps discovery and admission retries alive until signed
         { id: 'late-member', name: 'Member', color: '#abcdef' },
       ],
     };
-    const previewNonce = (manager as any).previewNonce;
+    const previewNonce = (manager as any).verification.previewNonce;
     await actions.get('room_preview_v1').onMessage(
       {
         kind: 'response',
@@ -573,7 +573,7 @@ test('hostless waiting joiner shows verified preview participants and buffers ea
       { peerId: 'member' },
     );
 
-    const previewNonce = (manager as any).previewNonce;
+    const previewNonce = (manager as any).verification.previewNonce;
     const preview = {
       name: 'Hostless waiting room',
       protected: false,
