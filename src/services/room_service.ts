@@ -73,6 +73,22 @@ export interface ConnectingOverlayState {
 
 type Listener = () => void;
 
+function sameVoicePeers(a: Record<string, VoicePeerState>, b: Record<string, VoicePeerState>): boolean {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((peerId) => {
+    const left = a[peerId];
+    const right = b[peerId];
+    return (
+      right !== undefined &&
+      left.inVoice === right.inVoice &&
+      left.muted === right.muted &&
+      left.deafened === right.deafened &&
+      left.speaking === right.speaking
+    );
+  });
+}
+
 export class RoomService {
   private static instance: RoomService | null = null;
 
@@ -182,13 +198,23 @@ export class RoomService {
     this.initFallbackHandler();
     this.syncVoiceSnapshot();
     voiceManager.subscribe(() => {
-      this.syncVoiceSnapshot();
-      this.notify();
+      // The input meter updates about 20 times per second while in voice; only the meter
+      // reads it (from voiceManager directly), so it must not re-render every room consumer.
+      if (this.syncVoiceSnapshot()) this.notify();
     });
   }
 
-  private syncVoiceSnapshot(): void {
+  /** Copies the voice snapshot; returns whether anything besides the input meter changed. */
+  private syncVoiceSnapshot(): boolean {
     const snap = voiceManager.getSnapshot();
+    const previousPeers = this.voicePeers;
+    const changed =
+      this.inVoice !== snap.inVoice ||
+      this.voiceMicMuted !== snap.micMuted ||
+      this.voiceDeafened !== snap.deafened ||
+      this.isLocalSpeaking !== snap.isLocalSpeaking ||
+      this.voiceMicTestActive !== snap.micTestActive ||
+      JSON.stringify(this.voicePreferences) !== JSON.stringify(snap.preferences);
     this.inVoice = snap.inVoice;
     this.voiceMicMuted = snap.micMuted;
     this.voiceDeafened = snap.deafened;
@@ -209,6 +235,7 @@ export class RoomService {
       };
     }
     this.voicePeers = nextPeers;
+    return changed || !sameVoicePeers(previousPeers, nextPeers);
   }
 
   public subscribe(listener: Listener): () => void {
@@ -460,6 +487,17 @@ export class RoomService {
       subtitle,
     };
     this.notify();
+  }
+
+  private joinStatusSignature(): string {
+    return JSON.stringify([
+      this.roomStatusText,
+      this.joinOutcome,
+      this.joinError,
+      this.joinDialogRevision,
+      this.pendingJoinInvite,
+      this.pendingJoinError,
+    ]);
   }
 
   public hideConnecting(): void {
@@ -992,6 +1030,8 @@ export class RoomService {
         },
         onStatusChange: (status) => {
           if (this.roomManager !== manager || signal?.aborted) return;
+          // Every presence heartbeat repeats the same status; only notify on a visible change.
+          const before = this.joinStatusSignature();
           const admitted = manager.hasAdmission();
           profileStats.setInCall(admitted);
           const wasWaiting = this.joinOutcome === 'waiting';
@@ -1017,7 +1057,7 @@ export class RoomService {
             this.hideConnecting();
           } else if (status.startsWith('Senha incorreta')) {
             if (admitted) {
-              this.notify();
+              if (this.joinStatusSignature() !== before) this.notify();
               return;
             }
             const alreadyDenied = this.joinOutcome === 'error' && this.joinError === status;
@@ -1045,7 +1085,7 @@ export class RoomService {
               modalManager.open('joinRoom');
             } else if (this.pendingJoinInvite === '') showToast(status, 5000);
           }
-          this.notify();
+          if (this.joinStatusSignature() !== before) this.notify();
         },
         onPasswordChange: (newPassword, updatedBy) => {
           if (this.roomManager !== manager) return;

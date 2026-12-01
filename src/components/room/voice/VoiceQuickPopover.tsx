@@ -9,8 +9,13 @@ import { modalManager } from '../../../hooks/useModal';
 import { useRoom } from '../../../hooks/useRoom';
 import { roomService } from '../../../services/room_service';
 import { listAudioDevices, onAudioDevicesChanged, type AudioDeviceLists } from '../../../audio/voice_devices';
-import { DEFAULT_VOICE_PREFERENCES, type NoiseSuppressionMode, type VoicePreferences } from '../../../core/media/voice_preferences';
+import {
+  DEFAULT_VOICE_PREFERENCES,
+  type NoiseSuppressionMode,
+  type VoicePreferences,
+} from '../../../core/media/voice_preferences';
 import { Select } from '../../common/inputs/Select';
+import { VoiceInputMeter } from './VoiceInputMeter';
 
 export interface VoiceQuickPopoverProps {
   panel: 'input' | 'output' | null;
@@ -18,27 +23,11 @@ export interface VoiceQuickPopoverProps {
   onClose: () => void;
 }
 
-export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({
-  panel,
-  anchorEl,
-  onClose,
-}) => {
+export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({ panel, anchorEl, onClose }) => {
   useLocale();
-  const {
-    inVoice,
-    voiceMicMuted,
-    voiceInputLevelDb,
-    voiceThresholdDb,
-    voiceMicTestActive,
-    voiceTestGateOpen,
-    isLocalSpeaking,
-    voicePreferences,
-  } = useRoom();
+  const { voiceMicTestActive, voicePreferences } = useRoom();
 
-  const popoverState = useMemo(
-    () => (panel && anchorEl ? { panel, anchorEl } : null),
-    [panel, anchorEl],
-  );
+  const popoverState = useMemo(() => (panel && anchorEl ? { panel, anchorEl } : null), [panel, anchorEl]);
   const presence = useDropdownPresence(popoverState);
   const retained = presence.value;
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -50,9 +39,11 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({
     if (!panel) return;
     let active = true;
     const refresh = (requestPerm: boolean) => {
-      void listAudioDevices(requestPerm).then((lists) => {
-        if (active) setDevices(lists);
-      }).catch(() => {});
+      void listAudioDevices(requestPerm)
+        .then((lists) => {
+          if (active) setDevices(lists);
+        })
+        .catch(() => {});
     };
     refresh(true);
     const unsub = onAudioDevicesChanged(() => refresh(false));
@@ -156,14 +147,6 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({
       : []),
   ];
 
-  const meterActive = Boolean(voiceMicTestActive || (inVoice && !voiceMicMuted));
-  const meterPercent = meterActive ? Math.max(0, Math.min(100, (voiceInputLevelDb ?? -100) + 100)) : 0;
-  const thresholdPercent = Math.max(
-    0,
-    Math.min(100, (prefs.autoSensitivity ? (voiceThresholdDb ?? -50) : prefs.sensitivityDb) + 100),
-  );
-  const gateOpen = meterActive && (voiceMicTestActive ? Boolean(voiceTestGateOpen) : Boolean(isLocalSpeaking));
-
   return createPortal(
     <div
       ref={popoverRef}
@@ -181,7 +164,11 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="voice-quick-popover-header">
-        {retained.panel === 'input' ? <Mic size={15} aria-hidden="true" /> : <Headphones size={15} aria-hidden="true" />}
+        {retained.panel === 'input' ? (
+          <Mic size={15} aria-hidden="true" />
+        ) : (
+          <Headphones size={15} aria-hidden="true" />
+        )}
         <span>{retained.panel === 'input' ? t('voice.inputSettingsTitle') : t('voice.outputSettingsTitle')}</span>
       </div>
 
@@ -244,20 +231,7 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({
                 <span>{voiceMicTestActive ? t('voice.stopMicTest') : t('voice.startMicTest')}</span>
               </button>
             </div>
-            <div
-              className="voice-meter-track"
-              role="meter"
-              aria-label={t('voice.inputMeterAria')}
-              aria-valuemin={-100}
-              aria-valuemax={0}
-              aria-valuenow={meterActive ? (voiceInputLevelDb ?? -100) : -100}
-            >
-              <div
-                className={`voice-meter-fill${gateOpen ? ' is-active' : ''}`}
-                style={{ width: `${meterPercent}%` }}
-              />
-              <div className="voice-meter-threshold" style={{ left: `${thresholdPercent}%` }} aria-hidden="true" />
-            </div>
+            <VoiceInputMeter preferences={prefs} />
           </div>
 
           <div className="voice-quick-field">

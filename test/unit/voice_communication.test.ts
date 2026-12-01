@@ -30,12 +30,24 @@ import {
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
   return {
-    get length() { return store.size; },
-    clear() { store.clear(); },
-    getItem(key: string) { return store.has(key) ? store.get(key)! : null; },
-    key(index: number) { return Array.from(store.keys())[index] ?? null; },
-    removeItem(key: string) { store.delete(key); },
-    setItem(key: string, value: string) { store.set(key, String(value)); },
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
   };
 }
 
@@ -120,7 +132,17 @@ test('deafen mutes active mic simultaneously, restores previous mic state on und
 test('ContextMenu slider updates live 0-200% value without dismissing and supports double-click reset and Escape', async () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost' });
   const prevGlobals: Record<string, unknown> = {};
-  const keys = ['window', 'document', 'HTMLElement', 'Element', 'MutationObserver', 'HTMLInputElement', 'HTMLTextAreaElement', 'Node', 'DOMParser'];
+  const keys = [
+    'window',
+    'document',
+    'HTMLElement',
+    'Element',
+    'MutationObserver',
+    'HTMLInputElement',
+    'HTMLTextAreaElement',
+    'Node',
+    'DOMParser',
+  ];
   for (const key of keys) {
     prevGlobals[key] = (globalThis as Record<string, unknown>)[key];
     (globalThis as Record<string, unknown>)[key] = dom.window[key];
@@ -128,8 +150,18 @@ test('ContextMenu slider updates live 0-200% value without dismissing and suppor
   const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   (dom.window as unknown as { matchMedia: () => { matches: boolean } }).matchMedia = () => ({ matches: false });
-  Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetWidth', { get() { return this.getAttribute('role') === 'menu' ? 220 : 0; }, configurable: true });
-  Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetHeight', { get() { return this.getAttribute('role') === 'menu' ? 140 : 0; }, configurable: true });
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetWidth', {
+    get() {
+      return this.getAttribute('role') === 'menu' ? 220 : 0;
+    },
+    configurable: true,
+  });
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetHeight', {
+    get() {
+      return this.getAttribute('role') === 'menu' ? 140 : 0;
+    },
+    configurable: true,
+  });
 
   const require = createRequire(import.meta.url);
   const bundle = await build({
@@ -139,12 +171,17 @@ test('ContextMenu slider updates live 0-200% value without dismissing and suppor
     format: 'esm',
     platform: 'node',
     jsx: 'automatic',
-    plugins: [{
-      name: 'shared-react',
-      setup(b) {
-        b.onResolve({ filter: /^[^./]/ }, (args) => ({ path: pathToFileURL(require.resolve(args.path)).href, external: true }));
+    plugins: [
+      {
+        name: 'shared-react',
+        setup(b) {
+          b.onResolve({ filter: /^[^./]/ }, (args) => ({
+            path: pathToFileURL(require.resolve(args.path)).href,
+            external: true,
+          }));
+        },
       },
-    }],
+    ],
   });
   const { ContextMenuProvider, useContextMenu } = await import(
     `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`
@@ -157,34 +194,53 @@ test('ContextMenu slider updates live 0-200% value without dismissing and suppor
 
   function Harness() {
     const open = useContextMenu();
-    return React.createElement('button', {
-      id: 'card-trigger',
-      onContextMenu: (event: React.MouseEvent) => open(event, [
-        {
-          id: 'voice-vol',
-          label: 'Volume da voz',
-          slider: {
-            value: observedVolume,
-            min: 0,
-            max: 200,
-            step: 1,
-            defaultValue: 100,
-            onChange: (next: number) => { observedVolume = next; },
-          },
-        },
-        {
-          id: 'voice-mute',
-          label: 'Silenciar usuário',
-          onSelect: () => { muteToggled += 1; },
-        },
-      ]),
-    }, 'User Card');
+    return React.createElement(
+      'button',
+      {
+        id: 'card-trigger',
+        onContextMenu: (event: React.MouseEvent) =>
+          open(event, [
+            {
+              id: 'voice-vol',
+              label: 'Volume da voz',
+              slider: {
+                value: observedVolume,
+                min: 0,
+                max: 200,
+                step: 1,
+                defaultValue: 100,
+                onChange: (next: number) => {
+                  observedVolume = next;
+                },
+              },
+            },
+            {
+              id: 'voice-mute',
+              label: 'Silenciar usuário',
+              onSelect: () => {
+                muteToggled += 1;
+              },
+            },
+          ]),
+      },
+      'User Card',
+    );
   }
 
   try {
     await act(async () => root.render(React.createElement(ContextMenuProvider, null, React.createElement(Harness))));
     const trigger = document.getElementById('card-trigger')!;
-    await act(async () => trigger.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 80, button: 2 })));
+    await act(async () =>
+      trigger.dispatchEvent(
+        new dom.window.MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 80,
+          clientY: 80,
+          button: 2,
+        }),
+      ),
+    );
 
     const slider = document.querySelector<HTMLInputElement>('.context-menu-slider-input');
     assert.ok(slider, 'slider input should render inside context menu');
@@ -212,7 +268,9 @@ test('ContextMenu slider updates live 0-200% value without dismissing and suppor
 
     // Escape closes menu and restores focus to trigger.
     await act(async () => {
-      document.activeElement?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      document.activeElement?.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
     });
     assert.equal(document.activeElement, trigger);
     assert.equal(muteToggled, 0);
@@ -345,33 +403,53 @@ test('VoiceControlsBar opens input and output VoiceQuickPopover cleanly without 
     useModal: `export const modalManager = {
       openSettings: (tab) => globalThis.__voicePopoverTestFixture.openSettings(tab),
     };`,
+    // The inline meter reads the voice manager directly; mirror the same fixture state.
+    voice_manager: `const snapshots = new WeakMap();
+      export const voiceManager = {
+        subscribe: (fn) => { globalThis.__voicePopoverTestFixture.listeners.add(fn); return () => globalThis.__voicePopoverTestFixture.listeners.delete(fn); },
+        getSnapshot: () => {
+          const state = globalThis.__voicePopoverTestFixture.roomState;
+          if (!snapshots.has(state)) snapshots.set(state, {
+            inVoice: state.inVoice, micMuted: state.voiceMicMuted, deafened: state.voiceDeafened,
+            isLocalSpeaking: state.isLocalSpeaking, isTestGateOpen: state.voiceTestGateOpen,
+            inputLevelDb: state.voiceInputLevelDb, effectiveThresholdDb: state.voiceThresholdDb,
+            micTestActive: state.voiceMicTestActive, preferences: state.voicePreferences, remoteSpeaking: {},
+          });
+          return snapshots.get(state);
+        },
+      };`,
   };
 
   const require = createRequire(import.meta.url);
   const bundle = await build({
-    stdin: { contents: "export { VoiceControlsBar } from './src/components/room/voice/VoiceControlsBar.tsx';", resolveDir: process.cwd() },
+    stdin: {
+      contents: "export { VoiceControlsBar } from './src/components/room/voice/VoiceControlsBar.tsx';",
+      resolveDir: process.cwd(),
+    },
     bundle: true,
     write: false,
     format: 'esm',
     platform: 'node',
     jsx: 'automatic',
-    plugins: [{
-      name: 'voice-popover-fixtures',
-      setup(b) {
-        b.onResolve({ filter: /\/(useRoom|room_service|useModal)$/ }, (args) => ({
-          namespace: 'fixture',
-          path: args.path.split('/').at(-1)!,
-        }));
-        b.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
-          contents: mocks[args.path],
-          loader: 'js',
-        }));
-        b.onResolve({ filter: /^[^./]/ }, (args) => ({
-          path: pathToFileURL(require.resolve(args.path)).href,
-          external: true,
-        }));
+    plugins: [
+      {
+        name: 'voice-popover-fixtures',
+        setup(b) {
+          b.onResolve({ filter: /\/(useRoom|room_service|useModal|voice_manager)$/ }, (args) => ({
+            namespace: 'fixture',
+            path: args.path.split('/').at(-1)!,
+          }));
+          b.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
+            contents: mocks[args.path],
+            loader: 'js',
+          }));
+          b.onResolve({ filter: /^[^./]/ }, (args) => ({
+            path: pathToFileURL(require.resolve(args.path)).href,
+            external: true,
+          }));
+        },
       },
-    }],
+    ],
   });
 
   const { VoiceControlsBar } = await import(
@@ -434,7 +512,9 @@ test('VoiceControlsBar opens input and output VoiceQuickPopover cleanly without 
 
     // Pressing Escape dismisses the popover cleanly and restores focus to anchor.
     await act(async () => {
-      document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      document.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
     });
     assert.ok(
       !document.querySelector('.voice-quick-popover') ||
@@ -517,8 +597,12 @@ test('voice shortcuts default to unassigned, bind in Shortcuts & Keyboard settin
   let deafenToggles = 0;
   const g = globalThis as Record<string, unknown>;
   g.__voiceShortcutTestCounts = {
-    toggleVoiceMute: () => { muteToggles += 1; },
-    toggleVoiceDeafen: () => { deafenToggles += 1; },
+    toggleVoiceMute: () => {
+      muteToggles += 1;
+    },
+    toggleVoiceDeafen: () => {
+      deafenToggles += 1;
+    },
   };
 
   const mocks: Record<string, string> = {
@@ -545,27 +629,29 @@ test('voice shortcuts default to unassigned, bind in Shortcuts & Keyboard settin
     format: 'esm',
     platform: 'node',
     jsx: 'automatic',
-    plugins: [{
-      name: 'voice-shortcuts-fixtures',
-      setup(b) {
-        b.onResolve({ filter: /^@tauri-apps\/api\/(core|event)$/ }, (args) => ({
-          namespace: 'fixture',
-          path: args.path.split('/').at(-1)!,
-        }));
-        b.onResolve({ filter: /\/room_service(\.ts)?$/ }, () => ({
-          namespace: 'fixture',
-          path: 'room_service',
-        }));
-        b.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
-          contents: mocks[args.path],
-          loader: 'js',
-        }));
-        b.onResolve({ filter: /^[^./]/ }, (args) => ({
-          path: pathToFileURL(require.resolve(args.path)).href,
-          external: true,
-        }));
+    plugins: [
+      {
+        name: 'voice-shortcuts-fixtures',
+        setup(b) {
+          b.onResolve({ filter: /^@tauri-apps\/api\/(core|event)$/ }, (args) => ({
+            namespace: 'fixture',
+            path: args.path.split('/').at(-1)!,
+          }));
+          b.onResolve({ filter: /\/room_service(\.ts)?$/ }, () => ({
+            namespace: 'fixture',
+            path: 'room_service',
+          }));
+          b.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
+            contents: mocks[args.path],
+            loader: 'js',
+          }));
+          b.onResolve({ filter: /^[^./]/ }, (args) => ({
+            path: pathToFileURL(require.resolve(args.path)).href,
+            external: true,
+          }));
+        },
       },
-    }],
+    ],
   });
 
   const bundled = await import(
@@ -609,27 +695,33 @@ test('voice shortcuts default to unassigned, bind in Shortcuts & Keyboard settin
       muteCaptureBtn.click();
     });
     await act(async () => {
-      window.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-        code: 'ControlLeft',
-        ctrlKey: true,
-        bubbles: true,
-      }));
-      window.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-        code: 'ShiftLeft',
-        ctrlKey: true,
-        shiftKey: true,
-        bubbles: true,
-      }));
+      window.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          code: 'ControlLeft',
+          ctrlKey: true,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          code: 'ShiftLeft',
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      );
     });
     assert.equal(muteCaptureBtn.textContent, 'Ctrl + Shift + ...');
 
     // Bind Ctrl+Space first, then verify subsequent click/keyup bounce does not reopen capture.
     await act(async () => {
-      window.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-        code: 'Space',
-        ctrlKey: true,
-        bubbles: true,
-      }));
+      window.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          code: 'Space',
+          ctrlKey: true,
+          bubbles: true,
+        }),
+      );
       muteCaptureBtn.click();
     });
     assert.deepEqual(latestConfig.shortcuts.toggleVoiceMute, {
@@ -646,12 +738,14 @@ test('voice shortcuts default to unassigned, bind in Shortcuts & Keyboard settin
       muteCaptureBtn.click();
     });
     await act(async () => {
-      window.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-        code: 'KeyM',
-        ctrlKey: true,
-        shiftKey: true,
-        bubbles: true,
-      }));
+      window.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          code: 'KeyM',
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      );
     });
     assert.deepEqual(latestConfig.shortcuts.toggleVoiceMute, {
       code: 'KeyM',
@@ -677,25 +771,31 @@ test('voice shortcuts default to unassigned, bind in Shortcuts & Keyboard settin
 
     // Pressing bound keys triggers actions once per press (ignoring auto-repeat).
     await act(async () => {
-      window.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-        code: 'KeyM',
-        ctrlKey: true,
-        shiftKey: true,
-        repeat: false,
-        bubbles: true,
-      }));
-      window.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-        code: 'KeyM',
-        ctrlKey: true,
-        shiftKey: true,
-        repeat: true,
-        bubbles: true,
-      }));
-      window.dispatchEvent(new dom.window.KeyboardEvent('keydown', {
-        code: 'F9',
-        repeat: false,
-        bubbles: true,
-      }));
+      window.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          code: 'KeyM',
+          ctrlKey: true,
+          shiftKey: true,
+          repeat: false,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          code: 'KeyM',
+          ctrlKey: true,
+          shiftKey: true,
+          repeat: true,
+          bubbles: true,
+        }),
+      );
+      window.dispatchEvent(
+        new dom.window.KeyboardEvent('keydown', {
+          code: 'F9',
+          repeat: false,
+          bubbles: true,
+        }),
+      );
     });
     assert.equal(muteToggles, 1);
     assert.equal(deafenToggles, 1);
@@ -784,7 +884,10 @@ test('VoiceNoiseGateProcessor normalizes quiet microphones cleanly without clipp
 
   // Quiet -33.5 dBFS mic at 100% input gain is boosted smoothly into conversational ~ -20 dBFS range.
   const quiet = runSignal(0.03, 1.0);
-  assert.ok(quiet.outRms / quiet.inRms >= 2.5, `expected clear speech boost, got ${(quiet.outRms / quiet.inRms).toFixed(2)}x`);
+  assert.ok(
+    quiet.outRms / quiet.inRms >= 2.5,
+    `expected clear speech boost, got ${(quiet.outRms / quiet.inRms).toFixed(2)}x`,
+  );
   assert.ok(quiet.outDb >= -24 && quiet.outDb <= -16, `expected normalized speech dBFS, got ${quiet.outDb.toFixed(1)}`);
 
   // Loud hot mic stays controlled and 200% gain triggers clean linear limiting without clipping.
@@ -793,7 +896,7 @@ test('VoiceNoiseGateProcessor normalizes quiet microphones cleanly without clipp
 
   const boosted = runSignal(0.08, 2.0);
   assert.ok(boosted.outRms > quiet.outRms, '200% input gain should increase output loudness');
-  assert.ok(boosted.peak <= 0.90, `peak limiter must prevent clipping, got peak ${boosted.peak.toFixed(3)}`);
+  assert.ok(boosted.peak <= 0.9, `peak limiter must prevent clipping, got peak ${boosted.peak.toFixed(3)}`);
 
   // High suppression rejects steady fan noise and short mouse clicks while opening cleanly for speech.
   const highProc = new RegisteredClass!();
@@ -846,7 +949,10 @@ test('VoiceNoiseGateProcessor normalizes quiet microphones cleanly without clipp
     }
   }
   const clickOutRms = Math.sqrt(clickOutSq / clickSamples);
-  assert.ok(clickOutRms < 0.005, `short mouse click should be rejected on high mode, got RMS ${clickOutRms.toFixed(5)}`);
+  assert.ok(
+    clickOutRms < 0.005,
+    `short mouse click should be rejected on high mode, got RMS ${clickOutRms.toFixed(5)}`,
+  );
 
   // 3) Sustained voice formants over the same fan noise open the gate and pass through clearly.
   let speechOutSq = 0;
@@ -855,9 +961,10 @@ test('VoiceNoiseGateProcessor normalizes quiet microphones cleanly without clipp
     const inp = makeFanBlock(b);
     for (let i = 0; i < 128; i += 1) {
       const t = (b * 128 + i) / 48000;
-      inp[i] += 0.055 * Math.sin(2 * Math.PI * 380 * t)
-        + 0.045 * Math.sin(2 * Math.PI * 920 * t)
-        + 0.025 * Math.sin(2 * Math.PI * 1850 * t);
+      inp[i] +=
+        0.055 * Math.sin(2 * Math.PI * 380 * t) +
+        0.045 * Math.sin(2 * Math.PI * 920 * t) +
+        0.025 * Math.sin(2 * Math.PI * 1850 * t);
     }
     const out = new Float32Array(128);
     highProc.process([[inp]], [[out]]);
@@ -876,8 +983,22 @@ test('GroupRoomManager recovers missed remote voice track directly from RTCPeerC
   const { GroupRoomManager } = await import('../../src/p2p/group_room.ts');
   const prevMediaStream = (globalThis as Record<string, unknown>).MediaStream;
   class FakeMediaStream {
-    private tracks: Array<{ id: string; kind: string; readyState: string; muted?: boolean; addEventListener?: () => void }>;
-    constructor(tracks: Array<{ id: string; kind: string; readyState: string; muted?: boolean; addEventListener?: () => void }> = []) {
+    private tracks: Array<{
+      id: string;
+      kind: string;
+      readyState: string;
+      muted?: boolean;
+      addEventListener?: () => void;
+    }>;
+    constructor(
+      tracks: Array<{
+        id: string;
+        kind: string;
+        readyState: string;
+        muted?: boolean;
+        addEventListener?: () => void;
+      }> = [],
+    ) {
       this.tracks = [...tracks];
     }
     getAudioTracks() {
@@ -894,7 +1015,13 @@ test('GroupRoomManager recovers missed remote voice track directly from RTCPeerC
     const manager = new GroupRoomManager('Tester', 'room-voice-recovery', '', true);
     const attached: Array<{ peerId: string; trackIds: string[] }> = [];
     const voiceTrack = { id: 'voice-track-1', kind: 'audio', readyState: 'live', muted: false, addEventListener() {} };
-    const screenAudioTrack = { id: 'screen-audio-9', kind: 'audio', readyState: 'live', muted: false, addEventListener() {} };
+    const screenAudioTrack = {
+      id: 'screen-audio-9',
+      kind: 'audio',
+      readyState: 'live',
+      muted: false,
+      addEventListener() {},
+    };
     const fakePc = {
       signalingState: 'stable',
       getReceivers: () => [{ track: screenAudioTrack }, { track: voiceTrack }],

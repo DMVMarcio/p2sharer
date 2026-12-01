@@ -102,6 +102,10 @@ Persistent settings are automatically synchronized to and restored from `localSt
 
 ---
 
+### Room service notifications
+
+`useRoom()` re-renders every consumer (about 36 components, including `MainApp`) on each `roomService` notification, so the service notifies only on visible changes. Presence heartbeats arrive every 2 s per peer and repeat the same status text; `onStatusChange` compares `joinStatusSignature()` before notifying. The voice input meter changes about 20 times per second; `syncVoiceSnapshot()` reports only non-meter changes, and `VoiceInputMeter` subscribes to `voiceManager` directly. A render-count probe through CDP measured a two-person idle room going from a whole-tree render every 2 s to none, and 200 meter updates causing no commits. New high-frequency values belong in a narrow subscriber, not in `useRoom()`.
+
 ## 3. React Media Rendering (`RoomVideoContainer` and `VideoCard`)
 
 ### Keyed Media Elements
