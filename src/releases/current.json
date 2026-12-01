@@ -15,7 +15,8 @@
       "**Hosts can come right back.** If the room owner's app closes unexpectedly and they reopen the room, everyone reconnects in seconds instead of staying split.",
       "**Snappier chat in long conversations.** Typing and new messages no longer redraw the whole history, so the chat stays quick however long it gets.",
       "**See which codecs carry a stream.** Hover the quality badge or open the remote control menu to see the streamer's encoder and your decoder, on GPU or CPU.",
-      "**Faster big files.** Chat files over long-distance routes no longer stall around 20 MB/s; transfers now climb to what your connection can actually carry."
+      "**Faster big files.** Chat files over long-distance routes no longer stall around 20 MB/s; transfers now climb to what your connection can actually carry.",
+      "**Admins keep their badge.** In busy rooms with lots of comings and goings, removing someone could quietly cost an administrator their role. Not anymore."
     ],
     "pt-BR": [
       "**Seu mouse fica com você.** Depois do Ctrl+Shift+Q, ou com as Configurações abertas, o controle remoto não puxa mais o mouse — clique no stream para voltar.",
@@ -31,7 +32,8 @@
       "**O dono da sala volta na hora.** Se o app de quem criou a sala fechar de repente e ele reabrir a sala, todos se reconectam em segundos em vez de ficarem separados.",
       "**Chat mais ágil em conversas longas.** Digitar ou receber mensagens não redesenha mais todo o histórico, então o chat continua rápido por maior que fique.",
       "**Veja os codecs da transmissão.** Passe o mouse no selo de qualidade ou abra o menu do controle remoto para ver o encoder de quem transmite e o seu decoder, GPU ou CPU.",
-      "**Arquivos grandes mais rápidos.** Arquivos do chat em rotas longas não travam mais perto de 20 MB/s; agora sobem até o que sua conexão aguenta."
+      "**Arquivos grandes mais rápidos.** Arquivos do chat em rotas longas não travam mais perto de 20 MB/s; agora sobem até o que sua conexão aguenta.",
+      "**Admins continuam admins.** Em salas movimentadas, expulsar alguém podia tirar o cargo de um administrador sem aviso. Não mais."
     ],
     "es": [
       "**Tu ratón sigue siendo tuyo.** Tras Ctrl+Shift+Q, o con Ajustes abierto, el control remoto ya no recupera el ratón: haz clic en el stream para volver.",
@@ -47,7 +49,8 @@
       "**El anfitrión vuelve al instante.** Si la app del dueño de la sala se cierra de golpe y vuelve a abrirla, todos se reconectan en segundos en lugar de quedar separados.",
       "**Chat más ágil en conversaciones largas.** Escribir o recibir mensajes ya no redibuja todo el historial, así el chat sigue rápido por largo que sea.",
       "**Mira qué códecs llevan la transmisión.** Pasa el ratón por la insignia de calidad o abre el menú del control remoto: codificador del emisor y tu decodificador.",
-      "**Archivos grandes más rápidos.** Los archivos del chat en rutas largas ya no se estancan cerca de 20 MB/s; ahora suben hasta lo que tu conexión aguanta."
+      "**Archivos grandes más rápidos.** Los archivos del chat en rutas largas ya no se estancan cerca de 20 MB/s; ahora suben hasta lo que tu conexión aguanta.",
+      "**Los admins siguen siéndolo.** En salas con mucho movimiento, expulsar a alguien podía quitarle el rol a un administrador sin avisar. Ya no."
     ],
     "fr": [
       "**Votre souris reste à vous.** Après Ctrl+Maj+Q, ou avec les Paramètres ouverts, le contrôle à distance ne reprend plus la souris : cliquez sur le flux.",
@@ -63,7 +66,8 @@
       "**L'hôte revient tout de suite.** Si l'app du propriétaire du salon se ferme soudainement et qu'il le rouvre, tout le monde se reconnecte en quelques secondes.",
       "**Un chat plus vif dans les longues discussions.** Écrire ou recevoir un message ne redessine plus tout l'historique : le chat reste rapide.",
       "**Voyez les codecs du stream.** Survolez le badge de qualité ou ouvrez le menu du contrôle à distance : encodeur du diffuseur et votre décodeur, GPU ou CPU.",
-      "**Gros fichiers plus rapides.** Les fichiers du chat sur de longues routes ne plafonnent plus vers 20 Mo/s ; ils montent jusqu’au vrai débit de votre connexion."
+      "**Gros fichiers plus rapides.** Les fichiers du chat sur de longues routes ne plafonnent plus vers 20 Mo/s ; ils montent jusqu’au vrai débit de votre connexion.",
+      "**Les admins restent admins.** Dans les salons très animés, exclure quelqu’un pouvait retirer discrètement son rôle à un administrateur. Plus maintenant."
     ],
     "de": [
       "**Deine Maus bleibt deine.** Nach Strg+Umschalt+Q oder bei offenen Einstellungen holt sich die Fernsteuerung die Maus nicht mehr – klicke zum Fortsetzen ins Bild.",
@@ -79,7 +83,8 @@
       "**Gastgeber sind sofort zurück.** Schließt sich die App des Raumbesitzers unerwartet und er öffnet den Raum erneut, verbinden sich alle in Sekunden wieder.",
       "**Flotterer Chat in langen Unterhaltungen.** Tippen und neue Nachrichten zeichnen nicht mehr den ganzen Verlauf neu – der Chat bleibt schnell.",
       "**Sieh die Codecs des Streams.** Fahre über das Qualitätsabzeichen oder öffne das Fernsteuerungsmenü: Encoder des Streamers und dein Decoder, GPU oder CPU.",
-      "**Große Dateien schneller.** Chat-Dateien auf langen Routen hängen nicht mehr bei etwa 20 MB/s fest, sondern nutzen, was deine Verbindung schafft."
+      "**Große Dateien schneller.** Chat-Dateien auf langen Routen hängen nicht mehr bei etwa 20 MB/s fest, sondern nutzen, was deine Verbindung schafft.",
+      "**Admins bleiben Admins.** In belebten Räumen konnte das Entfernen einer Person einem Administrator still die Rolle kosten. Jetzt nicht mehr."
     ],
     "it": [
       "**Il mouse resta tuo.** Dopo Ctrl+Maiusc+Q, o con le Impostazioni aperte, il controllo remoto non si riprende più il mouse: clicca sullo stream per tornare.",
@@ -95,7 +100,8 @@
       "**L'host torna subito.** Se l'app del proprietario della stanza si chiude all'improvviso e la riapre, tutti si ricollegano in pochi secondi invece di restare divisi.",
       "**Chat più scattante nelle conversazioni lunghe.** Scrivere o ricevere messaggi non ridisegna più tutta la cronologia, così la chat resta veloce.",
       "**Scopri i codec della trasmissione.** Passa sul badge della qualità o apri il menu del controllo remoto: encoder di chi trasmette e il tuo decoder, GPU o CPU.",
-      "**File grandi più veloci.** I file della chat su percorsi lunghi non si fermano più intorno ai 20 MB/s: ora salgono fin dove regge la tua connessione."
+      "**File grandi più veloci.** I file della chat su percorsi lunghi non si fermano più intorno ai 20 MB/s: ora salgono fin dove regge la tua connessione.",
+      "**Gli admin restano admin.** Nelle stanze affollate, espellere qualcuno poteva togliere in silenzio il ruolo a un amministratore. Non più."
     ],
     "zh-CN": [
       "**鼠标归你掌控。** 按下 Ctrl+Shift+Q 后或打开设置时，远程控制不再抢回鼠标——点击画面即可继续控制。",
@@ -111,7 +117,8 @@
       "**房主可以立刻回来。** 房主的应用意外关闭后重新打开房间，大家会在几秒内重新连接，而不是一直分开。",
       "**长对话中的聊天更流畅。** 输入或收到消息时不再重绘全部历史，聊天再长也依然迅速。",
       "**查看直播使用的编解码器。** 将鼠标悬停在画质标签上或打开远程控制菜单，即可看到直播者的编码器和你的解码器，以及它们运行在 GPU 还是 CPU 上。",
-      "**大文件更快。** 远距离线路上的聊天文件不再卡在 20 MB/s 左右，现在能跑满你的网络带宽。"
+      "**大文件更快。** 远距离线路上的聊天文件不再卡在 20 MB/s 左右，现在能跑满你的网络带宽。",
+      "**管理员身份不再丢失。** 在人来人往的房间里，移除某人可能会悄悄让管理员失去身份。现在不会了。"
     ],
     "zh-TW": [
       "**滑鼠由你掌控。** 按下 Ctrl+Shift+Q 後或開啟設定時，遠端控制不再搶回滑鼠——點擊畫面即可繼續控制。",
@@ -127,7 +134,8 @@
       "**房主可以馬上回來。** 房主的應用程式意外關閉後重新開啟房間，大家會在幾秒內重新連線，而不是一直分開。",
       "**長對話中的聊天更流暢。** 輸入或收到訊息時不再重繪全部歷史，聊天再長也依然迅速。",
       "**查看直播使用的編解碼器。** 將滑鼠停在畫質標籤上或開啟遠端控制選單，即可看到直播者的編碼器與你的解碼器，以及它們跑在 GPU 還是 CPU 上。",
-      "**大檔案更快。** 長距離線路上的聊天檔案不再卡在 20 MB/s 左右，現在能跑滿你的網路頻寬。"
+      "**大檔案更快。** 長距離線路上的聊天檔案不再卡在 20 MB/s 左右，現在能跑滿你的網路頻寬。",
+      "**管理員身分不再遺失。** 在人來人往的房間裡，移除某人可能會悄悄讓管理員失去身分。現在不會了。"
     ],
     "ja": [
       "**マウスはあなたのもの。** Ctrl+Shift+Q の後や設定を開いている間、リモート操作がマウスを奪い返さなくなりました。再開は画面をクリック。",
@@ -143,7 +151,8 @@
       "**ホストがすぐ戻れるように。** ルームのオーナーのアプリが突然閉じても、ルームを開き直せば数秒で全員が再接続し、離れ離れのままになりません。",
       "**長い会話でもチャットがきびきび。** 入力やメッセージ受信のたびに履歴全体を描き直さなくなり、どれだけ長くなっても軽快です。",
       "**配信に使われるコーデックを確認。** 画質バッジにカーソルを合わせるか遠隔操作メニューを開くと、配信者のエンコーダーと自分のデコーダー、GPU か CPU かが分かります。",
-      "**大きなファイルがより速く。** 遠い経路でもチャットのファイルが 20 MB/s 前後で頭打ちにならず、回線の実力まで速度が出ます。"
+      "**大きなファイルがより速く。** 遠い経路でもチャットのファイルが 20 MB/s 前後で頭打ちにならず、回線の実力まで速度が出ます。",
+      "**管理者は管理者のまま。** 出入りの多いルームで誰かを退出させると、管理者の権限が知らないうちに外れることがありました。もう起きません。"
     ],
     "ko": [
       "**마우스는 당신 것.** Ctrl+Shift+Q 후나 설정이 열려 있을 때 원격 제어가 더 이상 마우스를 다시 가져가지 않아요. 화면을 클릭하면 재개됩니다.",
@@ -159,7 +168,8 @@
       "**방장이 바로 돌아올 수 있어요.** 방장의 앱이 갑자기 꺼져도 방을 다시 열면 몇 초 만에 모두 다시 연결돼요.",
       "**긴 대화에서도 빠른 채팅.** 입력하거나 메시지를 받을 때 전체 기록을 다시 그리지 않아, 대화가 길어져도 채팅이 빨라요.",
       "**방송에 쓰이는 코덱 확인.** 화질 배지에 마우스를 올리거나 원격 제어 메뉴를 열면 방송자의 인코더와 내 디코더, GPU인지 CPU인지 볼 수 있어요.",
-      "**큰 파일이 더 빨라졌어요.** 먼 경로에서도 채팅 파일이 20 MB/s 근처에서 멈추지 않고, 이제 연결이 버티는 만큼 속도가 나요."
+      "**큰 파일이 더 빨라졌어요.** 먼 경로에서도 채팅 파일이 20 MB/s 근처에서 멈추지 않고, 이제 연결이 버티는 만큼 속도가 나요.",
+      "**관리자는 계속 관리자예요.** 사람이 많이 드나드는 방에서 누군가를 내보내면 관리자 권한이 조용히 사라질 수 있었어요. 이제 그렇지 않아요."
     ],
     "hi": [
       "**माउस आपके पास रहता है।** Ctrl+Shift+Q के बाद या सेटिंग्स खुली होने पर रिमोट कंट्रोल अब माउस वापस नहीं खींचता — फिर से चलाने के लिए स्ट्रीम पर क्लिक करें।",
@@ -175,7 +185,8 @@
       "**होस्ट तुरंत लौट सकते हैं।** रूम के मालिक का ऐप अचानक बंद हो जाए और वे रूम फिर खोलें, तो सब कुछ ही सेकंड में दोबारा जुड़ जाते हैं।",
       "**लंबी बातचीत में तेज़ चैट।** टाइप करने या मैसेज आने पर अब पूरा इतिहास दोबारा नहीं बनता, इसलिए चैट कितनी भी लंबी हो, तेज़ रहती है।",
       "**देखें स्ट्रीम कौन से कोडेक से चल रही है।** क्वालिटी बैज पर माउस रखें या रिमोट कंट्रोल मेन्यू खोलें: स्ट्रीमर का एनकोडर, आपका डिकोडर और GPU या CPU।",
-      "**बड़ी फ़ाइलें अब तेज़।** लंबे रास्तों पर चैट फ़ाइलें अब 20 MB/s के आसपास नहीं अटकतीं; अब वे आपके कनेक्शन की पूरी क्षमता तक जाती हैं।"
+      "**बड़ी फ़ाइलें अब तेज़।** लंबे रास्तों पर चैट फ़ाइलें अब 20 MB/s के आसपास नहीं अटकतीं; अब वे आपके कनेक्शन की पूरी क्षमता तक जाती हैं।",
+      "**एडमिन अब एडमिन ही रहेंगे।** भीड़भाड़ वाले रूम में किसी को हटाने पर एडमिन की भूमिका चुपचाप हट सकती थी। अब नहीं।"
     ],
     "fi": [
       "**Hiiri pysyy sinulla.** Ctrl+Shift+Q:n jälkeen tai asetusten ollessa auki etäohjaus ei enää nappaa hiirtä takaisin – jatka napsauttamalla kuvaa.",
@@ -191,7 +202,8 @@
       "**Isäntä palaa heti.** Jos huoneen omistajan sovellus sulkeutuu yllättäen ja hän avaa huoneen uudelleen, kaikki yhdistyvät sekunneissa.",
       "**Sujuvampi chat pitkissä keskusteluissa.** Kirjoittaminen ja uudet viestit eivät enää piirrä koko historiaa uudelleen, joten chat pysyy nopeana.",
       "**Näe lähetyksen koodekit.** Vie hiiri laatumerkin päälle tai avaa etäohjausvalikko: lähettäjän enkooderi ja oma dekooderisi, GPU:lla tai CPU:lla.",
-      "**Isot tiedostot nopeammin.** Chat-tiedostot pitkillä reiteillä eivät enää jumitu noin 20 Mt/s:iin, vaan kulkevat niin nopeasti kuin yhteys sallii."
+      "**Isot tiedostot nopeammin.** Chat-tiedostot pitkillä reiteillä eivät enää jumitu noin 20 Mt/s:iin, vaan kulkevat niin nopeasti kuin yhteys sallii.",
+      "**Ylläpitäjät pysyvät ylläpitäjinä.** Vilkkaissa huoneissa jonkun poistaminen saattoi viedä ylläpitäjältä roolin huomaamatta. Ei enää."
     ],
     "ru": [
       "**Мышь остаётся вашей.** После Ctrl+Shift+Q или при открытых настройках удалённое управление больше не забирает мышь — щёлкните по трансляции, чтобы продолжить.",
@@ -207,7 +219,8 @@
       "**Хозяин комнаты возвращается сразу.** Если приложение владельца внезапно закрылось и он снова открыл комнату, все переподключатся за секунды.",
       "**Быстрый чат в длинных переписках.** Набор текста и новые сообщения больше не перерисовывают всю историю — чат остаётся быстрым.",
       "**Смотрите кодеки трансляции.** Наведите на значок качества или откройте меню удалённого управления: кодировщик стримера и ваш декодер, GPU или CPU.",
-      "**Большие файлы быстрее.** Файлы из чата на дальних маршрутах больше не упираются в ~20 МБ/с и теперь идут со скоростью вашего канала."
+      "**Большие файлы быстрее.** Файлы из чата на дальних маршрутах больше не упираются в ~20 МБ/с и теперь идут со скоростью вашего канала.",
+      "**Админы остаются админами.** В оживлённых комнатах удаление участника могло незаметно лишить администратора его роли. Больше нет."
     ]
   }
 }

@@ -595,7 +595,7 @@ test('relayed admission admits indirect newcomers through an admitted peer while
 
     // Banned keys must still be rejected on relay-request
     const bannedAuth = await PeerAuthenticator.create(invite.roomId, 'banned-peer');
-    (hostManager as any).bannedKeys.add(bannedAuth.publicKey);
+    (hostManager as any).roles.bannedKeys.add(bannedAuth.publicKey);
     hostNet.sent.length = 0;
     await hostNet.actions.get('room_admission')!.onMessage!(
       {
@@ -796,7 +796,7 @@ test('admin-managed room without host keeps indirect admins and preview-promoted
       { peerId: 'eduardo-peer' },
     );
     assert.equal(
-      (manager as any).adminAdmissions.get('late-guest')?.targetKey,
+      (manager as any).roles.adminAdmissions.get('late-guest')?.targetKey,
       guestAuth.publicKey,
       'cryptographically valid admin-admit forwarded by an admitted non-admin member must be stored',
     );
