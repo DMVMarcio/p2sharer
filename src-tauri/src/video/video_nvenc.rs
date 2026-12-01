@@ -267,26 +267,6 @@ impl GpuEncoder {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn packet(
-    bytes: &[u8],
-    width: u32,
-    height: u32,
-    sequence: u32,
-    timestamp: u64,
-    key: bool,
-) -> Vec<u8> {
-    packet_with_codec(
-        bytes,
-        width,
-        height,
-        sequence,
-        timestamp,
-        key,
-        VideoCodec::H264,
-    )
-}
-
 pub(crate) fn packet_with_codec(
     bytes: &[u8],
     width: u32,
