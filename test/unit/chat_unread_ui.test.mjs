@@ -18,7 +18,7 @@ const bundle = await build({
     builder.onResolve({ filter: /services\/room_service/ }, () => ({ path: 'service', namespace: 'fixture' }));
     builder.onResolve({ filter: /\/(StreamHeaderBar|RoomVideoContainer|ChatFileRequests|ChatPane|ParticipantsPane)$/ }, args => ({ path: args.path.split('/').pop(), namespace: 'fixture' }));
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: args.path === 'service'
-      ? 'export const roomService = new Proxy({ peers: [], subscribe: () => () => {}, remoteControl: new Proxy({}, { get: () => () => {} }) }, { get: (target, key) => key in target ? target[key] : () => {} });'
+      ? 'export const roomService = new Proxy({ peers: [], subscribe: () => () => {}, remoteControl: new Proxy({}, { get: () => () => {} }), chat: new Proxy({}, { get: () => () => {} }) }, { get: (target, key) => key in target ? target[key] : () => {} });'
       : `export const ${args.path} = () => null;` }));
     builder.onResolve({ filter: /^[^./]/ }, args => ({ path: pathToFileURL(require.resolve(args.path)).href, external: true }));
   } }],

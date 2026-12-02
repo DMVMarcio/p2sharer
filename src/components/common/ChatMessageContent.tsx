@@ -85,7 +85,7 @@ function renderMentionsAndEmoji(content: string, pack: EmojiPack, emojiSize: num
         targetPeerId = peer.id;
         targetColor = stateStore.roomSlots.find((s) => s.peerId === peer.id)?.color ?? profileImages.color(peer.id);
       } else {
-        const pastMsg = roomService.chatMessages.find((m) => m.sender.toLowerCase() === mentionName.toLowerCase());
+        const pastMsg = roomService.chat.chatMessages.find((m) => m.sender.toLowerCase() === mentionName.toLowerCase());
         if (pastMsg?.authorId) {
           targetPeerId = pastMsg.authorId;
           targetColor = profileImages.color(targetPeerId);

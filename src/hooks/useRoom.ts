@@ -26,12 +26,12 @@ const ROOM_FIELDS = {
   isSpotlightTrayCollapsed: () => stateStore.isSpotlightTrayCollapsed,
   streamFilter: () => stateStore.streamFilter,
   isInRoom: () => stateStore.roomSlots.length > 0 && Boolean(stateStore.currentRoomCode),
-  chatMessages: () => roomService.chatMessages,
-  fileRequests: () => roomService.fileRequests,
-  fileProgress: () => roomService.fileProgress,
-  localFilePreviews: () => roomService.localFilePreviews,
-  imagePreviews: () => roomService.imagePreviews,
-  savedDownloads: () => roomService.savedDownloads,
+  chatMessages: () => roomService.chat.chatMessages,
+  fileRequests: () => roomService.chat.fileRequests,
+  fileProgress: () => roomService.chat.fileProgress,
+  localFilePreviews: () => roomService.chat.localFilePreviews,
+  imagePreviews: () => roomService.chat.imagePreviews,
+  savedDownloads: () => roomService.chat.savedDownloads,
   peers: () => roomService.peers,
   roomStatusText: () => roomService.roomStatusText,
   connectingOverlay: () => roomService.connectingOverlay,
@@ -122,11 +122,11 @@ export function useRoom() {
   }, []);
 
   const sendChatMessage = useCallback((text: string, replyToId?: string) => {
-    roomService.sendChatMessage(text, replyToId);
+    roomService.chat.sendChatMessage(text, replyToId);
   }, []);
 
-  const editChatMessage = useCallback((id: string, text: string) => roomService.editChatMessage(id, text), []);
-  const deleteChatMessage = useCallback((id: string) => roomService.deleteChatMessage(id), []);
+  const editChatMessage = useCallback((id: string, text: string) => roomService.chat.editChatMessage(id, text), []);
+  const deleteChatMessage = useCallback((id: string) => roomService.chat.deleteChatMessage(id), []);
 
   const updateRoomPassword = useCallback((newPassword: string) => {
     return roomService.updateRoomPassword(newPassword);
@@ -205,13 +205,13 @@ export function useRoom() {
     joinRoom,
     leaveRoom,
     sendChatMessage,
-    offerFile: roomService.offerFile.bind(roomService),
-    requestFile: roomService.requestFile.bind(roomService),
-    requestFilePreview: roomService.requestFilePreview.bind(roomService),
-    dismissFileProgress: roomService.dismissFileProgress.bind(roomService),
-    revealSavedFile: roomService.revealSavedFile.bind(roomService),
-    answerFileRequest: roomService.answerFileRequest.bind(roomService),
-    cancelFileTransfer: roomService.cancelFileTransfer.bind(roomService),
+    offerFile: roomService.chat.offerFile.bind(roomService.chat),
+    requestFile: roomService.chat.requestFile.bind(roomService.chat),
+    requestFilePreview: roomService.chat.requestFilePreview.bind(roomService.chat),
+    dismissFileProgress: roomService.chat.dismissFileProgress.bind(roomService.chat),
+    revealSavedFile: roomService.chat.revealSavedFile.bind(roomService.chat),
+    answerFileRequest: roomService.chat.answerFileRequest.bind(roomService.chat),
+    cancelFileTransfer: roomService.chat.cancelFileTransfer.bind(roomService.chat),
     answerRemoteControlRequest: roomService.remoteControl.answerRemoteControlRequest.bind(roomService.remoteControl),
     answerRemoteControlElevation: roomService.remoteControl.answerRemoteControlElevation.bind(
       roomService.remoteControl,

@@ -53,7 +53,7 @@ test('useRoom re-renders a consumer only when a field it read changes', async ()
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   }
   const { useRoom, roomService, stateStore } = await loadRoomModules();
-  const service = roomService as { chatMessages: unknown[]; notify(): void };
+  const service = roomService as { chat: { chatMessages: unknown[] }; notify(): void };
   let voiceRenders = 0;
   let chatRenders = 0;
   let lastCount = -1;
@@ -79,12 +79,12 @@ test('useRoom re-renders a consumer only when a field it read changes', async ()
     const chatBaseline = chatRenders;
 
     await act(async () => {
-      service.chatMessages = [...service.chatMessages, { id: 'tracking-probe' }];
+      service.chat.chatMessages = [...service.chat.chatMessages, { id: 'tracking-probe' }];
       service.notify();
     });
     assert.equal(voiceRenders, voiceBaseline, 'a chat message does not re-render a voice-only consumer');
     assert.equal(chatRenders, chatBaseline + 1, 'the chat consumer sees the new message');
-    assert.equal(lastCount, service.chatMessages.length);
+    assert.equal(lastCount, service.chat.chatMessages.length);
 
     await act(async () => {
       service.notify();
@@ -96,7 +96,7 @@ test('useRoom re-renders a consumer only when a field it read changes', async ()
     assert.equal(chatRenders, chatBaseline + 1);
   } finally {
     await act(async () => root.unmount());
-    service.chatMessages = service.chatMessages.filter(
+    service.chat.chatMessages = service.chat.chatMessages.filter(
       (message) => (message as { id: string }).id !== 'tracking-probe',
     );
     for (const [key, descriptor] of previous) {

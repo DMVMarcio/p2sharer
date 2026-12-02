@@ -11,7 +11,7 @@ describe('Chat System Notifications Architecture', () => {
   beforeEach(() => {
     domEnv = setupTestDOM();
     roomService = RoomService.getInstance();
-    roomService.chatMessages = [];
+    roomService.chat.chatMessages = [];
   });
 
   afterEach(() => {
@@ -23,10 +23,10 @@ describe('Chat System Notifications Architecture', () => {
 
   describe('addSystemChatMessage Helper', () => {
     it('appends a system message with isSystem=true and proper defaults', () => {
-      roomService.addSystemChatMessage('Test system message');
+      roomService.chat.addSystemChatMessage('Test system message');
 
-      assert.strictEqual(roomService.chatMessages.length, 1);
-      const msg = roomService.chatMessages[0];
+      assert.strictEqual(roomService.chat.chatMessages.length, 1);
+      const msg = roomService.chat.chatMessages[0];
       assert.strictEqual(msg.sender, 'Sistema');
       assert.strictEqual(msg.text, 'Test system message');
       assert.strictEqual(msg.isSystem, true);
@@ -36,14 +36,14 @@ describe('Chat System Notifications Architecture', () => {
     });
 
     it('correctly sets systemType for join and leave events', () => {
-      roomService.addSystemChatMessage('Alice entrou', 'join');
-      roomService.addSystemChatMessage('Bob saiu', 'leave');
-      roomService.addSystemChatMessage('Informação da sala', 'info');
+      roomService.chat.addSystemChatMessage('Alice entrou', 'join');
+      roomService.chat.addSystemChatMessage('Bob saiu', 'leave');
+      roomService.chat.addSystemChatMessage('Informação da sala', 'info');
 
-      assert.strictEqual(roomService.chatMessages.length, 3);
-      assert.strictEqual(roomService.chatMessages[0].systemType, 'join');
-      assert.strictEqual(roomService.chatMessages[1].systemType, 'leave');
-      assert.strictEqual(roomService.chatMessages[2].systemType, 'info');
+      assert.strictEqual(roomService.chat.chatMessages.length, 3);
+      assert.strictEqual(roomService.chat.chatMessages[0].systemType, 'join');
+      assert.strictEqual(roomService.chat.chatMessages[1].systemType, 'leave');
+      assert.strictEqual(roomService.chat.chatMessages[2].systemType, 'info');
     });
   });
 
@@ -56,24 +56,24 @@ describe('Chat System Notifications Architecture', () => {
         joinedAt: Date.now(),
       };
 
-      roomService.addSystemChatMessage(`${peer.username} entrou`, 'join');
+      roomService.chat.addSystemChatMessage(`${peer.username} entrou`, 'join');
 
-      assert.strictEqual(roomService.chatMessages.length, 1);
-      assert.strictEqual(roomService.chatMessages[0].text, 'Carlos Dev entrou');
-      assert.strictEqual(roomService.chatMessages[0].systemType, 'join');
-      assert.strictEqual(roomService.chatMessages[0].isSystem, true);
+      assert.strictEqual(roomService.chat.chatMessages.length, 1);
+      assert.strictEqual(roomService.chat.chatMessages[0].text, 'Carlos Dev entrou');
+      assert.strictEqual(roomService.chat.chatMessages[0].systemType, 'join');
+      assert.strictEqual(roomService.chat.chatMessages[0].isSystem, true);
     });
 
     it('formats peer leave notification with the resolved username', () => {
-      roomService.addSystemChatMessage('Bob saiu', 'leave');
+      roomService.chat.addSystemChatMessage('Bob saiu', 'leave');
 
-      assert.strictEqual(roomService.chatMessages.length, 1);
-      assert.strictEqual(roomService.chatMessages[0].text, 'Bob saiu');
-      assert.strictEqual(roomService.chatMessages[0].systemType, 'leave');
+      assert.strictEqual(roomService.chat.chatMessages.length, 1);
+      assert.strictEqual(roomService.chat.chatMessages[0].text, 'Bob saiu');
+      assert.strictEqual(roomService.chat.chatMessages[0].systemType, 'leave');
     });
 
     it('preserves regular chat messages alongside system messages', () => {
-      roomService.addSystemChatMessage('Lucas entrou', 'join');
+      roomService.chat.addSystemChatMessage('Lucas entrou', 'join');
 
       const regularMsg: ChatMessage = {
         id: 'user_msg_1',
@@ -81,15 +81,14 @@ describe('Chat System Notifications Architecture', () => {
         text: 'Olá a todos!',
         timestamp: Date.now(),
       };
-      roomService.chatMessages.push(regularMsg);
+      roomService.chat.chatMessages.push(regularMsg);
 
-      roomService.addSystemChatMessage('Lucas saiu', 'leave');
+      roomService.chat.addSystemChatMessage('Lucas saiu', 'leave');
 
-      assert.strictEqual(roomService.chatMessages.length, 3);
-      assert.strictEqual(roomService.chatMessages[0].isSystem, true);
-      assert.strictEqual(roomService.chatMessages[1].isSystem, undefined);
-      assert.strictEqual(roomService.chatMessages[2].isSystem, true);
+      assert.strictEqual(roomService.chat.chatMessages.length, 3);
+      assert.strictEqual(roomService.chat.chatMessages[0].isSystem, true);
+      assert.strictEqual(roomService.chat.chatMessages[1].isSystem, undefined);
+      assert.strictEqual(roomService.chat.chatMessages[2].isSystem, true);
     });
   });
-
 });
