@@ -16,27 +16,8 @@ import {
   type StreamPointerState,
   type StreamPointerPacket,
 } from '../core/stream/stream_pointer.ts';
-import { RemoteControlHostManager } from './remote_control_receiver.ts';
-import { profileImages } from '../core/profile/profile_image.ts';
-import {
-  RemoteControlActivityTracker,
-  type ControllerInputActivity,
-  type GamepadInputActivity,
-  type RemoteControllerOverlayItem,
-} from '../core/stream/remote_control_activity.ts';
-import {
-  loadRemoteControlHostDefaults,
-  normalizeCursorShape,
-  saveRemoteControlHostDefaults,
-  type RemoteControlHostPacket,
-  type RemoteControlRequest,
-  type RemoteControlViewerState,
-  type RemoteControllerInfo,
-  type RemoteCursorImageAsset,
-  type RemoteCursorSyncState,
-  type RemoteInputEvent,
-  type VirtualGamepadSlot,
-} from '../core/stream/remote_control.ts';
+import { RoomRemoteControl } from './room_remote_control.ts';
+import { normalizeCursorShape, type VirtualGamepadSlot } from '../core/stream/remote_control.ts';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { streamPointerView } from './stream_pointer_view.ts';
 import { invoke } from '../platform/commands.ts';
@@ -71,6 +52,19 @@ export interface ConnectingOverlayState {
   subtitle: string;
 }
 
+/** A local screen, window or camera capture published to the room. */
+export interface LocalCapture {
+  sourceId: string;
+  kind: MediaKind;
+  stream: MediaStream;
+  bridge?: NativeVideoBridge;
+  fps: number;
+  resolution: { width: number; height: number };
+  mouse: boolean;
+  quality: number;
+  bitrate: number;
+}
+
 type Listener = () => void;
 
 function sameVoicePeers(a: Record<string, VoicePeerState>, b: Record<string, VoicePeerState>): boolean {
@@ -103,20 +97,7 @@ export class RoomService {
   public joinError = '';
   public nativeVideoBridge = new NativeVideoBridge();
   public audioBridge = new AudioBridge();
-  public localCaptures = new Map<
-    string,
-    {
-      sourceId: string;
-      kind: MediaKind;
-      stream: MediaStream;
-      bridge?: NativeVideoBridge;
-      fps: number;
-      resolution: { width: number; height: number };
-      mouse: boolean;
-      quality: number;
-      bitrate: number;
-    }
-  >();
+  public localCaptures = new Map<string, LocalCapture>();
   private captureTransition: Promise<void> = Promise.resolve();
 
   public chatMessages: ChatMessage[] = [];
@@ -143,26 +124,6 @@ export class RoomService {
   public voicePeers: Record<string, VoicePeerState> = {};
   private remoteVoiceStates: Record<string, { inVoice: boolean; muted: boolean; deafened: boolean }> = {};
   private voiceJoinPromise: Promise<void> | null = null;
-  public remoteControlRequests: RemoteControlRequest[] = [];
-  public remoteControlElevationRequests: RemoteControlRequest[] = [];
-  public remoteControllers: RemoteControllerInfo[] = [];
-  public remoteControlHostBusy = false;
-  public remoteControlHostPriorityEnabled = loadRemoteControlHostDefaults().hostPriorityEnabled;
-  public remoteControlElevationBlocked = false;
-  public remoteControlElevationReady = false;
-  public remoteControlGamepadDriverAvailable = true;
-  public remoteControlGamepadDriverInstallStage: 'idle' | 'downloading' | 'verifying' | 'installing' = 'idle';
-  public remoteControlGamepadDriverNeedsReboot = false;
-  public remoteControlVirtualGamepads: VirtualGamepadSlot[] = [];
-  public remoteControlViewerStates: Record<string, RemoteControlViewerState> = {};
-  public remoteCursorStates: Record<string, RemoteCursorSyncState> = {};
-  public remoteCursorImages: Record<string, RemoteCursorImageAsset> = {};
-  private hostCapturedCursorImages = new Map<
-    string,
-    { imageId: string; width: number; height: number; hotX: number; hotY: number; pngBase64: string }
-  >();
-  private peerSeenCursorImageIds = new Map<string, Set<string>>();
-  public readonly remoteControlActivity = new RemoteControlActivityTracker();
   public roomStatusText: string = t('message.e56841de8c6f');
   public connectingOverlay: ConnectingOverlayState = {
     visible: false,
@@ -178,14 +139,6 @@ export class RoomService {
   private reconnectWatchMemory = new Map<string, { ownerPeerId: string; mediaKind?: string; expiresAt: number }>();
   private roomConnectingTimeout: ReturnType<typeof setTimeout> | null = null;
   private roomTransition: Promise<void> = Promise.resolve();
-  private remoteControlMoveQueues = new Map<
-    string,
-    {
-      inFlight: boolean;
-      pending: { sessionId: string | null; event: RemoteInputEvent } | null;
-      promise?: Promise<{ accepted: boolean; hostBusy: boolean; elevationBlocked?: boolean }>;
-    }
-  >();
 
   public static getInstance(): RoomService {
     if (!RoomService.instance) {
@@ -194,7 +147,24 @@ export class RoomService {
     return RoomService.instance;
   }
 
+  /** Remote control state and actions (see `RoomRemoteControl`). */
+  public readonly remoteControl: RoomRemoteControl;
+
   constructor() {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const service = this;
+    this.remoteControl = new RoomRemoteControl({
+      get roomManager() {
+        return service.roomManager;
+      },
+      get localCaptures() {
+        return service.localCaptures;
+      },
+      get peers() {
+        return service.peers;
+      },
+      notify: () => this.notify(),
+    });
     this.initFallbackHandler();
     this.syncVoiceSnapshot();
     voiceManager.subscribe(() => {
@@ -286,17 +256,17 @@ export class RoomService {
         let dirty = false;
         if (
           typeof payload.hostPriorityEnabled === 'boolean' &&
-          payload.hostPriorityEnabled !== this.remoteControlHostPriorityEnabled
+          payload.hostPriorityEnabled !== this.remoteControl.remoteControlHostPriorityEnabled
         ) {
-          this.remoteControlHostPriorityEnabled = payload.hostPriorityEnabled;
+          this.remoteControl.remoteControlHostPriorityEnabled = payload.hostPriorityEnabled;
           dirty = true;
         }
         const elevBlocked = Boolean(payload.elevationBlocked);
-        if (elevBlocked !== this.remoteControlElevationBlocked) {
-          this.remoteControlElevationBlocked = elevBlocked;
+        if (elevBlocked !== this.remoteControl.remoteControlElevationBlocked) {
+          this.remoteControl.remoteControlElevationBlocked = elevBlocked;
           dirty = true;
         }
-        this.remoteControlHost.setHostPriorityState(
+        this.remoteControl.remoteControlHost.setHostPriorityState(
           Boolean(payload.hostBusy),
           normalizeCursorShape(payload.cursorShape),
           elevBlocked,
@@ -307,31 +277,34 @@ export class RoomService {
         'remote-control-gamepads-changed',
         ({ payload }) => {
           if (!payload) return;
-          this.remoteControlGamepadDriverAvailable = Boolean(payload.driverAvailable);
-          if (this.remoteControlGamepadDriverAvailable) {
-            this.remoteControlGamepadDriverNeedsReboot = false;
+          this.remoteControl.remoteControlGamepadDriverAvailable = Boolean(payload.driverAvailable);
+          if (this.remoteControl.remoteControlGamepadDriverAvailable) {
+            this.remoteControl.remoteControlGamepadDriverNeedsReboot = false;
           }
-          this.remoteControlVirtualGamepads = Array.isArray(payload.gamepads) ? payload.gamepads : [];
+          this.remoteControl.remoteControlVirtualGamepads = Array.isArray(payload.gamepads) ? payload.gamepads : [];
           this.notify();
         },
       ).catch(console.warn);
       void listen<{ stage?: string }>('remote-control-gamepad-driver-install', ({ payload }) => {
         const stage = payload?.stage;
         if (stage === 'idle' || stage === 'downloading' || stage === 'verifying' || stage === 'installing') {
-          if (this.remoteControlGamepadDriverInstallStage !== stage) {
-            this.remoteControlGamepadDriverInstallStage = stage;
+          if (this.remoteControl.remoteControlGamepadDriverInstallStage !== stage) {
+            this.remoteControl.remoteControlGamepadDriverInstallStage = stage;
             this.notify();
           }
         }
       }).catch(console.warn);
       void listen('remote-control-gamepad-driver-needed', () => {
-        if (!this.remoteControlGamepadDriverAvailable && this.remoteControlGamepadDriverInstallStage === 'idle') {
+        if (
+          !this.remoteControl.remoteControlGamepadDriverAvailable &&
+          this.remoteControl.remoteControlGamepadDriverInstallStage === 'idle'
+        ) {
           showToast(t('remoteControl.vigemNeededToast'), 9000, 'warning', {
             dedupeKey: 'vigem-driver-needed',
             action: {
               label: t('remoteControl.vigemInstallAction'),
               onAction: () => {
-                void this.installRemoteControlGamepadDriver();
+                void this.remoteControl.installRemoteControlGamepadDriver();
               },
             },
           });
@@ -340,13 +313,13 @@ export class RoomService {
       void invoke<{ driverAvailable: boolean; gamepads: VirtualGamepadSlot[] }>('get_remote_control_gamepads')
         .then((snap) => {
           if (!snap) return;
-          this.remoteControlGamepadDriverAvailable = Boolean(snap.driverAvailable);
-          this.remoteControlVirtualGamepads = Array.isArray(snap.gamepads) ? snap.gamepads : [];
+          this.remoteControl.remoteControlGamepadDriverAvailable = Boolean(snap.driverAvailable);
+          this.remoteControl.remoteControlVirtualGamepads = Array.isArray(snap.gamepads) ? snap.gamepads : [];
           this.notify();
         })
         .catch(() => {});
       void invoke('set_remote_control_host_priority_enabled', {
-        enabled: this.remoteControlHostPriorityEnabled,
+        enabled: this.remoteControl.remoteControlHostPriorityEnabled,
       }).catch(() => {});
       void listen<{
         imageId?: string;
@@ -367,9 +340,12 @@ export class RoomService {
         ) {
           return;
         }
-        if (this.hostCapturedCursorImages.size >= 128 && !this.hostCapturedCursorImages.has(payload.imageId)) {
-          const oldest = this.hostCapturedCursorImages.keys().next().value;
-          if (oldest) this.hostCapturedCursorImages.delete(oldest);
+        if (
+          this.remoteControl.hostCapturedCursorImages.size >= 128 &&
+          !this.remoteControl.hostCapturedCursorImages.has(payload.imageId)
+        ) {
+          const oldest = this.remoteControl.hostCapturedCursorImages.keys().next().value;
+          if (oldest) this.remoteControl.hostCapturedCursorImages.delete(oldest);
         }
         const entry = {
           imageId: payload.imageId,
@@ -379,8 +355,8 @@ export class RoomService {
           hotY: typeof payload.hotY === 'number' ? payload.hotY : 0,
           pngBase64: payload.pngBase64,
         };
-        this.hostCapturedCursorImages.set(payload.imageId, entry);
-        this.sendCursorImageToUnseenWatchers(payload.imageId);
+        this.remoteControl.hostCapturedCursorImages.set(payload.imageId, entry);
+        this.remoteControl.sendCursorImageToUnseenWatchers(payload.imageId);
       }).catch(console.warn);
       void listen<{
         sessionId?: string;
@@ -403,7 +379,7 @@ export class RoomService {
         const imageId = typeof payload.imageId === 'string' ? payload.imageId : '';
         const mouseLocked = Boolean(payload.mouseLocked);
         if (active && imageId) {
-          this.sendCursorImageToUnseenWatchers(imageId);
+          this.remoteControl.sendCursorImageToUnseenWatchers(imageId);
         }
         for (const [mediaId, capture] of this.localCaptures) {
           if (capture.kind !== 'screen') continue;
@@ -582,12 +558,12 @@ export class RoomService {
     this.joinOutcome = 'connecting';
     this.joinError = '';
     this.reconnectWatchMemory.clear();
-    this.remoteControlHost.clear();
-    this.remoteControlViewerStates = {};
-    this.remoteCursorStates = {};
-    this.remoteCursorImages = {};
-    this.hostCapturedCursorImages.clear();
-    this.peerSeenCursorImageIds.clear();
+    this.remoteControl.remoteControlHost.clear();
+    this.remoteControl.remoteControlViewerStates = {};
+    this.remoteControl.remoteCursorStates = {};
+    this.remoteControl.remoteCursorImages = {};
+    this.remoteControl.hostCapturedCursorImages.clear();
+    this.remoteControl.peerSeenCursorImageIds.clear();
     streamPointerView.clear();
     roomAppsService.reset();
     const parsed = await verifyRoomInvite(code);
@@ -794,11 +770,11 @@ export class RoomService {
         },
         onRemoteControlClient: (packet, peerId) => {
           if (this.roomManager !== manager) return;
-          this.remoteControlHost.receiveClientPacket(packet, peerId);
+          this.remoteControl.remoteControlHost.receiveClientPacket(packet, peerId);
         },
         onRemoteControlHost: (packet, broadcasterId) => {
           if (this.roomManager !== manager) return;
-          this.handleRemoteControlHostPacket(packet, broadcasterId);
+          this.remoteControl.handleRemoteControlHostPacket(packet, broadcasterId);
         },
         onAppEvent: (event, peerId) => {
           if (this.roomManager === manager) roomAppsService.receive(event, peerId);
@@ -837,7 +813,7 @@ export class RoomService {
           const restoredWatchKeys: string[] = [];
           for (const key of stateStore.activePipPeers) if (!currentKeys.has(key)) void pipService.restoreFromPip(key);
           let viewerStatePruned = false;
-          const nextViewerStates = { ...this.remoteControlViewerStates };
+          const nextViewerStates = { ...this.remoteControl.remoteControlViewerStates };
           for (const key of Object.keys(nextViewerStates)) {
             const matching = slots.find((slot) => slot.peerId === key);
             if (!matching || matching.pointerEligible === false || !matching.isStreaming) {
@@ -845,7 +821,7 @@ export class RoomService {
               viewerStatePruned = true;
             }
           }
-          if (viewerStatePruned) this.remoteControlViewerStates = nextViewerStates;
+          if (viewerStatePruned) this.remoteControl.remoteControlViewerStates = nextViewerStates;
           stateStore.set((s) => {
             s.pinnedPeerId = reconcilePinnedRoomSlot(s.pinnedPeerId, s.roomSlots, slots);
             s.roomSlots = slots;
@@ -982,9 +958,9 @@ export class RoomService {
             this.syncVoiceSnapshot();
           }
           this.fileRequests = this.fileRequests.filter((request) => request.peerId !== _peerId);
-          this.remoteControlHost.forgetPeer(_peerId);
-          this.peerSeenCursorImageIds.delete(_peerId);
-          this.pruneRemoteControlViewerByOwner(_peerId);
+          this.remoteControl.remoteControlHost.forgetPeer(_peerId);
+          this.remoteControl.peerSeenCursorImageIds.delete(_peerId);
+          this.remoteControl.pruneRemoteControlViewerByOwner(_peerId);
           this.notify();
           roomAppsService.forgetPeer(_peerId);
           this.pointerReceiver.forget(_peerId);
@@ -1001,7 +977,7 @@ export class RoomService {
             for (const [memKey, mem] of this.reconnectWatchMemory) {
               if (memKey === peerId || mem.ownerPeerId === owner) this.reconnectWatchMemory.delete(memKey);
             }
-            this.stopRemoteControlViewer(peerId);
+            this.remoteControl.stopRemoteControlViewer(peerId);
             if (stateStore.subscribedStreams.has(peerId)) {
               stateStore.set((s) => {
                 s.subscribedStreams.delete(peerId);
@@ -1022,11 +998,15 @@ export class RoomService {
           }
           const owner = streamOwner(broadcasterPeerId);
           if (owner === 'local' || owner === manager.getLocalPeerId()) {
-            this.peerSeenCursorImageIds.delete(watcherPeerId);
+            this.remoteControl.peerSeenCursorImageIds.delete(watcherPeerId);
             const slashIdx = broadcasterPeerId.indexOf('/');
             if (slashIdx >= 0)
-              this.remoteControlHost.revokeController(watcherPeerId, broadcasterPeerId.slice(slashIdx + 1), 'revoked');
-            else this.remoteControlHost.forgetPeer(watcherPeerId);
+              this.remoteControl.remoteControlHost.revokeController(
+                watcherPeerId,
+                broadcasterPeerId.slice(slashIdx + 1),
+                'revoked',
+              );
+            else this.remoteControl.remoteControlHost.forgetPeer(watcherPeerId);
           }
           soundEffects.playWatchStreamStop();
         },
@@ -1205,713 +1185,6 @@ export class RoomService {
       this.pointerReceivers.set(mediaId, receiver);
     }
     return receiver;
-  }
-
-  private remoteControlHost = new RemoteControlHostManager({
-    isHostSupported: () => isTauri() && !isMobileDevice(),
-    getScreenStream: (mediaId) => {
-      const entry =
-        this.localCaptures.get(mediaId) ??
-        (mediaId === 'default'
-          ? Array.from(this.localCaptures.values()).find((capture) => capture.kind === 'screen')
-          : undefined);
-      if (!entry || entry.kind !== 'screen') return null;
-      return { sessionId: entry.bridge?.sessionId, cursorCaptured: entry.mouse };
-    },
-    sendToPeer: (peerId, packet) => {
-      this.roomManager?.sendRemoteControlHost(packet, peerId);
-    },
-    setMonitorActive: (active) => {
-      const targetHint = active ? 'motion' : 'detail';
-      for (const capture of this.localCaptures.values()) {
-        if (capture.kind !== 'screen') continue;
-        const track = capture.stream.getVideoTracks()[0];
-        if (track && 'contentHint' in track) {
-          track.contentHint = targetHint;
-        }
-      }
-      if (!isTauri()) return;
-      if (active) {
-        void invoke('set_remote_control_host_priority_enabled', {
-          enabled: this.remoteControlHostPriorityEnabled,
-        }).catch(() => {});
-      }
-      return invoke('set_remote_control_active', { active });
-    },
-    applyInput: (controllerId, sessionId, event) => {
-      if (!isTauri()) return Promise.resolve({ accepted: false, hostBusy: false, elevationBlocked: false });
-      return this.dispatchCoalescedHostInput(controllerId, sessionId ?? null, event);
-    },
-    releaseInputs: (controllerId) => {
-      if (!isTauri()) return;
-      return invoke('release_remote_control_inputs', { controllerId: controllerId ?? null });
-    },
-    syncNativePeer: (peerId, mediaId, sessionId, authorized, mouseEnabled, keyboardEnabled, gamepadEnabled) => {
-      if (!isTauri()) return;
-      return invoke('set_remote_control_native_peer', {
-        peerId,
-        mediaId,
-        sessionId: sessionId ?? null,
-        authorized,
-        mouseEnabled,
-        keyboardEnabled,
-        gamepadEnabled,
-      });
-    },
-    ensureElevationReady: async () => {
-      if (!isTauri()) return false;
-      try {
-        const ready = await invoke<boolean>('enable_remote_control_elevation');
-        this.remoteControlElevationReady = Boolean(ready);
-        this.notify();
-        return Boolean(ready);
-      } catch (err) {
-        console.warn('[RemoteControl] enable_remote_control_elevation failed:', err);
-        return false;
-      }
-    },
-    setNativeControllerElevation: (peerId, mediaId, enabled) => {
-      if (!isTauri()) return;
-      return invoke('set_remote_control_controller_elevation', {
-        controllerId: `${peerId}:${mediaId}`,
-        enabled,
-      });
-    },
-    getDefaultPermissions: () => {
-      const defaults = loadRemoteControlHostDefaults();
-      return {
-        mouseEnabled: defaults.defaultMouseEnabled,
-        keyboardEnabled: defaults.defaultKeyboardEnabled,
-        gamepadEnabled: defaults.defaultGamepadEnabled,
-      };
-    },
-    onInputActivity: (peerId, mediaId, event) => {
-      this.remoteControlActivity.recordEvent(peerId, mediaId, event);
-    },
-    onActivityCleared: ({ peerId, mediaId, controllerKey }) => {
-      if (controllerKey) this.remoteControlActivity.clearController(controllerKey);
-      else if (peerId) this.remoteControlActivity.clearPeer(peerId);
-      else if (mediaId) this.remoteControlActivity.clearMedia(mediaId);
-      else this.remoteControlActivity.clear();
-    },
-    onChange: () => {
-      this.remoteControlRequests = this.remoteControlHost.getRequests();
-      this.remoteControlElevationRequests = this.remoteControlHost.getElevationRequests();
-      this.remoteControllers = this.remoteControlHost.getControllers();
-      this.remoteControlHostBusy = this.remoteControlHost.isHostBusy();
-      this.remoteControlElevationBlocked = this.remoteControlHost.isElevationBlocked();
-      if (isTauri() && (this.remoteControlElevationRequests.length > 0 || this.remoteControllers.length > 0)) {
-        void this.refreshRemoteControlElevationReady();
-      }
-      this.notify();
-    },
-  });
-
-  private dispatchCoalescedHostInput(
-    controllerId: string,
-    sessionId: string | null,
-    event: RemoteInputEvent,
-  ): Promise<{ accepted: boolean; hostBusy: boolean; elevationBlocked?: boolean }> {
-    let slot = this.remoteControlMoveQueues.get(controllerId);
-    if (!slot) {
-      slot = { inFlight: false, pending: null };
-      this.remoteControlMoveQueues.set(controllerId, slot);
-    }
-
-    if (event.kind !== 'mouseMove' && event.kind !== 'mouseDelta') {
-      // Clear queued absolute moves on explicit buttons/wheels/releaseAll, and clear deltas on releaseAll.
-      if (event.kind === 'releaseAll') {
-        slot.pending = null;
-      } else if (
-        (event.kind === 'mouseButton' || event.kind === 'mouseWheel') &&
-        slot.pending?.event.kind === 'mouseMove'
-      ) {
-        slot.pending = null;
-      }
-      return invoke<{ accepted: boolean; hostBusy: boolean; elevationBlocked?: boolean }>(
-        'apply_remote_control_input',
-        {
-          controllerId,
-          sessionId,
-          event,
-        },
-      ).catch((err) => {
-        console.warn('[RemoteControl] apply_remote_control_input failed:', err);
-        return { accepted: false, hostBusy: false, elevationBlocked: false };
-      });
-    }
-
-    if (slot.inFlight) {
-      if (event.kind === 'mouseDelta' && slot.pending?.event.kind === 'mouseDelta') {
-        slot.pending = {
-          sessionId,
-          event: {
-            kind: 'mouseDelta',
-            dx: slot.pending.event.dx + event.dx,
-            dy: slot.pending.event.dy + event.dy,
-          },
-        };
-      } else {
-        slot.pending = { sessionId, event };
-      }
-      return slot.promise ?? Promise.resolve({ accepted: true, hostBusy: false });
-    }
-
-    const runMove = (
-      nextSessionId: string | null,
-      nextEvent: RemoteInputEvent,
-    ): Promise<{ accepted: boolean; hostBusy: boolean; elevationBlocked?: boolean }> => {
-      slot!.inFlight = true;
-      const req = invoke<{ accepted: boolean; hostBusy: boolean; elevationBlocked?: boolean }>(
-        'apply_remote_control_input',
-        {
-          controllerId,
-          sessionId: nextSessionId,
-          event: nextEvent,
-        },
-      )
-        .catch((err) => {
-          console.warn('[RemoteControl] apply_remote_control_input move failed:', err);
-          return { accepted: false, hostBusy: false, elevationBlocked: false };
-        })
-        .finally(() => {
-          const queued = slot!.pending;
-          slot!.pending = null;
-          if (queued) {
-            void runMove(queued.sessionId, queued.event);
-          } else {
-            slot!.inFlight = false;
-            slot!.promise = undefined;
-            this.remoteControlMoveQueues.delete(controllerId);
-          }
-        });
-      slot!.promise = req;
-      return req;
-    };
-
-    return runMove(sessionId, event);
-  }
-
-  private pruneRemoteControlViewerByOwner(ownerPeerId: string): void {
-    const next = { ...this.remoteControlViewerStates };
-    let changed = false;
-    let hadActive = false;
-    for (const [key, state] of Object.entries(next)) {
-      if (state.hostPeerId === ownerPeerId) {
-        if (state.status === 'active') hadActive = true;
-        delete next[key];
-        changed = true;
-      }
-    }
-    const nextCursors = { ...this.remoteCursorStates };
-    let cursorChanged = false;
-    for (const [key, state] of Object.entries(nextCursors)) {
-      if (state.hostPeerId === ownerPeerId) {
-        delete nextCursors[key];
-        cursorChanged = true;
-      }
-    }
-    if (cursorChanged) this.remoteCursorStates = nextCursors;
-    if (hadActive) this.roomManager?.setRemoteControlLowLatency(ownerPeerId, false);
-    if (changed) this.remoteControlViewerStates = next;
-  }
-
-  private sendCursorImageToUnseenWatchers(imageId: string): void {
-    const asset = this.hostCapturedCursorImages.get(imageId);
-    if (!asset || !this.roomManager) return;
-    for (const [mediaId, capture] of this.localCaptures) {
-      if (capture.kind !== 'screen') continue;
-      const watchers = this.roomManager.getRemoteControlWatchers(mediaId);
-      for (const peerId of watchers) {
-        let seen = this.peerSeenCursorImageIds.get(peerId);
-        if (!seen) {
-          seen = new Set();
-          this.peerSeenCursorImageIds.set(peerId, seen);
-        }
-        if (seen.has(imageId)) continue;
-        seen.add(imageId);
-        this.roomManager.sendRemoteControlHost(
-          {
-            type: 'cursorImage',
-            mediaId,
-            imageId: asset.imageId,
-            width: asset.width,
-            height: asset.height,
-            hotX: asset.hotX,
-            hotY: asset.hotY,
-            pngBase64: asset.pngBase64,
-          },
-          peerId,
-        );
-      }
-    }
-  }
-
-  private handleRemoteControlHostPacket(packet: RemoteControlHostPacket, broadcasterId: string): void {
-    const slot = stateStore.roomSlots.find(
-      (candidate) =>
-        (candidate.ownerPeerId || candidate.peerId) === broadcasterId &&
-        candidate.pointerEligible !== false &&
-        (candidate.mediaId || 'default') === packet.mediaId,
-    );
-
-    if (packet.type === 'cursorImage') {
-      if (!slot || !stateStore.subscribedStreams.has(slot.peerId)) return;
-      const existing = this.remoteCursorImages[packet.imageId];
-      if (existing) return;
-      const nextImages: Record<string, RemoteCursorImageAsset> = { ...this.remoteCursorImages };
-      const keys = Object.keys(nextImages);
-      if (keys.length >= 128) {
-        delete nextImages[keys[0]];
-      }
-      nextImages[packet.imageId] = {
-        imageId: packet.imageId,
-        width: packet.width,
-        height: packet.height,
-        hotX: packet.hotX,
-        hotY: packet.hotY,
-        dataUrl: `data:image/png;base64,${packet.pngBase64}`,
-      };
-      this.remoteCursorImages = nextImages;
-      this.notify();
-      return;
-    }
-
-    if (packet.type === 'cursorSync') {
-      const targetKey = slot?.peerId;
-      if (!packet.active) {
-        let changed = false;
-        const nextCursors = { ...this.remoteCursorStates };
-        for (const [key, state] of Object.entries(nextCursors)) {
-          if (state.hostPeerId === broadcasterId && state.mediaId === packet.mediaId) {
-            delete nextCursors[key];
-            changed = true;
-          }
-        }
-        if (targetKey && nextCursors[targetKey]) {
-          delete nextCursors[targetKey];
-          changed = true;
-        }
-        if (changed) {
-          this.remoteCursorStates = nextCursors;
-          this.notify();
-        }
-        return;
-      }
-      if (!targetKey || !stateStore.subscribedStreams.has(targetKey)) return;
-      this.remoteCursorStates = {
-        ...this.remoteCursorStates,
-        [targetKey]: {
-          mediaId: packet.mediaId,
-          hostPeerId: broadcasterId,
-          active: true,
-          visible: packet.visible,
-          x: packet.x,
-          y: packet.y,
-          cursorShape: packet.cursorShape,
-          imageId: packet.imageId ?? '',
-          mouseLocked: Boolean(packet.mouseLocked),
-          hostBusy: packet.hostBusy,
-          elevationBlocked:
-            Boolean(packet.elevationBlocked) && !this.remoteControlViewerStates[targetKey]?.adminEnabled,
-          actorPeerId: packet.actorPeerId,
-          embeddedInVideo: packet.embeddedInVideo,
-          updatedAt: Date.now(),
-        },
-      };
-      this.notify();
-      return;
-    }
-
-    const existingEntry = slot
-      ? ([slot.peerId, this.remoteControlViewerStates[slot.peerId]] as const)
-      : Object.entries(this.remoteControlViewerStates).find(
-          ([, value]) => value.hostPeerId === broadcasterId && value.mediaId === packet.mediaId,
-        );
-    const slotKey = existingEntry?.[0];
-    const current = existingEntry?.[1];
-    if (!slotKey || !current) return;
-
-    if (packet.type === 'accept') {
-      if (current.status !== 'pending' && current.status !== 'active') return;
-      if (!stateStore.subscribedStreams.has(slotKey)) return;
-      const adminEnabled = Boolean(packet.adminEnabled);
-      this.remoteControlViewerStates = {
-        ...this.remoteControlViewerStates,
-        [slotKey]: {
-          ...current,
-          status: 'active',
-          mouseEnabled: packet.mouseEnabled,
-          keyboardEnabled: packet.keyboardEnabled,
-          gamepadEnabled: packet.gamepadEnabled ?? true,
-          adminEnabled,
-          adminRequestPending: false,
-          cursorCaptured: packet.cursorCaptured,
-          hostBusy: packet.hostBusy,
-          elevationBlocked: adminEnabled ? false : Boolean(packet.elevationBlocked),
-          cursorShape: packet.cursorShape,
-          fastBinary: Boolean(packet.fastBinary),
-        },
-      };
-      this.roomManager?.setRemoteControlLowLatency(current.hostPeerId, true);
-      showToast(t('remoteControl.accepted'), 2500, 'success');
-      this.notify();
-      return;
-    }
-
-    if (packet.type === 'state') {
-      if (current.status !== 'active') return;
-      const adminEnabled = Boolean(packet.adminEnabled);
-      this.remoteControlViewerStates = {
-        ...this.remoteControlViewerStates,
-        [slotKey]: {
-          ...current,
-          mouseEnabled: packet.mouseEnabled,
-          keyboardEnabled: packet.keyboardEnabled,
-          gamepadEnabled: packet.gamepadEnabled ?? current.gamepadEnabled,
-          adminEnabled,
-          adminRequestPending: adminEnabled ? false : current.adminRequestPending,
-          cursorCaptured: packet.cursorCaptured,
-          hostBusy: packet.hostBusy,
-          elevationBlocked: adminEnabled ? false : Boolean(packet.elevationBlocked),
-          cursorShape: packet.cursorShape,
-        },
-      };
-      this.notify();
-      return;
-    }
-
-    if (packet.type === 'elevationDecline') {
-      if (current.status !== 'active') return;
-      this.remoteControlViewerStates = {
-        ...this.remoteControlViewerStates,
-        [slotKey]: {
-          ...current,
-          adminEnabled: false,
-          adminRequestPending: false,
-        },
-      };
-      showToast(
-        packet.reason === 'unsupported' ? t('remoteControl.unsupportedHost') : t('remoteControl.adminDeclined'),
-        3000,
-        'info',
-      );
-      this.notify();
-      return;
-    }
-
-    if (packet.type === 'gamepadRemoved') {
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(
-          new CustomEvent('p2sharer:remote-gamepad-removed', {
-            detail: { slotPeerId: slotKey, padIndex: packet.padIndex },
-          }),
-        );
-      }
-      return;
-    }
-
-    const next = { ...this.remoteControlViewerStates };
-    delete next[slotKey];
-    this.remoteControlViewerStates = next;
-    if (current.status === 'active') {
-      this.roomManager?.setRemoteControlLowLatency(current.hostPeerId, false);
-    }
-    if (packet.type === 'decline') {
-      showToast(t('remoteControl.declined'), 3000, 'info');
-    } else if (packet.type === 'revoke') {
-      if (packet.reason === 'unsupported') showToast(t('remoteControl.unsupportedHost'), 3500, 'info');
-      else if (packet.reason !== 'stream-ended') showToast(t('remoteControl.revoked'), 3000, 'info');
-    }
-    this.notify();
-  }
-
-  public toggleRemoteControlRequest(slotPeerId: string): void {
-    const slot = stateStore.roomSlots.find((candidate) => candidate.peerId === slotPeerId);
-    if (!slot || slot.isLocal || slot.pointerEligible === false || !stateStore.subscribedStreams.has(slotPeerId))
-      return;
-    const current = this.remoteControlViewerStates[slotPeerId];
-    const mediaId = slot.mediaId || 'default';
-    const hostPeerId = streamOwner(slotPeerId);
-    if (current?.status === 'pending') {
-      const next = { ...this.remoteControlViewerStates };
-      delete next[slotPeerId];
-      this.remoteControlViewerStates = next;
-      this.roomManager?.sendRemoteControlClient({ type: 'cancel', mediaId: current.mediaId }, current.hostPeerId);
-      this.notify();
-      return;
-    }
-    if (current?.status === 'active') {
-      this.stopRemoteControlViewer(slotPeerId);
-      return;
-    }
-    if ((slot.platform ?? 'desktop') !== 'desktop') {
-      showToast(t('remoteControl.unsupportedHost'), 3500, 'info');
-      return;
-    }
-    this.remoteControlViewerStates = {
-      ...this.remoteControlViewerStates,
-      [slotPeerId]: {
-        mediaId,
-        hostPeerId,
-        status: 'pending',
-        mouseEnabled: true,
-        keyboardEnabled: true,
-        gamepadEnabled: true,
-        adminEnabled: false,
-        adminRequestPending: false,
-        cursorCaptured: true,
-        hostBusy: false,
-        elevationBlocked: false,
-        cursorShape: 'default',
-      },
-    };
-    this.roomManager?.sendRemoteControlClient({ type: 'request', mediaId }, hostPeerId);
-    this.notify();
-  }
-
-  public stopRemoteControlViewer(slotPeerId: string): void {
-    const current = this.remoteControlViewerStates[slotPeerId];
-    if (!current) return;
-    const next = { ...this.remoteControlViewerStates };
-    delete next[slotPeerId];
-    this.remoteControlViewerStates = next;
-    if (current.status === 'active') {
-      this.roomManager?.setRemoteControlLowLatency(current.hostPeerId, false);
-    }
-    this.roomManager?.sendRemoteControlClient(
-      { type: current.status === 'pending' ? 'cancel' : 'release', mediaId: current.mediaId },
-      current.hostPeerId,
-    );
-    this.notify();
-  }
-
-  public sendRemoteControlInput(slotPeerId: string, event: RemoteInputEvent): void {
-    const current = this.remoteControlViewerStates[slotPeerId];
-    if (!current || current.status !== 'active' || !stateStore.subscribedStreams.has(slotPeerId)) return;
-    if (
-      (event.kind === 'mouseMove' ||
-        event.kind === 'mouseDelta' ||
-        event.kind === 'mouseButton' ||
-        event.kind === 'mouseWheel') &&
-      !current.mouseEnabled
-    ) {
-      return;
-    }
-    if (event.kind === 'key' && !current.keyboardEnabled) {
-      return;
-    }
-    if ((event.kind === 'gamepadState' || event.kind === 'gamepadDisconnect') && !current.gamepadEnabled) {
-      return;
-    }
-    this.roomManager?.sendRemoteControlClient({ type: 'input', mediaId: current.mediaId, event }, current.hostPeerId);
-  }
-
-  public requestRemoteControlElevation(slotPeerId: string): void {
-    const current = this.remoteControlViewerStates[slotPeerId];
-    if (!current || current.status !== 'active' || current.adminEnabled || current.adminRequestPending) return;
-    if (!stateStore.subscribedStreams.has(slotPeerId)) return;
-    this.remoteControlViewerStates = {
-      ...this.remoteControlViewerStates,
-      [slotPeerId]: {
-        ...current,
-        adminRequestPending: true,
-      },
-    };
-    this.roomManager?.sendRemoteControlClient(
-      { type: 'requestElevation', mediaId: current.mediaId },
-      current.hostPeerId,
-    );
-    this.notify();
-  }
-
-  public cancelRemoteControlElevation(slotPeerId: string): void {
-    const current = this.remoteControlViewerStates[slotPeerId];
-    if (!current || current.status !== 'active' || !current.adminRequestPending) return;
-    this.remoteControlViewerStates = {
-      ...this.remoteControlViewerStates,
-      [slotPeerId]: {
-        ...current,
-        adminRequestPending: false,
-      },
-    };
-    this.roomManager?.sendRemoteControlClient(
-      { type: 'cancelElevation', mediaId: current.mediaId },
-      current.hostPeerId,
-    );
-    this.notify();
-  }
-
-  public answerRemoteControlRequest(
-    requestId: string,
-    accept: boolean,
-    permissions?: { mouseEnabled?: boolean; keyboardEnabled?: boolean; gamepadEnabled?: boolean },
-  ): void {
-    this.remoteControlHost.answerRequest(requestId, accept, permissions);
-  }
-
-  public async answerRemoteControlElevation(requestId: string, accept: boolean): Promise<boolean> {
-    return this.remoteControlHost.answerElevationRequest(requestId, accept);
-  }
-
-  public async setRemoteControllerAdminPermission(peerId: string, mediaId: string, enabled: boolean): Promise<boolean> {
-    return this.remoteControlHost.setControllerAdminPermission(peerId, mediaId, enabled);
-  }
-
-  public async refreshRemoteControlElevationReady(): Promise<boolean> {
-    if (!isTauri()) return false;
-    try {
-      const ready = await invoke<boolean>('is_remote_control_elevation_ready');
-      if (ready !== this.remoteControlElevationReady) {
-        this.remoteControlElevationReady = Boolean(ready);
-        this.notify();
-      }
-      return Boolean(ready);
-    } catch {
-      return this.remoteControlElevationReady;
-    }
-  }
-
-  public setRemoteControllerPermissions(
-    peerId: string,
-    mediaId: string,
-    patch: { mouseEnabled?: boolean; keyboardEnabled?: boolean; gamepadEnabled?: boolean },
-  ): void {
-    this.remoteControlHost.setControllerPermissions(peerId, mediaId, patch);
-  }
-
-  public revokeRemoteController(peerId: string, mediaId: string): void {
-    this.remoteControlHost.revokeController(peerId, mediaId, 'revoked');
-  }
-
-  public async setRemoteControlHostPriorityEnabled(enabled: boolean): Promise<void> {
-    this.remoteControlHostPriorityEnabled = enabled;
-    const current = loadRemoteControlHostDefaults();
-    saveRemoteControlHostDefaults({ ...current, hostPriorityEnabled: enabled });
-    this.notify();
-    if (!isTauri()) return;
-    try {
-      await invoke('set_remote_control_host_priority_enabled', { enabled });
-    } catch (err) {
-      console.warn('[RemoteControl] Failed to update host priority setting:', err);
-    }
-  }
-
-  public async recheckRemoteControlGamepadDriver(): Promise<void> {
-    if (!isTauri()) return;
-    try {
-      const snap = await invoke<{ driverAvailable: boolean; gamepads: VirtualGamepadSlot[] }>(
-        'recheck_remote_control_gamepad_driver',
-      );
-      if (snap) {
-        this.remoteControlGamepadDriverAvailable = Boolean(snap.driverAvailable);
-        if (this.remoteControlGamepadDriverAvailable) {
-          this.remoteControlGamepadDriverNeedsReboot = false;
-        }
-        this.remoteControlVirtualGamepads = Array.isArray(snap.gamepads) ? snap.gamepads : [];
-        this.notify();
-      }
-    } catch (err) {
-      console.warn('[Gamepad] Failed to probe ViGEmBus driver:', err);
-    }
-  }
-
-  public async installRemoteControlGamepadDriver(): Promise<void> {
-    if (!isTauri() || this.remoteControlGamepadDriverInstallStage !== 'idle') return;
-    this.remoteControlGamepadDriverInstallStage = 'downloading';
-    this.remoteControlGamepadDriverNeedsReboot = false;
-    this.notify();
-    try {
-      const result = await invoke<{ status: string; driverAvailable: boolean }>(
-        'install_remote_control_gamepad_driver',
-      );
-      if (result) {
-        this.remoteControlGamepadDriverAvailable = Boolean(result.driverAvailable);
-        if (result.status === 'installed' || result.status === 'already_installed') {
-          this.remoteControlGamepadDriverNeedsReboot = false;
-          showToast(t('remoteControl.vigemInstalledToast'), 3500, 'success');
-        } else if (result.status === 'reboot_required') {
-          this.remoteControlGamepadDriverNeedsReboot = true;
-          showToast(t('remoteControl.vigemRebootToast'), 6000, 'info');
-        } else if (result.status === 'cancelled') {
-          showToast(t('remoteControl.vigemInstallCancelledToast'), 3500, 'info');
-        }
-      }
-    } catch (err) {
-      console.warn('[Gamepad] Failed to install ViGEmBus driver:', err);
-      showToast(t('remoteControl.vigemInstallFailedToast'), 5000, 'error');
-    } finally {
-      this.remoteControlGamepadDriverInstallStage = 'idle';
-      this.notify();
-    }
-  }
-
-  public async reorderRemoteControlGamepads(orderedIds: string[]): Promise<void> {
-    if (!isTauri() || orderedIds.length === 0) return;
-    try {
-      await invoke('reorder_remote_control_gamepads', { orderedIds });
-    } catch (err) {
-      console.warn('[Gamepad] Failed to reorder virtual gamepads:', err);
-    }
-  }
-
-  public subscribeRemoteControlActivity(listener: () => void): () => void {
-    return this.remoteControlActivity.subscribe(listener);
-  }
-
-  public getControllerInputActivity(peerId: string, mediaId: string): ControllerInputActivity {
-    return this.remoteControlActivity.getControllerActivity(`${peerId}:${mediaId}`);
-  }
-
-  public getGamepadInputActivity(slotId: string): GamepadInputActivity {
-    return this.remoteControlActivity.getGamepadActivity(slotId);
-  }
-
-  private buildOverlayItemForController(ctrl: RemoteControllerInfo, now: number): RemoteControllerOverlayItem {
-    const peer = this.peers.find((item) => item.id === ctrl.peerId);
-    const name = peer?.username || ctrl.peerId.slice(0, 6);
-    const color = profileImages.color(ctrl.peerId) || generateUserColor(name);
-    const activity = this.remoteControlActivity.getControllerActivity(`${ctrl.peerId}:${ctrl.mediaId}`, now);
-    return {
-      peerId: ctrl.peerId,
-      name,
-      color,
-      avatarDataUrl: profileImages.url(ctrl.peerId) ?? null,
-      mouseEnabled: ctrl.mouseEnabled,
-      keyboardEnabled: ctrl.keyboardEnabled,
-      gamepadEnabled: ctrl.gamepadEnabled,
-      mouseActive: activity.mouseActive,
-      keyboardActive: activity.keyboardActive,
-      gamepadActive: activity.gamepadActive,
-      mouseSeq: activity.mouseSeq,
-      keyboardSeq: activity.keyboardSeq,
-      gamepadSeq: activity.gamepadSeq,
-    };
-  }
-
-  public getRemoteControlOverlayItemsForMedia(mediaId: string): RemoteControllerOverlayItem[] {
-    const now = Date.now();
-    return this.remoteControllers
-      .filter((ctrl) => ctrl.mediaId === mediaId || ctrl.mediaId === 'default' || mediaId === 'default')
-      .map((ctrl) => this.buildOverlayItemForController(ctrl, now));
-  }
-
-  public async disconnectRemoteControlGamepad(slot: {
-    id: string;
-    peerId: string;
-    mediaId: string;
-    padIndex: number;
-  }): Promise<void> {
-    if (!isTauri()) return;
-    try {
-      await invoke('disconnect_remote_control_gamepad', { id: slot.id });
-      this.roomManager?.sendRemoteControlHost(
-        { type: 'gamepadRemoved', mediaId: slot.mediaId, padIndex: slot.padIndex },
-        slot.peerId,
-      );
-    } catch (err) {
-      console.warn('[Gamepad] Failed to disconnect virtual gamepad:', err);
-    }
   }
 
   public refreshStreamPointerPermissions(): void {
@@ -2199,7 +1472,7 @@ export class RoomService {
     if (isTauri())
       void invoke('select_pointer_capture', { sessionId: screen?.bridge?.sessionId || null }).catch(console.warn);
     for (const [id, entry] of this.localCaptures) {
-      if (entry.kind === 'screen') this.remoteControlHost.notifyStreamUpdated(id);
+      if (entry.kind === 'screen') this.remoteControl.remoteControlHost.notifyStreamUpdated(id);
     }
     this.notify();
   }
@@ -2207,7 +1480,7 @@ export class RoomService {
   public stopTransmission(id: string, notifyManager = true) {
     const entry = this.localCaptures.get(id);
     if (!entry) return;
-    this.remoteControlHost.forgetMedia(id);
+    this.remoteControl.remoteControlHost.forgetMedia(id);
     this.pointerReceivers.get(id)?.clear();
     this.pointerReceivers.delete(id);
     this.localCaptures.delete(id);
@@ -2222,9 +1495,9 @@ export class RoomService {
   }
 
   public stopScreenSharing(): void {
-    this.remoteControlHost.clear();
-    this.hostCapturedCursorImages.clear();
-    this.peerSeenCursorImageIds.clear();
+    this.remoteControl.remoteControlHost.clear();
+    this.remoteControl.hostCapturedCursorImages.clear();
+    this.remoteControl.peerSeenCursorImageIds.clear();
     this.roomManager?.stopStream();
     for (const id of [...this.localCaptures.keys()]) this.stopTransmission(id, false);
     this.pointerReceiver.clear();
@@ -2291,17 +1564,17 @@ export class RoomService {
     this.joinOutcome = 'idle';
     this.joinError = '';
     this.reconnectWatchMemory.clear();
-    for (const viewerSlotPeerId of Object.keys(this.remoteControlViewerStates)) {
-      this.stopRemoteControlViewer(viewerSlotPeerId);
+    for (const viewerSlotPeerId of Object.keys(this.remoteControl.remoteControlViewerStates)) {
+      this.remoteControl.stopRemoteControlViewer(viewerSlotPeerId);
     }
     this.pointerReceiver.clear();
-    this.remoteControlHost.clear();
-    this.remoteControlViewerStates = {};
-    this.remoteControlElevationBlocked = false;
-    this.remoteCursorStates = {};
-    this.remoteCursorImages = {};
-    this.hostCapturedCursorImages.clear();
-    this.peerSeenCursorImageIds.clear();
+    this.remoteControl.remoteControlHost.clear();
+    this.remoteControl.remoteControlViewerStates = {};
+    this.remoteControl.remoteControlElevationBlocked = false;
+    this.remoteControl.remoteCursorStates = {};
+    this.remoteControl.remoteCursorImages = {};
+    this.remoteControl.hostCapturedCursorImages.clear();
+    this.remoteControl.peerSeenCursorImageIds.clear();
     streamPointerView.clear();
     roomAppsService.reset();
     if (this.roomConnectingTimeout) {
@@ -2728,11 +2001,11 @@ export class RoomService {
 
   public stopWatchingStream(peerId: string): void {
     this.reconnectWatchMemory.delete(peerId);
-    this.stopRemoteControlViewer(peerId);
-    if (this.remoteCursorStates[peerId]) {
-      const nextCursors = { ...this.remoteCursorStates };
+    this.remoteControl.stopRemoteControlViewer(peerId);
+    if (this.remoteControl.remoteCursorStates[peerId]) {
+      const nextCursors = { ...this.remoteControl.remoteCursorStates };
       delete nextCursors[peerId];
-      this.remoteCursorStates = nextCursors;
+      this.remoteControl.remoteCursorStates = nextCursors;
     }
     this.publishPointerView(peerId, { kind: 'state', sentAt: Date.now(), visuals: [] });
     audioContextManager.detachPeerAudio(peerId);

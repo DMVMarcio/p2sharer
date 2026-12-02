@@ -457,22 +457,22 @@ export function useRemoteControl(
     hadActiveInputRef.current = false;
     pendingMoveRef.current = null;
     clearTrailingMoveTimer();
-    roomService.sendRemoteControlInput(slotPeerId, { kind: 'releaseAll' });
+    roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'releaseAll' });
   }, [clearTrailingMoveTimer, containerRef, slotPeerId, updateHoldTracking]);
 
   const toggleRequest = useCallback(() => {
     if (!eligible) return;
-    roomService.toggleRemoteControlRequest(slotPeerId);
+    roomService.remoteControl.toggleRemoteControlRequest(slotPeerId);
   }, [eligible, slotPeerId]);
 
   const requestAdmin = useCallback(() => {
     if (!active) return;
-    roomService.requestRemoteControlElevation(slotPeerId);
+    roomService.remoteControl.requestRemoteControlElevation(slotPeerId);
   }, [active, slotPeerId]);
 
   const cancelAdmin = useCallback(() => {
     if (!active) return;
-    roomService.cancelRemoteControlElevation(slotPeerId);
+    roomService.remoteControl.cancelRemoteControlElevation(slotPeerId);
   }, [active, slotPeerId]);
 
   const exit = useCallback(() => {
@@ -484,7 +484,7 @@ export function useRemoteControl(
     setOverlayMenuOpen(false);
     setPointerInside(false);
     setOverlayHovered(false);
-    roomService.stopRemoteControlViewer(slotPeerId);
+    roomService.remoteControl.stopRemoteControlViewer(slotPeerId);
   }, [releasePointerLock, sendReleaseAll, slotPeerId]);
 
   // Frees mouse, keyboard and virtual pad and opens the overlay so the UI can be used without
@@ -627,7 +627,7 @@ export function useRemoteControl(
       const dy = Number.isFinite(payload.dy) ? Math.trunc(payload.dy) : 0;
       if (dx === 0 && dy === 0) return;
       hadActiveInputRef.current = true;
-      roomService.sendRemoteControlInput(slotPeerId, { kind: 'mouseDelta', dx, dy });
+      roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'mouseDelta', dx, dy });
       const nowPerf = performance.now();
       rawPerfRef.current.sent += 1;
       if (nowPerf - rawPerfRef.current.lastLogAt >= 10000) {
@@ -851,7 +851,7 @@ export function useRemoteControl(
       ) {
         heldKeysRef.current.add('AltLeft');
         updateHoldTracking();
-        roomService.sendRemoteControlInput(slotPeerId, {
+        roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
           kind: 'key',
           vk: 0xa4,
           code: 'AltLeft',
@@ -870,7 +870,7 @@ export function useRemoteControl(
       ) {
         heldKeysRef.current.add('ControlLeft');
         updateHoldTracking();
-        roomService.sendRemoteControlInput(slotPeerId, {
+        roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
           kind: 'key',
           vk: 0xa2,
           code: 'ControlLeft',
@@ -889,7 +889,7 @@ export function useRemoteControl(
       ) {
         heldKeysRef.current.add('ShiftLeft');
         updateHoldTracking();
-        roomService.sendRemoteControlInput(slotPeerId, {
+        roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
           kind: 'key',
           vk: 0xa0,
           code: 'ShiftLeft',
@@ -898,7 +898,7 @@ export function useRemoteControl(
         });
       } else if (!payload.shiftKey && heldKeysRef.current.delete('ShiftLeft')) {
         updateHoldTracking();
-        roomService.sendRemoteControlInput(slotPeerId, {
+        roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
           kind: 'key',
           vk: 0xa0,
           code: 'ShiftLeft',
@@ -919,7 +919,7 @@ export function useRemoteControl(
         }
       }
       hadActiveInputRef.current = true;
-      roomService.sendRemoteControlInput(slotPeerId, {
+      roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
         kind: 'key',
         vk: mapped.vk,
         code: mapped.code,
@@ -974,7 +974,7 @@ export function useRemoteControl(
       const stale = activeGamepadsBySlotPeer.get(slotPeerId);
       if (stale && stale.size > 0) {
         for (const padIndex of stale) {
-          roomService.sendRemoteControlInput(slotPeerId, { kind: 'gamepadDisconnect', padIndex });
+          roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'gamepadDisconnect', padIndex });
         }
         activeGamepadsBySlotPeer.delete(slotPeerId);
       }
@@ -999,7 +999,7 @@ export function useRemoteControl(
 
     const sendNeutralAll = () => {
       for (const padIndex of activated!) {
-        roomService.sendRemoteControlInput(slotPeerId, {
+        roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
           kind: 'gamepadState',
           padIndex,
           ...neutralState,
@@ -1010,7 +1010,7 @@ export function useRemoteControl(
     const handleGamepadDisconnected = (event: GamepadEvent) => {
       const idx = event.gamepad.index;
       if (activated!.delete(idx)) {
-        roomService.sendRemoteControlInput(slotPeerId, { kind: 'gamepadDisconnect', padIndex: idx });
+        roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'gamepadDisconnect', padIndex: idx });
       }
     };
     window.addEventListener('gamepaddisconnected', handleGamepadDisconnected);
@@ -1056,7 +1056,7 @@ export function useRemoteControl(
         const prev = lastSentByPad.get(pad.index);
         if (!prev || !sameGamepadSnapshot(prev, snap)) {
           lastSentByPad.set(pad.index, snap);
-          roomService.sendRemoteControlInput(slotPeerId, {
+          roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
             kind: 'gamepadState',
             padIndex: pad.index,
             ...snap,
@@ -1073,7 +1073,7 @@ export function useRemoteControl(
           const prev = lastSentByPad.get(KEYBOARD_GAMEPAD_PAD_INDEX);
           if (!prev || !sameGamepadSnapshot(prev, snap)) {
             lastSentByPad.set(KEYBOARD_GAMEPAD_PAD_INDEX, snap);
-            roomService.sendRemoteControlInput(slotPeerId, {
+            roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
               kind: 'gamepadState',
               padIndex: KEYBOARD_GAMEPAD_PAD_INDEX,
               ...snap,
@@ -1085,7 +1085,7 @@ export function useRemoteControl(
         if (!presentIndices.has(knownIdx)) {
           activated!.delete(knownIdx);
           lastSentByPad.delete(knownIdx);
-          roomService.sendRemoteControlInput(slotPeerId, {
+          roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
             kind: 'gamepadDisconnect',
             padIndex: knownIdx,
           });
@@ -1142,7 +1142,7 @@ export function useRemoteControl(
       lastMoveSentRef.current = now;
       hadActiveInputRef.current = true;
       perfMovesSent += 1;
-      roomService.sendRemoteControlInput(slotPeerId, { kind: 'mouseDelta', dx, dy });
+      roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'mouseDelta', dx, dy });
       maybeLogInputPerf(now);
     };
 
@@ -1160,7 +1160,7 @@ export function useRemoteControl(
       lastMoveSentRef.current = now;
       hadActiveInputRef.current = true;
       perfMovesSent += 1;
-      roomService.sendRemoteControlInput(slotPeerId, { kind: 'mouseMove', x: next.x, y: next.y });
+      roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'mouseMove', x: next.x, y: next.y });
       maybeLogInputPerf(now);
     };
 
@@ -1288,7 +1288,7 @@ export function useRemoteControl(
         lastMoveSentRef.current = now;
         hadActiveInputRef.current = true;
         perfMovesSent += 1;
-        roomService.sendRemoteControlInput(slotPeerId, { kind: 'mouseMove', x: pos.x, y: pos.y });
+        roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'mouseMove', x: pos.x, y: pos.y });
         maybeLogInputPerf(now);
       } else {
         pendingMoveRef.current = pos;
@@ -1333,7 +1333,7 @@ export function useRemoteControl(
       heldButtonsRef.current.add(button);
       updateHoldTracking();
       hadActiveInputRef.current = true;
-      roomService.sendRemoteControlInput(slotPeerId, {
+      roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
         kind: 'mouseButton',
         button,
         down: true,
@@ -1382,7 +1382,7 @@ export function useRemoteControl(
       event.stopPropagation();
       flushPendingMove();
       hadActiveInputRef.current = true;
-      roomService.sendRemoteControlInput(slotPeerId, {
+      roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
         kind: 'mouseButton',
         button,
         down: false,
@@ -1410,7 +1410,7 @@ export function useRemoteControl(
       if (hostBusyRef.current || !mouseEnabledRef.current) return;
       const multiplier = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? 400 : 1;
       hadActiveInputRef.current = true;
-      roomService.sendRemoteControlInput(slotPeerId, {
+      roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
         kind: 'mouseWheel',
         deltaX: event.deltaX * multiplier,
         deltaY: event.deltaY * multiplier,
@@ -1531,7 +1531,7 @@ export function useRemoteControl(
         }
       }
       hadActiveInputRef.current = true;
-      roomService.sendRemoteControlInput(slotPeerId, {
+      roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
         kind: 'key',
         code: mapped.code,
         key: mapped.key,

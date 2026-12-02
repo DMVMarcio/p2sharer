@@ -1,14 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Gamepad2,
-  GripVertical,
-  MonitorCog,
-  Trash2,
-  UserX,
-} from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, Gamepad2, GripVertical, MonitorCog, Trash2, UserX } from 'lucide-react';
 import { moveOrderedItem } from '../../core/ordered_items';
 import { generateUserColor } from '../../p2p/room_identity';
 import { useLocale } from '../../hooks/useLocale';
@@ -48,20 +39,14 @@ export const RemoteControlManagerModal: React.FC = () => {
     disconnectRemoteControlGamepad,
   } = useRoom();
   const [adminPendingKeys, setAdminPendingKeys] = useState<Record<string, boolean>>({});
-  const showElevationBanner =
-    remoteControlElevationBlocked && remoteControllers.some((ctrl) => !ctrl.adminEnabled);
+  const showElevationBanner = remoteControlElevationBlocked && remoteControllers.some((ctrl) => !ctrl.adminEnabled);
 
   const [activeTab, setActiveTab] = useState<'controllers' | 'gamepads'>('controllers');
   const [, setActivityTick] = useState(0);
 
-  useEffect(
-    () => roomService.subscribeRemoteControlActivity?.(() => setActivityTick((n) => n + 1)),
-    [],
-  );
+  useEffect(() => roomService.remoteControl.subscribeRemoteControlActivity?.(() => setActivityTick((n) => n + 1)), []);
 
-  const sortedGamepadIds = [...remoteControlVirtualGamepads]
-    .sort((a, b) => a.order - b.order)
-    .map((slot) => slot.id);
+  const sortedGamepadIds = [...remoteControlVirtualGamepads].sort((a, b) => a.order - b.order).map((slot) => slot.id);
 
   const commitGamepadOrder = (nextIds: string[]) => {
     void reorderRemoteControlGamepads(nextIds);
@@ -130,9 +115,7 @@ export const RemoteControlManagerModal: React.FC = () => {
             )}
 
             {remoteControlHostBusy && remoteControlHostPriorityEnabled && (
-              <div className="remote-control-manager-banner">
-                {t('remoteControl.hostPriorityBanner')}
-              </div>
+              <div className="remote-control-manager-banner">{t('remoteControl.hostPriorityBanner')}</div>
             )}
 
             <label className="remote-control-priority-setting">
@@ -171,14 +154,17 @@ export const RemoteControlManagerModal: React.FC = () => {
                   return (
                     <div key={`${ctrl.peerId}:${ctrl.mediaId}`} className="remote-control-controller-row">
                       <div className="remote-control-controller-identity">
-                        <ProfileAvatar peerId={ctrl.peerId} name={name} color={color} className="participant-item-avatar" />
+                        <ProfileAvatar
+                          peerId={ctrl.peerId}
+                          name={name}
+                          color={color}
+                          className="participant-item-avatar"
+                        />
                         <div className="remote-control-controller-meta">
                           <span className="remote-control-controller-name">
                             <Nickname name={name} peerId={ctrl.peerId} />
                           </span>
-                          {screenLabel && (
-                            <small className="remote-control-controller-screen">{screenLabel}</small>
-                          )}
+                          {screenLabel && <small className="remote-control-controller-screen">{screenLabel}</small>}
                         </div>
                       </div>
 
@@ -189,7 +175,7 @@ export const RemoteControlManagerModal: React.FC = () => {
                           gamepadEnabled={ctrl.gamepadEnabled}
                           adminEnabled={Boolean(ctrl.adminEnabled)}
                           adminDisabled={Boolean(adminPendingKeys[`${ctrl.peerId}:${ctrl.mediaId}`])}
-                          activity={roomService.getControllerInputActivity?.(ctrl.peerId, ctrl.mediaId)}
+                          activity={roomService.remoteControl.getControllerInputActivity?.(ctrl.peerId, ctrl.mediaId)}
                           subjectName={name}
                           onToggle={(key, nextVal) =>
                             setRemoteControllerPermissions(ctrl.peerId, ctrl.mediaId, {
@@ -235,25 +221,25 @@ export const RemoteControlManagerModal: React.FC = () => {
           />
         ) : (
           <>
-                <p className="remote-control-gamepads-hint">{t('remoteControl.gamepadsHint')}</p>
+            <p className="remote-control-gamepads-hint">{t('remoteControl.gamepadsHint')}</p>
 
-                {orderedGamepads.length === 0 ? (
-                  <div className="remote-control-manager-empty">
-                    <Gamepad2 size={28} strokeWidth={1.5} aria-hidden="true" />
-                    <p>{t('remoteControl.noGamepads')}</p>
-                  </div>
-                ) : (
-                  <div
-                    className={`remote-control-gamepad-list ${sortable.draggingId ? 'is-sorting' : ''}`}
-                    ref={sortable.gridRef}
-                  >
+            {orderedGamepads.length === 0 ? (
+              <div className="remote-control-manager-empty">
+                <Gamepad2 size={28} strokeWidth={1.5} aria-hidden="true" />
+                <p>{t('remoteControl.noGamepads')}</p>
+              </div>
+            ) : (
+              <div
+                className={`remote-control-gamepad-list ${sortable.draggingId ? 'is-sorting' : ''}`}
+                ref={sortable.gridRef}
+              >
                 {orderedGamepads.map((slot, index) => {
                   const peer = peers.find((item) => item.id === slot.peerId);
                   const name = peer?.username || slot.peerId.slice(0, 6);
                   const color = generateUserColor(name);
                   const playerNumber = (slot.xinputSlot ?? index) + 1;
                   const ids = orderedGamepads.map((entry) => entry.id);
-                  const padActivity = roomService.getGamepadInputActivity?.(slot.id);
+                  const padActivity = roomService.remoteControl.getGamepadInputActivity?.(slot.id);
                   const padFlashClass = padActivity?.active
                     ? `is-input-active ${padActivity.seq % 2 === 0 ? 'flash-a' : 'flash-b'}`
                     : '';
@@ -281,7 +267,12 @@ export const RemoteControlManagerModal: React.FC = () => {
                       </span>
 
                       <div className="remote-control-controller-identity remote-control-gamepad-owner">
-                        <ProfileAvatar peerId={slot.peerId} name={name} color={color} className="participant-item-avatar" />
+                        <ProfileAvatar
+                          peerId={slot.peerId}
+                          name={name}
+                          color={color}
+                          className="participant-item-avatar"
+                        />
                         <div className="remote-control-controller-meta">
                           <span className="remote-control-controller-name">
                             <Nickname name={name} peerId={slot.peerId} />

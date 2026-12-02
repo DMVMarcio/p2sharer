@@ -458,7 +458,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
 
   useEffect(() => {
     if (localControllers.length === 0) return;
-    return roomService.subscribeRemoteControlActivity?.(() => setLocalActivityTick((n) => n + 1));
+    return roomService.remoteControl.subscribeRemoteControlActivity?.(() => setLocalActivityTick((n) => n + 1));
   }, [localControllers.length]);
 
   const layoutActions = useRoomCardLayoutActions();
@@ -947,7 +947,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       {slot.isLocal && slot.isStreaming && localControllers.length > 0 && !inTray && !isPipActive && (
         <RemoteControlOverlayHud
           compact
-          items={roomService.getRemoteControlOverlayItemsForMedia?.(slot.mediaId || 'default') ?? []}
+          items={roomService.remoteControl.getRemoteControlOverlayItemsForMedia?.(slot.mediaId || 'default') ?? []}
         />
       )}
 

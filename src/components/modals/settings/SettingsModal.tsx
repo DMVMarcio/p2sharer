@@ -352,7 +352,7 @@ export const SettingsModal: React.FC = () => {
     });
 
     saveRemoteControlHostDefaults(rcDefaults);
-    void roomService.setRemoteControlHostPriorityEnabled(rcDefaults.hostPriorityEnabled);
+    void roomService.remoteControl.setRemoteControlHostPriorityEnabled(rcDefaults.hostPriorityEnabled);
     saveInputBindings(inputBindingsDraft);
 
     // Save TURN
