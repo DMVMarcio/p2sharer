@@ -7,9 +7,6 @@ import {
   streamPointerVideoRect,
 } from '../../core/stream/stream_pointer.ts';
 import {
-  hasMeaningfulGamepadInput,
-  readGamepadSnapshotState,
-  type GamepadSnapshotState,
   type RemoteControlStatus,
   type RemoteControlViewerState,
   type RemoteCursorImageAsset,
@@ -20,16 +17,21 @@ import {
 import {
   loadInputBindings,
   matchesShortcut,
-  resolveGamepadProfile,
   resolveKeyRemapping,
   subscribeInputBindings,
 } from '../../core/ui/input_bindings.ts';
-import { isNeutralKeyboardGamepadState } from '../../core/ui/keyboard_gamepad.ts';
-import { KEYBOARD_GAMEPAD_PAD_INDEX } from '../../core/ui/keyboard_gamepad_config.ts';
 import { invoke } from '../../platform/commands.ts';
 import { logDiagnostic } from '../../core/logger.ts';
 import { roomService } from '../../services/room_service.ts';
 import { useKeyboardGamepad } from './useKeyboardGamepad.ts';
+import { useRemoteGamepadForwarding } from './useRemoteGamepadForwarding.ts';
+import { persistedImmersiveByPeer, updateImmersiveHookClaimant } from '../../services/remote_control_immersive.ts';
+import {
+  isEditableTarget,
+  isLocalDialogOpen,
+  isTextInputElement,
+  isVideoInteractionTarget,
+} from '../../core/stream/remote_control_targets.ts';
 
 interface ImmersiveKeyPayload {
   vk: number;
@@ -39,37 +41,6 @@ interface ImmersiveKeyPayload {
   ctrlKey?: boolean;
   altKey?: boolean;
   shiftKey?: boolean;
-}
-
-const persistedImmersiveByPeer = new Map<string, boolean>();
-const immersiveHookClaimants = new Map<string, { hoverActive: boolean }>();
-const activeGamepadsBySlotPeer = new Map<string, Set<number>>();
-let lastImmersiveSync: { enabled: boolean; hoverActive: boolean } | null = null;
-let immersiveSyncQueue: Promise<void> = Promise.resolve();
-
-function queueImmersiveHookSync(enabled: boolean, hoverActive: boolean): void {
-  immersiveSyncQueue = immersiveSyncQueue
-    .then(() => invoke('set_remote_control_immersive', { enabled, hoverActive }))
-    .then(() => undefined)
-    .catch(() => {});
-}
-
-function updateImmersiveHookClaimant(claimantId: string, live: boolean, hoverActive: boolean): void {
-  if (live) {
-    immersiveHookClaimants.set(claimantId, { hoverActive });
-  } else {
-    immersiveHookClaimants.delete(claimantId);
-  }
-  let anyEnabled = false;
-  let anyHover = false;
-  for (const entry of immersiveHookClaimants.values()) {
-    anyEnabled = true;
-    if (entry.hoverActive) anyHover = true;
-  }
-  if (!lastImmersiveSync || lastImmersiveSync.enabled !== anyEnabled || lastImmersiveSync.hoverActive !== anyHover) {
-    lastImmersiveSync = { enabled: anyEnabled, hoverActive: anyHover };
-    queueImmersiveHookSync(anyEnabled, anyHover);
-  }
 }
 
 interface RawMouseDeltaPayload {
@@ -118,18 +89,6 @@ export interface OverlayMenuRequest {
   seq: number;
 }
 
-function sameGamepadSnapshot(a: GamepadSnapshotState, b: GamepadSnapshotState): boolean {
-  return (
-    a.buttons === b.buttons &&
-    a.leftTrigger === b.leftTrigger &&
-    a.rightTrigger === b.rightTrigger &&
-    a.thumbLx === b.thumbLx &&
-    a.thumbLy === b.thumbLy &&
-    a.thumbRx === b.thumbRx &&
-    a.thumbRy === b.thumbRy
-  );
-}
-
 const MOUSE_BUTTON_MAP: Record<number, RemoteMouseButton> = {
   0: 'left',
   1: 'middle',
@@ -141,36 +100,6 @@ const MOUSE_BUTTON_MAP: Record<number, RemoteMouseButton> = {
 // Minimal spacing avoids flooding sub-4ms USB bursts while dispatching initial
 // and per-frame moves with zero artificial 22ms timer hold.
 const MIN_MOVE_INTERVAL_MS = 4;
-
-function isVideoInteractionTarget(target: EventTarget | null, container: HTMLElement | null): boolean {
-  if (!(target instanceof Element) || !container) return false;
-  if (!container.contains(target)) return false;
-  return !target.closest(
-    '.remote-control-floating-overlay, .remote-control-elevation-banner, .modal-backdrop, .modal-overlay, .chat-file-toasts',
-  );
-}
-
-function isLocalDialogOpen(): boolean {
-  return typeof document !== 'undefined' && Boolean(document.querySelector('.modal-overlay, [aria-modal="true"]'));
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  return Boolean(
-    target.closest(
-      'input, textarea, select, [contenteditable="true"], .remote-control-floating-overlay, .remote-control-elevation-banner',
-    ),
-  );
-}
-
-function isTextInputElement(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  return Boolean(
-    target.closest(
-      'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"]',
-    ),
-  );
-}
 
 export function useRemoteControl(
   containerRef: RefObject<HTMLElement | null>,
@@ -841,61 +770,33 @@ export function useRemoteControl(
           return;
         }
       }
-      if (
-        payload.down &&
-        payload.altKey &&
-        !heldKeysRef.current.has('AltLeft') &&
-        !heldKeysRef.current.has('AltRight') &&
-        payload.code !== 'AltLeft' &&
-        payload.code !== 'AltRight'
-      ) {
-        heldKeysRef.current.add('AltLeft');
+      // The hook reports modifier state with each key; press the left modifier on the host when
+      // it is not held yet, and release Shift once it is no longer reported.
+      const pressModifier = (
+        left: string,
+        right: string,
+        vk: number,
+        key: string,
+        flags: { altKey?: true; ctrlKey?: true },
+      ) => {
+        if (heldKeysRef.current.has(left) || heldKeysRef.current.has(right)) return;
+        if (payload.code === left || payload.code === right) return;
+        heldKeysRef.current.add(left);
         updateHoldTracking();
         roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
           kind: 'key',
-          vk: 0xa4,
-          code: 'AltLeft',
-          key: 'Alt',
+          vk,
+          code: left,
+          key,
           down: true,
-          altKey: true,
+          ...flags,
         });
-      }
-      if (
-        payload.down &&
-        payload.ctrlKey &&
-        !heldKeysRef.current.has('ControlLeft') &&
-        !heldKeysRef.current.has('ControlRight') &&
-        payload.code !== 'ControlLeft' &&
-        payload.code !== 'ControlRight'
-      ) {
-        heldKeysRef.current.add('ControlLeft');
-        updateHoldTracking();
-        roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
-          kind: 'key',
-          vk: 0xa2,
-          code: 'ControlLeft',
-          key: 'Control',
-          down: true,
-          ctrlKey: true,
-        });
-      }
-      if (
-        payload.down &&
-        payload.shiftKey &&
-        !heldKeysRef.current.has('ShiftLeft') &&
-        !heldKeysRef.current.has('ShiftRight') &&
-        payload.code !== 'ShiftLeft' &&
-        payload.code !== 'ShiftRight'
-      ) {
-        heldKeysRef.current.add('ShiftLeft');
-        updateHoldTracking();
-        roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
-          kind: 'key',
-          vk: 0xa0,
-          code: 'ShiftLeft',
-          key: 'Shift',
-          down: true,
-        });
+      };
+      if (payload.down && payload.altKey) pressModifier('AltLeft', 'AltRight', 0xa4, 'Alt', { altKey: true });
+      if (payload.down && payload.ctrlKey)
+        pressModifier('ControlLeft', 'ControlRight', 0xa2, 'Control', { ctrlKey: true });
+      if (payload.down && payload.shiftKey) {
+        pressModifier('ShiftLeft', 'ShiftRight', 0xa0, 'Shift', {});
       } else if (!payload.shiftKey && heldKeysRef.current.delete('ShiftLeft')) {
         updateHoldTracking();
         roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
@@ -968,140 +869,17 @@ export function useRemoteControl(
     }
   }, [hasActiveHold, hoverArmed, immersive, keyboardPadTranslatorRef, overlayHovered, pointerInside, windowFocused]);
 
-  // Gamepad forwarding: independent of host mouse/keyboard priority, lazy-plugged on first real input.
-  useEffect(() => {
-    if (!active || !gamepadEnabled) {
-      const stale = activeGamepadsBySlotPeer.get(slotPeerId);
-      if (stale && stale.size > 0) {
-        for (const padIndex of stale) {
-          roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'gamepadDisconnect', padIndex });
-        }
-        activeGamepadsBySlotPeer.delete(slotPeerId);
-      }
-      return;
-    }
-
-    let activated = activeGamepadsBySlotPeer.get(slotPeerId);
-    if (!activated) {
-      activated = new Set<number>();
-      activeGamepadsBySlotPeer.set(slotPeerId, activated);
-    }
-
-    const neutralState: GamepadSnapshotState = {
-      buttons: 0,
-      leftTrigger: 0,
-      rightTrigger: 0,
-      thumbLx: 0,
-      thumbLy: 0,
-      thumbRx: 0,
-      thumbRy: 0,
-    };
-
-    const sendNeutralAll = () => {
-      for (const padIndex of activated!) {
-        roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
-          kind: 'gamepadState',
-          padIndex,
-          ...neutralState,
-        });
-      }
-    };
-
-    const handleGamepadDisconnected = (event: GamepadEvent) => {
-      const idx = event.gamepad.index;
-      if (activated!.delete(idx)) {
-        roomService.remoteControl.sendRemoteControlInput(slotPeerId, { kind: 'gamepadDisconnect', padIndex: idx });
-      }
-    };
-    window.addEventListener('gamepaddisconnected', handleGamepadDisconnected);
-
-    if (!windowFocused || textInputFocused || overlayMenuOpen) {
-      // Key-up events are lost while unfocused, so the virtual pad starts clean on return.
-      keyboardPadTranslatorRef.current.reset();
-      sendNeutralAll();
-      return () => {
-        window.removeEventListener('gamepaddisconnected', handleGamepadDisconnected);
-      };
-    }
-
-    const lastSentByPad = new Map<number, GamepadSnapshotState>();
-    const handleRemoteGamepadRemoved = (event: Event) => {
-      const detail = (event as CustomEvent<{ slotPeerId?: string; padIndex?: number }>).detail;
-      if (!detail || detail.slotPeerId !== slotPeerId || typeof detail.padIndex !== 'number') {
-        return;
-      }
-      activated!.delete(detail.padIndex);
-      lastSentByPad.delete(detail.padIndex);
-    };
-    window.addEventListener('p2sharer:remote-gamepad-removed', handleRemoteGamepadRemoved);
-    let rafId: number | null = null;
-    let disposed = false;
-
-    const poll = () => {
-      if (disposed) return;
-      const pads =
-        typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
-      const bindingsConfig = inputBindingsRef.current;
-      const presentIndices = new Set<number>();
-      for (let i = 0; i < pads.length; i += 1) {
-        const pad = pads[i];
-        if (!pad || !pad.connected) continue;
-        presentIndices.add(pad.index);
-        const profile = resolveGamepadProfile(bindingsConfig, pad);
-        if (!activated!.has(pad.index)) {
-          if (!hasMeaningfulGamepadInput(pad, profile)) continue;
-          activated!.add(pad.index);
-        }
-        const snap = readGamepadSnapshotState(pad, profile);
-        const prev = lastSentByPad.get(pad.index);
-        if (!prev || !sameGamepadSnapshot(prev, snap)) {
-          lastSentByPad.set(pad.index, snap);
-          roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
-            kind: 'gamepadState',
-            padIndex: pad.index,
-            ...snap,
-          });
-        }
-      }
-      // The keyboard pad is a separate controller, so it plugs in beside any physical pad and
-      // stays plugged while enabled; switching it off unplugs it through the loop below.
-      if (keyboardPadActiveRef.current) {
-        const snap = keyboardPadTranslatorRef.current.snapshot(performance.now());
-        if (activated!.has(KEYBOARD_GAMEPAD_PAD_INDEX) || !isNeutralKeyboardGamepadState(snap)) {
-          activated!.add(KEYBOARD_GAMEPAD_PAD_INDEX);
-          presentIndices.add(KEYBOARD_GAMEPAD_PAD_INDEX);
-          const prev = lastSentByPad.get(KEYBOARD_GAMEPAD_PAD_INDEX);
-          if (!prev || !sameGamepadSnapshot(prev, snap)) {
-            lastSentByPad.set(KEYBOARD_GAMEPAD_PAD_INDEX, snap);
-            roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
-              kind: 'gamepadState',
-              padIndex: KEYBOARD_GAMEPAD_PAD_INDEX,
-              ...snap,
-            });
-          }
-        }
-      }
-      for (const knownIdx of [...activated!]) {
-        if (!presentIndices.has(knownIdx)) {
-          activated!.delete(knownIdx);
-          lastSentByPad.delete(knownIdx);
-          roomService.remoteControl.sendRemoteControlInput(slotPeerId, {
-            kind: 'gamepadDisconnect',
-            padIndex: knownIdx,
-          });
-        }
-      }
-      rafId = window.requestAnimationFrame(poll);
-    };
-
-    rafId = window.requestAnimationFrame(poll);
-    return () => {
-      disposed = true;
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('gamepaddisconnected', handleGamepadDisconnected);
-      window.removeEventListener('p2sharer:remote-gamepad-removed', handleRemoteGamepadRemoved);
-    };
-  }, [active, gamepadEnabled, overlayMenuOpen, slotPeerId, textInputFocused, windowFocused]);
+  useRemoteGamepadForwarding({
+    slotPeerId,
+    active,
+    gamepadEnabled,
+    windowFocused,
+    textInputFocused,
+    overlayMenuOpen,
+    keyboardPadActiveRef,
+    keyboardPadTranslatorRef,
+    inputBindingsRef,
+  });
 
   // Pointer + keyboard forwarding over the watched video area.
   useEffect(() => {
