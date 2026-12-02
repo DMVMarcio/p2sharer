@@ -1,4 +1,3 @@
-import { normalizeNicknameStyle, type NicknameStyle } from '../core/profile/nickname_style.ts';
 import { stateStore } from '../core/state_store.ts';
 import { logDiagnostic } from '../core/logger.ts';
 import { ProfileTransfer } from './profile_transfer.ts';
@@ -49,6 +48,7 @@ import { RoomAdministration } from './room_administration.ts';
 import { RoomAdmissionProtocol, type AdmissionPacket, type AuthorityPacket } from './room_admission.ts';
 import { RoomPeerVerification, type IdentityPacket, type PreviewPacket } from './room_peer_verification.ts';
 import { RoomMesh, type MeshRelayPacket, type PeerExchangeItem } from './room_mesh.ts';
+import { RoomPresence, type PresencePacket } from './room_presence.ts';
 import { RoomStreamWatchController, type WatchStatusPayload } from './room_stream_watch.ts';
 import { RoomAuthority } from '../core/room/room_authority.ts';
 import { compareRoomInvites, formatRoomInvite, parseRoomInvite } from '../core/room/room_invite.ts';
@@ -56,7 +56,6 @@ import { verifyRoomInvite } from '../core/room/room_invite_validation.ts';
 import { savedRoomCustomName, savedRooms, type SavedRoom } from '../core/room/saved_rooms.ts';
 import type {
   ActiveStreamInfo,
-  AppPlatform,
   ChatMessage,
   PeerInfo,
   PeerStatsInfo,
@@ -335,7 +334,7 @@ export class GroupRoomManager {
     getPeerTracker: () => this.peerTracker,
     getUsername: () => this.username,
     getLocalNicknameStyle: () => stateStore.nicknameStyle,
-    getPeerNicknameStyle: (peerId) => this.peerNicknameStyles.get(peerId),
+    getPeerNicknameStyle: (peerId) => this.presence.peerNicknameStyles.get(peerId),
     hasLocalStream: () => Boolean(this.outgoing.stream),
     isLocalMedia: (mediaId) => this.outgoing.entries.has(mediaId),
     remoteHasMedia: (owner, mediaId) => this.incoming.hasMedia(owner, mediaId),
@@ -366,9 +365,6 @@ export class GroupRoomManager {
   });
   private fileAction: any = null;
   private profileAction: any = null;
-  private peerNicknameStyles = new Map<string, NicknameStyle>();
-  private peerVideoCodecs = new Map<string, string[]>();
-  private peerTransports = new Map<string, Set<string>>();
   private profileTransfer: ProfileTransfer | null = null;
   private bannerAction: any = null;
   private bannerTransfer: ProfileTransfer | null = null;
@@ -407,11 +403,11 @@ export class GroupRoomManager {
 
   /** Whether the peer announced it can receive chat files over Iroh QUIC. */
   public peerSupportsIrohFiles(peerId: string): boolean {
-    return this.peerTransports.get(peerId)?.has(IROH_FILE_CAPABILITY) ?? false;
+    return this.presence.peerTransports.get(peerId)?.has(IROH_FILE_CAPABILITY) ?? false;
   }
 
   public getPeerVideoReceiveCodecs(): (readonly string[] | undefined)[] {
-    return [...this.admittedTargets()].map((id) => this.peerVideoCodecs.get(id));
+    return [...this.admittedTargets()].map((id) => this.presence.peerVideoCodecs.get(id));
   }
 
   public refreshProfile(): void {
@@ -572,6 +568,7 @@ export class GroupRoomManager {
   private readonly admission: RoomAdmissionProtocol;
   private readonly verification: RoomPeerVerification;
   private readonly mesh: RoomMesh;
+  private readonly presence: RoomPresence;
   private lastAuthoritySummary = 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private identityAction: any = null;
@@ -621,10 +618,6 @@ export class GroupRoomManager {
   private lastPeersHash: string = '';
   private lastBroadcasterStreamIds: Map<string, string> = new Map();
   private lastStreamRecoveryRequests: Map<string, number> = new Map();
-  private announcedPeerNames: Map<string, string> = new Map();
-  private initialRosterReceived: boolean = false;
-  private existingAtJoinIds: Set<string> = new Set();
-  private pendingJoinNotices: Map<string, PeerInfo> = new Map();
   private lastRumorReannounceTime: number = 0;
   private signalingTopic: string = '';
   private rtcConfig: RTCConfiguration | null = null;
@@ -782,7 +775,7 @@ export class GroupRoomManager {
       get admissionAction() {
         return manager.admissionAction;
       },
-      hasAnnounced: (peerId) => this.announcedPeerNames.has(peerId),
+      hasAnnounced: (peerId) => this.presence.announcedPeerNames.has(peerId),
       isRoomAdmin: () => this.isRoomAdmin(),
       isPeerAdmin: (peerId) => this.isPeerAdmin(peerId),
       isLivePeerTarget: (peerId) => this.isLivePeerTarget(peerId),
@@ -794,6 +787,53 @@ export class GroupRoomManager {
       markShortLookupReady: () => {
         this.shortLookupReady = true;
       },
+      notifyPeersUpdate: () => this.notifyPeersUpdate(),
+      notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
+    });
+    this.presence = new RoomPresence(this.session, {
+      get previewOnly() {
+        return manager.previewOnly;
+      },
+      get isCreator() {
+        return manager.isCreator;
+      },
+      get initialJoinComplete() {
+        return manager.initialJoinComplete;
+      },
+      get peerTracker() {
+        return manager.peerTracker;
+      },
+      get callbacks() {
+        return manager.callbacks;
+      },
+      get historyAction() {
+        return manager.historyAction;
+      },
+      get presenceAction() {
+        return manager.presenceAction;
+      },
+      get pexAction() {
+        return manager.pexAction;
+      },
+      buildPresencePayload: () => this.buildPresencePayload(),
+      getPeersPayload: () => this.getPeersPayload(),
+      admittedTargets: () => this.admittedTargets(),
+      isLivePeerTarget: (peerId) => this.isLivePeerTarget(peerId),
+      publishMediaManifest: (target) => this.publishMediaManifest(target),
+      syncVoiceWithPeer: (peerId) => this.syncVoiceWithPeer(peerId),
+      hasLocalStream: () => Boolean(this.outgoing.stream),
+      hasRemoteStream: (peerId) => this.incoming.streams.has(peerId),
+      dropRemoteStream: (peerId) => {
+        this.incoming.streams.delete(peerId);
+      },
+      sendStreamToPeer: (peerId) => this.sendStreamToPeer(peerId),
+      requestStreamFromPeer: (peerId) => this.requestStreamFromPeer(peerId),
+      endWatches: (broadcasterId) => this.streamWatch.cleanup(broadcasterId),
+      applyWatchSnapshot: (peerId, watching, revision) => this.streamWatch.applySnapshot(peerId, watching, revision),
+      forgetIndirect: (peerId) => {
+        this.mesh.indirectPeerReports.delete(peerId);
+      },
+      reportConnectedStatus: () => this.reportConnectedStatus(),
       notifyPeersUpdate: () => this.notifyPeersUpdate(),
       notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
     });
@@ -823,7 +863,7 @@ export class GroupRoomManager {
         return manager.meshRelayAction;
       },
       hasLocalStream: () => Boolean(this.outgoing.stream),
-      hasAnnounced: (peerId) => this.announcedPeerNames.has(peerId),
+      hasAnnounced: (peerId) => this.presence.announcedPeerNames.has(peerId),
       isLivePeerTarget: (peerId) => this.isLivePeerTarget(peerId),
       sendStreamToPeer: (peerId, recovery) => this.sendStreamToPeer(peerId, recovery),
       handleRelayedAction: (action, payload, origin, via) => this.handleRelayedAction(action, payload, origin, via),
@@ -1158,14 +1198,6 @@ export class GroupRoomManager {
     return this.session.roles.hasAdminGrant(key);
   }
 
-  private reportPeerJoined(peer: PeerInfo): void {
-    if (!this.isCreator && !this.initialRosterReceived) {
-      this.pendingJoinNotices.set(peer.id, peer);
-      return;
-    }
-    this.callbacks?.onPeerJoined?.(peer, !this.isCreator && this.existingAtJoinIds.has(peer.id));
-  }
-
   private getPeersPayload(): PeerExchangeItem[] {
     const list: PeerExchangeItem[] = [
       {
@@ -1200,6 +1232,15 @@ export class GroupRoomManager {
     });
 
     return list;
+  }
+
+  /** Reports a working room connection, naming the relay or the active signaling transport. */
+  private reportConnectedStatus(): void {
+    this.callbacks?.onStatusChange(
+      this.turnConfig?.forceRelay
+        ? 'P2P (Relay Seguro)'
+        : `P2P Conectado (${signalingManager.getActiveTransport().toUpperCase()})`,
+    );
   }
 
   private isLivePeerTarget(peerId: string): boolean {
@@ -1564,9 +1605,9 @@ export class GroupRoomManager {
     // Replacing the Trystero room closes its old WebRTC channels. Old-room
     // onPeerLeave callbacks are ignored, so explicitly retire those edges.
     Array.from(this.peerTracker.directConnectedPeers).forEach((peerId) => this.removePeer(peerId));
-    this.initialRosterReceived = false;
-    this.existingAtJoinIds.clear();
-    this.pendingJoinNotices.clear();
+    this.presence.initialRosterReceived = false;
+    this.presence.existingAtJoinIds.clear();
+    this.presence.pendingJoinNotices.clear();
     this.setupRoomInstance();
 
     // Re-announce presence and PEX
@@ -1591,7 +1632,7 @@ export class GroupRoomManager {
 
   private isConsistentChatClaim(message: ChatMessage): boolean {
     if (message.systemRoom && message.systemRoom !== this.roomId) return false;
-    const knownName = this.announcedPeerNames.has(message.authorId || '')
+    const knownName = this.presence.announcedPeerNames.has(message.authorId || '')
       ? this.peerTracker.getUsername(message.authorId || '')
       : undefined;
     if (message.isHost && !this.peerTracker.isPeerCreator(message.authorId || '')) return false;
@@ -1669,11 +1710,7 @@ export class GroupRoomManager {
       this.session.localAdmitted = true;
       this.mesh.seedFromPreview(this.verification.verifiedPreviewByResponder);
       this.verification.clearVerifiedPreview();
-      this.callbacks?.onStatusChange(
-        this.turnConfig?.forceRelay
-          ? 'P2P (Relay Seguro)'
-          : `P2P Conectado (${signalingManager.getActiveTransport().toUpperCase()})`,
-      );
+      this.reportConnectedStatus();
     }
     if (isNewAdmission) {
       logDiagnostic('INFO', 'p2p.admission', 'Peer admitted to room', {
@@ -1989,137 +2026,8 @@ export class GroupRoomManager {
         this.sendRoomAction(this.presenceAction, this.buildPresencePayload());
       }
     });
-    this.presenceAction.onMessage = (
-      data: {
-        username: string;
-        nicknameStyle?: unknown;
-        isCreator?: boolean;
-        isStreaming?: boolean;
-        joinedAt?: number;
-        watching?: unknown;
-        watchRevision?: unknown;
-        platform?: unknown;
-        videoCodecs?: unknown;
-        transports?: unknown;
-      },
-      meta: { peerId: string },
-    ) => {
-      const peerId = meta.peerId;
-      if (
-        !data ||
-        typeof data.username !== 'string' ||
-        data.username.length > 80 ||
-        (data.joinedAt !== undefined && !Number.isFinite(data.joinedAt)) ||
-        (data.isCreator !== undefined && typeof data.isCreator !== 'boolean') ||
-        (data.isStreaming !== undefined && typeof data.isStreaming !== 'boolean')
-      )
-        return;
-      this.peerNicknameStyles.set(peerId, normalizeNicknameStyle(data.nicknameStyle));
-      if (Array.isArray(data.videoCodecs)) {
-        const sanitized = data.videoCodecs
-          .filter((c: unknown): c is string => c === 'h264' || c === 'hevc' || c === 'av1')
-          .slice(0, 4);
-        if (sanitized.length > 0) this.peerVideoCodecs.set(peerId, sanitized);
-      }
-      if (Array.isArray(data.transports)) {
-        this.peerTransports.set(
-          peerId,
-          new Set(data.transports.filter((t: unknown): t is string => t === IROH_FILE_CAPABILITY).slice(0, 4)),
-        );
-      }
-      this.peerTracker.touchPeer(peerId);
-
-      const platform: AppPlatform =
-        data.platform === 'web' || data.platform === 'desktop' || data.platform === 'mobile'
-          ? data.platform
-          : 'desktop';
-
-      const suppliedName = typeof data.username === 'string' ? data.username.trim() : '';
-      const newName = suppliedName || this.peerTracker.getUsername(peerId) || `Usuário (${peerId.slice(0, 4)})`;
-      this.peerTracker.addPeer(
-        peerId,
-        newName,
-        this.session.authority ? this.session.authority.isPeerHost(peerId) : Boolean(data.isCreator),
-        data.joinedAt,
-        platform,
-      );
-
-      if (suppliedName) {
-        const alreadyAnnounced = this.announcedPeerNames.has(peerId);
-        this.announcedPeerNames.set(peerId, suppliedName);
-        this.mesh.indirectPeerReports.delete(peerId);
-        if (!alreadyAnnounced) {
-          this.reportPeerJoined({
-            id: peerId,
-            username: suppliedName,
-            connectionState: 'connected',
-            joinedAt: this.peerTracker.getJoinedAt(peerId) || Date.now(),
-            isCreator: this.session.authority ? this.session.authority.isPeerHost(peerId) : Boolean(data.isCreator),
-            platform,
-          });
-          // A signed history may arrive before the sender's role/name presence.
-          // Retry after identity metadata is pinned so claims can be validated.
-          try {
-            this.historyAction?.send({ request: true }, { target: peerId });
-          } catch {}
-          // Reply once with our own presence/media/voice so a newcomer whose admission
-          // finished milliseconds after our initial announce sees us immediately without
-          // waiting for the 2-second heartbeat.
-          if (!this.previewOnly && this.isLivePeerTarget(peerId) && this.session.mayExchange(peerId)) {
-            try {
-              this.presenceAction?.send(this.buildPresencePayload(), { target: peerId });
-            } catch {}
-            this.publishMediaManifest(peerId);
-            this.syncVoiceWithPeer(peerId);
-            for (const otherPeer of this.admittedTargets()) {
-              if (otherPeer !== peerId) {
-                try {
-                  this.pexAction?.send({ peers: this.getPeersPayload() }, { target: otherPeer });
-                } catch {}
-              }
-            }
-          }
-        }
-      }
-
-      const wasStreaming = this.peerTracker.isStreaming(peerId);
-      if (data.isStreaming) {
-        this.peerTracker.setStreaming(peerId, true);
-        if (!wasStreaming && this.initialJoinComplete) {
-          this.callbacks?.onStreamStarted?.(peerId, newName, false);
-        }
-      } else if (data.isStreaming === false) {
-        this.peerTracker.setStreaming(peerId, false);
-        if (this.incoming.streams.has(peerId)) {
-          this.incoming.streams.delete(peerId);
-        }
-        if (wasStreaming) {
-          this.callbacks?.onStreamStopped?.(peerId, newName, false);
-          this.streamWatch.cleanup(peerId);
-        }
-      }
-
-      if (data.watching !== undefined) this.streamWatch.applySnapshot(peerId, data.watching, data.watchRevision);
-
-      // If I am currently streaming, push stream to this peer on presence
-      if (this.outgoing.stream) {
-        this.sendStreamToPeer(peerId);
-      }
-
-      // Proactive stream request for joining existing sessions:
-      // If this peer is broadcasting and we do not have their stream yet, request it!
-      if (data.isStreaming && !this.incoming.streams.has(peerId)) {
-        this.requestStreamFromPeer(peerId);
-      }
-
-      this.notifyPeersUpdate();
-      this.notifyStreamsUpdate();
-      this.callbacks?.onStatusChange(
-        this.turnConfig?.forceRelay
-          ? 'P2P (Relay Seguro)'
-          : `P2P Conectado (${signalingManager.getActiveTransport().toUpperCase()})`,
-      );
-    };
+    this.presenceAction.onMessage = (data: PresencePacket, meta: { peerId: string }) =>
+      this.presence.receive(data, meta.peerId);
 
     // 4. Setup Stream Status Action (Screen share toggle bug fix & stream recovery protocol)
     this.mediaEncoderAction = this.room.makeAction('media_encoder_v1');
@@ -2265,21 +2173,7 @@ export class GroupRoomManager {
       if (!data || !Array.isArray(data.peers) || data.peers.length > 32) return;
       this.peerTracker.touchPeer(meta.peerId);
 
-      if (!this.isCreator) {
-        this.existingAtJoinIds.add(meta.peerId);
-        data.peers.forEach((peer) => {
-          if (typeof peer?.peerId === 'string' && peer.peerId.length <= 80) this.existingAtJoinIds.add(peer.peerId);
-        });
-        if (!this.initialRosterReceived) {
-          this.initialRosterReceived = true;
-          this.pendingJoinNotices.forEach((peer) => {
-            this.existingAtJoinIds.add(peer.id);
-            this.callbacks?.onPeerJoined?.(peer, true);
-          });
-          this.pendingJoinNotices.clear();
-        }
-      }
-
+      this.presence.receiveRoster(data.peers, meta.peerId);
       this.mesh.receiveExchange(data.peers, meta.peerId);
     };
 
@@ -2428,7 +2322,7 @@ export class GroupRoomManager {
       if (this.room !== boundRoom) return;
       this.mediaDispatch.clear(peerId);
       this.admission.forgetConnection(peerId);
-      this.announcedPeerNames.delete(peerId);
+      this.presence.announcedPeerNames.delete(peerId);
       const indirectBeforeJoin = this.mesh.indirectPeerReports.get(peerId);
       if (indirectBeforeJoin?.wasIndirectBeforeJoin) {
         indirectBeforeJoin.directHandshakingUntil = Date.now() + 5000;
@@ -2480,11 +2374,7 @@ export class GroupRoomManager {
 
       this.notifyPeersUpdate();
       this.notifyStreamsUpdate();
-      this.callbacks?.onStatusChange(
-        this.turnConfig?.forceRelay
-          ? 'P2P (Relay Seguro)'
-          : `P2P Conectado (${signalingManager.getActiveTransport().toUpperCase()})`,
-      );
+      this.reportConnectedStatus();
     };
 
     this.room.onPeerLeave = (peerId: string) => {
@@ -3171,7 +3061,7 @@ export class GroupRoomManager {
         authenticatedRoom: Boolean(this.session.authority),
         identified: Boolean(this.chatAuth?.getKnownKey(peerId)),
         admitted: this.session.isAdmittedPeer(peerId),
-        announced: this.announcedPeerNames.has(peerId),
+        announced: this.presence.announcedPeerNames.has(peerId),
       });
       const transition = this.peerLifecycle.observe(peerId, state, now);
       if (transition) {
@@ -3221,8 +3111,8 @@ export class GroupRoomManager {
     this.streamWatch.removePeer(peerId);
     this.nativeVideo?.stop(undefined, peerId);
     this.nativeVideo?.clearBlocked(undefined, peerId);
-    this.peerVideoCodecs.delete(peerId);
-    this.peerTransports.delete(peerId);
+    this.presence.peerVideoCodecs.delete(peerId);
+    this.presence.peerTransports.delete(peerId);
     for (const entry of this.outgoing.entries.values()) {
       this.mediaDispatch.setSenderConsumer(entry.descriptor.id, peerId, 'off');
     }
@@ -3234,11 +3124,11 @@ export class GroupRoomManager {
       if (seqKey.startsWith(`${peerId}:`)) this.remoteControlRxSeq.delete(seqKey);
     }
     this.fileTransfers.handlePeerRemoved(peerId);
-    const announcedName = this.announcedPeerNames.get(peerId);
-    this.peerNicknameStyles.delete(peerId);
-    this.announcedPeerNames.delete(peerId);
-    this.pendingJoinNotices.delete(peerId);
-    this.existingAtJoinIds.delete(peerId);
+    const announcedName = this.presence.announcedPeerNames.get(peerId);
+    this.presence.peerNicknameStyles.delete(peerId);
+    this.presence.announcedPeerNames.delete(peerId);
+    this.presence.pendingJoinNotices.delete(peerId);
+    this.presence.existingAtJoinIds.delete(peerId);
     this.peerTracker.removePeer(peerId);
 
     if (!this.backgroundProbe) signalingManager.setPeerDisconnected(peerId);
@@ -3611,11 +3501,11 @@ export class GroupRoomManager {
     if (this.session.authority && !this.session.localAdmitted && !this.previewOnly) {
       const waitingPeers = new Map<string, PeerInfo>();
       for (const peer of this.peerTracker.getAllRoomPeers()) {
-        if (this.session.isAdmittedPeer(peer.id) && this.announcedPeerNames.has(peer.id)) {
+        if (this.session.isAdmittedPeer(peer.id) && this.presence.announcedPeerNames.has(peer.id)) {
           waitingPeers.set(peer.id, {
             ...peer,
             publicKey: this.chatAuth?.getKnownKey(peer.id),
-            nicknameStyle: this.peerNicknameStyles.get(peer.id),
+            nicknameStyle: this.presence.peerNicknameStyles.get(peer.id),
             isAdmin: this.isPeerAdmin(peer.id),
           });
         }
@@ -3640,11 +3530,14 @@ export class GroupRoomManager {
     const now = Date.now();
     const peersById = new Map<string, PeerInfo>();
     for (const peer of this.peerTracker.getAllRoomPeers()) {
-      if (!this.session.authority || (this.session.isAdmittedPeer(peer.id) && this.announcedPeerNames.has(peer.id))) {
+      if (
+        !this.session.authority ||
+        (this.session.isAdmittedPeer(peer.id) && this.presence.announcedPeerNames.has(peer.id))
+      ) {
         peersById.set(peer.id, {
           ...peer,
           publicKey: this.chatAuth?.getKnownKey(peer.id),
-          nicknameStyle: this.peerNicknameStyles.get(peer.id),
+          nicknameStyle: this.presence.peerNicknameStyles.get(peer.id),
           isAdmin: this.isPeerAdmin(peer.id),
         });
       }
@@ -3669,7 +3562,7 @@ export class GroupRoomManager {
         isCreator: Boolean(this.session.authority && resolvedKey && resolvedKey === this.session.authority.currentKey),
         isAdmin: Boolean(resolvedKey && this.hasAdminGrant(resolvedKey)),
         platform: report.platform,
-        nicknameStyle: this.peerNicknameStyles.get(peerId),
+        nicknameStyle: this.presence.peerNicknameStyles.get(peerId),
       });
     }
     return Array.from(peersById.values());
@@ -3816,11 +3709,7 @@ export class GroupRoomManager {
     this.outgoing.clear();
     this.lastBroadcasterStreamIds.clear();
     this.lastStreamRecoveryRequests.clear();
-    this.peerNicknameStyles.clear();
-    this.announcedPeerNames.clear();
-    this.existingAtJoinIds.clear();
-    this.pendingJoinNotices.clear();
-    this.initialRosterReceived = false;
+    this.presence.clear();
     this.initialJoinComplete = false;
     this.chatHistory = [];
     this.reservedChatOrder = 0;

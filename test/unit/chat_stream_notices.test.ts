@@ -73,7 +73,7 @@ test('stream owner publishes one start and stop notice into synchronized history
     assert.equal(noteNotice.text, 'Márcio iniciou Bloco de notas');
     const receiver = new GroupRoomManager('Receiver', 'stream-notices-test');
     (receiver as any).peerTracker.receivePeerExchange(noteNotice.authorId, true, 'Márcio', true);
-    (receiver as any).announcedPeerNames.set(noteNotice.authorId, 'Márcio');
+    (receiver as any).presence.announcedPeerNames.set(noteNotice.authorId, 'Márcio');
     assert.ok((receiver as any).isConsistentChatClaim(noteNotice));
     setLanguage('pt-BR');
     assert.ok((receiver as any).isConsistentChatClaim(noteNotice));
