@@ -49,6 +49,7 @@ import { RoomAdmissionProtocol, type AdmissionPacket, type AuthorityPacket } fro
 import { RoomPeerVerification, type IdentityPacket, type PreviewPacket } from './room_peer_verification.ts';
 import { RoomMesh, type MeshRelayPacket, type PeerExchangeItem } from './room_mesh.ts';
 import { RoomPresence, type PresencePacket } from './room_presence.ts';
+import { RoomVoice } from './room_voice.ts';
 import { RoomStreamWatchController, type WatchStatusPayload } from './room_stream_watch.ts';
 import { RoomAuthority } from '../core/room/room_authority.ts';
 import { compareRoomInvites, formatRoomInvite, parseRoomInvite } from '../core/room/room_invite.ts';
@@ -372,20 +373,6 @@ export class GroupRoomManager {
   private unsubscribeProfileStats: (() => void) | undefined;
   private profileStatsTimer: ReturnType<typeof setTimeout> | undefined;
   private voiceAction: any = null;
-  private localVoiceStream: MediaStream | null = null;
-  private localVoiceState: { inVoice: boolean; muted: boolean; deafened: boolean } = {
-    inVoice: false,
-    muted: false,
-    deafened: false,
-  };
-  private remoteVoiceStates = new Map<string, { inVoice: boolean; muted: boolean; deafened: boolean }>();
-  private remoteVoiceTrackIds = new Map<string, string>();
-  private remoteVoiceStreams = new Map<string, MediaStream>();
-  private pendingVoiceStreams = new Map<string, MediaStream>();
-  private voiceRecoveryTimers = new Map<string, ReturnType<typeof setTimeout>[]>();
-  private lastVoiceRecoveryRequest = new Map<string, number>();
-  private voiceDispatches = new Map<string, { room: unknown; stream: MediaStream }>();
-  private observedVoiceStreams = new WeakSet<MediaStream>();
 
   private buildPresencePayload() {
     return {
@@ -569,6 +556,7 @@ export class GroupRoomManager {
   private readonly verification: RoomPeerVerification;
   private readonly mesh: RoomMesh;
   private readonly presence: RoomPresence;
+  private readonly voice: RoomVoice;
   private lastAuthoritySummary = 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private identityAction: any = null;
@@ -699,13 +687,13 @@ export class GroupRoomManager {
       sendSystemMessage: (text, type, actor) => this.sendSystemMessage(text, type, actor),
       flushPendingMedia: () => {
         this.incoming.flushPending();
-        this.flushPendingVoiceStreams();
+        this.voice.flushPendingVoiceStreams();
       },
       isRoomAdmin: () => this.isRoomAdmin(),
       isRoomHost: () => this.isRoomHost(),
       notifyPeersUpdate: () => this.notifyPeersUpdate(),
       notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
-      notifyVoiceStatesUpdate: () => this.notifyVoiceStatesUpdate(),
+      notifyVoiceStatesUpdate: () => this.voice.notifyVoiceStatesUpdate(),
     });
     this.admission = new RoomAdmissionProtocol(this.session, this.admin, {
       get roomId() {
@@ -820,7 +808,7 @@ export class GroupRoomManager {
       admittedTargets: () => this.admittedTargets(),
       isLivePeerTarget: (peerId) => this.isLivePeerTarget(peerId),
       publishMediaManifest: (target) => this.publishMediaManifest(target),
-      syncVoiceWithPeer: (peerId) => this.syncVoiceWithPeer(peerId),
+      syncVoiceWithPeer: (peerId) => this.voice.syncVoiceWithPeer(peerId),
       hasLocalStream: () => Boolean(this.outgoing.stream),
       hasRemoteStream: (peerId) => this.incoming.streams.has(peerId),
       dropRemoteStream: (peerId) => {
@@ -872,7 +860,35 @@ export class GroupRoomManager {
       },
       notifyPeersUpdate: () => this.notifyPeersUpdate(),
       notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
-      notifyVoiceStatesUpdate: () => this.notifyVoiceStatesUpdate(),
+      notifyVoiceStatesUpdate: () => this.voice.notifyVoiceStatesUpdate(),
+    });
+    this.voice = new RoomVoice(this.session, {
+      get previewOnly() {
+        return manager.previewOnly;
+      },
+      get room() {
+        return manager.room;
+      },
+      get peerTracker() {
+        return manager.peerTracker;
+      },
+      get mesh() {
+        return manager.mesh;
+      },
+      get callbacks() {
+        return manager.callbacks;
+      },
+      get voiceAction() {
+        return manager.voiceAction;
+      },
+      get presenceAction() {
+        return manager.presenceAction;
+      },
+      isLivePeerTarget: (peerId) => this.isLivePeerTarget(peerId),
+      admittedTargets: () => this.admittedTargets(),
+      sendRoomAction: (action, data) => this.sendRoomAction(action, data),
+      buildPresencePayload: () => this.buildPresencePayload(),
+      notifyPeersUpdate: () => this.notifyPeersUpdate(),
     });
     this.isCreator = isCreator;
     this.myJoinedAt = Date.now();
@@ -1208,15 +1224,15 @@ export class GroupRoomManager {
         joinedAt: this.myJoinedAt,
         platform: getLocalPlatform(),
         publicKey: this.chatAuth?.publicKey,
-        inVoice: this.localVoiceState.inVoice,
-        voiceMuted: this.localVoiceState.muted,
-        voiceDeafened: this.localVoiceState.deafened,
+        inVoice: this.voice.localVoiceState.inVoice,
+        voiceMuted: this.voice.localVoiceState.muted,
+        voiceDeafened: this.voice.localVoiceState.deafened,
       },
     ];
 
     const verifiedPeers = this.getConnectedPeers().filter((peer) => this.peerTracker.isVerified(peer.id));
     verifiedPeers.forEach((p) => {
-      const voice = this.remoteVoiceStates.get(p.id);
+      const voice = this.voice.remoteVoiceStates.get(p.id);
       list.push({
         peerId: p.id,
         username: p.username,
@@ -1697,8 +1713,8 @@ export class GroupRoomManager {
     this.historyAction?.send({ request: true }, { target: peerId });
     if (this.outgoing.stream) this.sendStreamToPeer(peerId);
     this.incoming.flushPending(peerId);
-    this.flushPendingVoiceStreams(peerId);
-    this.syncVoiceWithPeer(peerId);
+    this.voice.flushPendingVoiceStreams(peerId);
+    this.voice.syncVoiceWithPeer(peerId);
   }
 
   private applyAdmittedPeer(peerId: string, key: string, batch = false): void {
@@ -1722,7 +1738,7 @@ export class GroupRoomManager {
     if (batch) return;
     if (peerId === selfId) {
       this.incoming.flushPending();
-      this.flushPendingVoiceStreams();
+      this.voice.flushPendingVoiceStreams();
       for (const target of this.admittedTargets()) {
         this.announceToPeer(target);
       }
@@ -1732,7 +1748,7 @@ export class GroupRoomManager {
     this.notifyPeersUpdate();
     if (this.mesh.indirectPeerReports.size > 0) {
       this.notifyStreamsUpdate();
-      this.notifyVoiceStatesUpdate();
+      this.voice.notifyVoiceStatesUpdate();
     }
     void this.admin
       .sendAuthoritySummary(peerId === selfId ? undefined : peerId)
@@ -1793,60 +1809,8 @@ export class GroupRoomManager {
     };
 
     this.voiceAction = this.room.makeAction('voice_state_v1');
-    this.voiceAction.onMessage = (data: unknown, meta: { peerId: string }) => {
-      if (!data || typeof data !== 'object') return;
-      const payload = data as Record<string, unknown>;
-      if (
-        typeof payload.inVoice !== 'boolean' ||
-        typeof payload.muted !== 'boolean' ||
-        typeof payload.deafened !== 'boolean'
-      ) {
-        return;
-      }
-      const peerId = meta.peerId;
-      const requestVoice = payload.requestVoice === true;
-      const trackId =
-        typeof payload.trackId === 'string' && payload.trackId.length > 0 && payload.trackId.length <= 128
-          ? payload.trackId
-          : undefined;
-      const state = {
-        inVoice: payload.inVoice,
-        muted: payload.muted,
-        deafened: payload.deafened,
-      };
-      const prev = this.remoteVoiceStates.get(peerId);
-      const stateChanged =
-        !prev || prev.inVoice !== state.inVoice || prev.muted !== state.muted || prev.deafened !== state.deafened;
-      this.remoteVoiceStates.set(peerId, state);
-      if (state.inVoice) {
-        if (trackId) {
-          this.remoteVoiceTrackIds.set(peerId, trackId);
-        }
-        if (this.localVoiceState.inVoice && this.localVoiceStream) {
-          this.sendVoiceStreamToPeer(peerId, requestVoice);
-        }
-        if (!state.muted && !this.hasLiveRemoteVoiceStream(peerId)) {
-          if (!this.recoverVoiceFromReceivers(peerId)) {
-            this.scheduleVoiceStreamRecovery(peerId);
-          }
-        } else {
-          this.clearVoiceRecovery(peerId);
-        }
-      } else {
-        this.clearVoiceRecovery(peerId);
-        this.remoteVoiceTrackIds.delete(peerId);
-        this.lastVoiceRecoveryRequest.delete(peerId);
-        this.pendingVoiceStreams.delete(peerId);
-        if (this.remoteVoiceStreams.has(peerId)) {
-          this.remoteVoiceStreams.delete(peerId);
-          this.callbacks?.onRemoteVoiceStream?.(peerId, null);
-        }
-        this.removeVoiceDispatchFromPeer(peerId);
-      }
-      if (stateChanged) {
-        this.notifyVoiceStatesUpdate();
-      }
-    };
+    this.voiceAction.onMessage = (data: unknown, meta: { peerId: string }) =>
+      this.voice.receiveState(data, meta.peerId);
 
     this.inviteAction = this.room.makeAction('room_invite_sync');
     this.inviteAction.onMessage = async (data: { invite?: string }, meta: { peerId: string }) => {
@@ -2370,7 +2334,7 @@ export class GroupRoomManager {
       if (this.outgoing.stream) {
         this.sendStreamToPeer(peerId);
       }
-      this.syncVoiceWithPeer(peerId);
+      this.voice.syncVoiceWithPeer(peerId);
 
       this.notifyPeersUpdate();
       this.notifyStreamsUpdate();
@@ -2393,7 +2357,7 @@ export class GroupRoomManager {
     ) => {
       if (this.room !== boundRoom) return;
       if (isVoiceStreamMetadata(metadata)) {
-        this.receiveVoiceStream(stream, peerId);
+        this.voice.receiveVoiceStream(stream, peerId);
         return;
       }
       if (!metadata || !validStreamDescriptors([metadata])) return;
@@ -2404,370 +2368,22 @@ export class GroupRoomManager {
     this.room.onPeerStream = (stream: MediaStream, peerId: string, metadata?: StreamDescriptor) => {
       if (this.room !== boundRoom) return;
       if (isVoiceStreamMetadata(metadata)) {
-        this.receiveVoiceStream(stream, peerId);
+        this.voice.receiveVoiceStream(stream, peerId);
         return;
       }
       this.incoming.receiveBrowser(stream, peerId, metadata);
     };
   }
 
-  private buildVoiceStatePayload(requestVoice = false): {
-    inVoice: boolean;
-    muted: boolean;
-    deafened: boolean;
-    trackId?: string;
-    requestVoice?: boolean;
-  } {
-    const trackId = this.localVoiceState.inVoice
-      ? this.localVoiceStream?.getAudioTracks().find((track) => track.readyState !== 'ended')?.id
-      : undefined;
-    return {
-      inVoice: this.localVoiceState.inVoice,
-      muted: this.localVoiceState.muted,
-      deafened: this.localVoiceState.deafened,
-      ...(trackId ? { trackId } : {}),
-      ...(requestVoice ? { requestVoice: true } : {}),
-    };
-  }
-
-  private hasLiveRemoteVoiceStream(peerId: string): boolean {
-    const stream = this.remoteVoiceStreams.get(peerId);
-    return Boolean(stream && stream.getAudioTracks().some((track) => track.readyState === 'live'));
-  }
-
-  private clearVoiceRecovery(peerId?: string): void {
-    for (const [id, timers] of this.voiceRecoveryTimers) {
-      if (peerId !== undefined && id !== peerId) continue;
-      timers.forEach(clearTimeout);
-      this.voiceRecoveryTimers.delete(id);
-    }
-  }
-
-  private recoverVoiceFromReceivers(peerId: string): boolean {
-    if (this.previewOnly || !this.room || this.hasLiveRemoteVoiceStream(peerId)) return false;
-    if (!this.peerTracker.isVerified(peerId)) return false;
-    if (!this.session.mayExchange(peerId)) return false;
-    const expectedTrackId = this.remoteVoiceTrackIds.get(peerId);
-    if (!expectedTrackId) return false;
-
-    const peers = this.room.getPeers?.() || {};
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const peerObj: any = peers[peerId];
-    const pc: RTCPeerConnection | undefined = peerObj?.connection || peerObj?.pc || peerObj;
-    if (!pc || typeof pc.getReceivers !== 'function') return false;
-
-    const matchingReceiver = pc
-      .getReceivers()
-      .find(
-        (receiver) =>
-          receiver.track &&
-          receiver.track.kind === 'audio' &&
-          receiver.track.readyState === 'live' &&
-          receiver.track.id === expectedTrackId,
-      );
-    if (!matchingReceiver?.track) return false;
-
-    const stream = new MediaStream([matchingReceiver.track]);
-    this.receiveVoiceStream(stream, peerId, 'receiver-fallback');
-    return true;
-  }
-
-  private scheduleVoiceStreamRecovery(peerId: string): void {
-    if (this.previewOnly || !this.room) return;
-    if (this.hasLiveRemoteVoiceStream(peerId)) {
-      this.clearVoiceRecovery(peerId);
-      return;
-    }
-    if (this.voiceRecoveryTimers.has(peerId)) return;
-    const boundRoom = this.room;
-    const delays = [1200, 3500, 7000, 11000];
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    delays.forEach((delay, index) => {
-      const isLast = index === delays.length - 1;
-      timers.push(
-        setTimeout(() => {
-          if (isLast && this.voiceRecoveryTimers.get(peerId) === timers) {
-            this.voiceRecoveryTimers.delete(peerId);
-          }
-          if (this.room !== boundRoom || this.previewOnly) {
-            this.clearVoiceRecovery(peerId);
-            return;
-          }
-          const remote = this.remoteVoiceStates.get(peerId);
-          if (!remote || !remote.inVoice || remote.muted || this.hasLiveRemoteVoiceStream(peerId)) {
-            this.clearVoiceRecovery(peerId);
-            return;
-          }
-          if (this.recoverVoiceFromReceivers(peerId)) {
-            this.clearVoiceRecovery(peerId);
-            return;
-          }
-          if (!this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
-          if (!this.session.mayExchange(peerId)) return;
-          this.lastVoiceRecoveryRequest.set(peerId, Date.now());
-          logDiagnostic('WARN', 'voice.p2p', 'Requesting remote voice stream recovery', {
-            peer: peerId.slice(0, 6),
-            attempt: index + 1,
-            expectedTrackId: this.remoteVoiceTrackIds.get(peerId)?.slice(0, 8),
-          });
-          try {
-            this.voiceAction?.send(this.buildVoiceStatePayload(true), { target: peerId });
-          } catch {}
-        }, delay),
-      );
-    });
-    this.voiceRecoveryTimers.set(peerId, timers);
-  }
-
-  private flushPendingVoiceStreams(peerId?: string): void {
-    if (peerId !== undefined) {
-      const pending = this.pendingVoiceStreams.get(peerId);
-      if (pending) {
-        this.pendingVoiceStreams.delete(peerId);
-        this.receiveVoiceStream(pending, peerId, 'pending-flush');
-      }
-      return;
-    }
-    for (const [id, pending] of Array.from(this.pendingVoiceStreams.entries())) {
-      this.pendingVoiceStreams.delete(id);
-      this.receiveVoiceStream(pending, id, 'pending-flush');
-    }
-  }
-
-  private receiveVoiceStream(
-    stream: MediaStream,
-    peerId: string,
-    source: 'trystero' | 'pending-flush' | 'receiver-fallback' | 'addtrack' = 'trystero',
-  ): void {
-    if (this.previewOnly) return;
-    if (!this.peerTracker.isVerified(peerId) || !this.session.mayExchange(peerId)) {
-      // Buffer voice tracks that arrive before admission/verification completes so Trystero's
-      // one-shot track emission is never permanently lost.
-      this.pendingVoiceStreams.set(peerId, stream);
-      logDiagnostic('INFO', 'voice.p2p', 'Buffered early remote voice stream awaiting admission', {
-        peer: peerId.slice(0, 6),
-        source,
-        verified: this.peerTracker.isVerified(peerId),
-        localAdmitted: this.session.localAdmitted,
-        peerAdmitted: this.session.isAdmittedPeer(peerId),
-      });
-      return;
-    }
-    this.pendingVoiceStreams.delete(peerId);
-    this.peerTracker.touchPeer(peerId);
-    if (!this.observedVoiceStreams.has(stream)) {
-      this.observedVoiceStreams.add(stream);
-      stream.addEventListener?.('addtrack', () => {
-        this.receiveVoiceStream(stream, peerId, 'addtrack');
-      });
-    }
-    const audioTracks = stream.getAudioTracks().filter((track) => track.readyState === 'live');
-    if (audioTracks.length === 0) return;
-
-    const alreadyAttached = this.remoteVoiceStreams.get(peerId) === stream;
-    this.clearVoiceRecovery(peerId);
-    this.remoteVoiceStreams.set(peerId, stream);
-    if (!alreadyAttached) {
-      logDiagnostic('INFO', 'voice.p2p', 'Remote voice stream received', {
-        peer: peerId.slice(0, 6),
-        source,
-        tracks: audioTracks.map((t) => ({ id: t.id.slice(0, 8), state: t.readyState, muted: t.muted })),
-      });
-    }
-    this.callbacks?.onRemoteVoiceStream?.(peerId, stream);
-    if (
-      !this.peerTracker.isVerified(peerId) &&
-      this.mesh.indirectPeerReports.has(peerId) &&
-      !this.previewOnly &&
-      this.session.localAdmitted &&
-      (!this.session.authority || this.session.isAdmittedPeer(peerId))
-    ) {
-      try {
-        this.presenceAction?.send(this.buildPresencePayload(), { target: peerId });
-      } catch {}
-      this.notifyPeersUpdate();
-    }
-
-    audioTracks.forEach((track) => {
-      track.addEventListener('ended', () => {
-        const current = this.remoteVoiceStreams.get(peerId);
-        if (current !== stream) return;
-        const stillLive = stream.getAudioTracks().some((t) => t.readyState === 'live');
-        if (!stillLive) {
-          this.remoteVoiceStreams.delete(peerId);
-          this.callbacks?.onRemoteVoiceStream?.(peerId, null);
-          const remote = this.remoteVoiceStates.get(peerId);
-          if (remote?.inVoice && !remote.muted) {
-            this.scheduleVoiceStreamRecovery(peerId);
-          }
-        }
-      });
-    });
-  }
-
-  private notifyVoiceStatesUpdate(): void {
-    if (!this.callbacks?.onVoiceStateUpdate) return;
-    const snapshot: Record<string, { inVoice: boolean; muted: boolean; deafened: boolean }> = {};
-    this.remoteVoiceStates.forEach((state, peerId) => {
-      snapshot[peerId] = { ...state };
-    });
-    const now = Date.now();
-    for (const peerId of this.mesh.indirectPeerReports.keys()) {
-      if (snapshot[peerId]) continue;
-      const report = this.mesh.visibleReport(peerId, now);
-      if (report?.inVoice) {
-        snapshot[peerId] = {
-          inVoice: true,
-          muted: report.muted,
-          deafened: report.deafened,
-        };
-      }
-    }
-    this.callbacks.onVoiceStateUpdate(snapshot);
-  }
-
-  private syncVoiceWithPeer(peerId: string): void {
-    if (!this.room || this.previewOnly) return;
-    if (!this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
-    if (!this.session.mayExchange(peerId)) return;
-    if (this.localVoiceState.inVoice) {
-      try {
-        this.voiceAction?.send(this.buildVoiceStatePayload(), { target: peerId });
-      } catch {}
-      if (this.localVoiceStream) {
-        this.sendVoiceStreamToPeer(peerId);
-      }
-    }
-  }
-
-  private removeVoiceDispatchFromPeer(peerId: string): void {
-    const dispatched = this.voiceDispatches.get(peerId);
-    if (!dispatched) return;
-    this.voiceDispatches.delete(peerId);
-    if (this.room === dispatched.room) {
-      try {
-        this.room.removeStream?.(dispatched.stream, { target: peerId });
-        for (const track of dispatched.stream.getTracks()) {
-          this.room.removeTrack?.(track, { target: peerId });
-        }
-      } catch {}
-    }
-  }
-
-  private sendVoiceStreamToPeer(peerId: string, recovery = false): void {
-    const room = this.room;
-    const stream = this.localVoiceStream;
-    if (!room || !stream || !this.localVoiceState.inVoice) return;
-    if (!this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
-    if (!this.session.mayExchange(peerId)) return;
-    const liveTracks = stream.getAudioTracks().filter((track) => track.readyState !== 'ended');
-    if (liveTracks.length === 0) return;
-
-    const existing = this.voiceDispatches.get(peerId);
-    if (!recovery && existing && existing.room === room && existing.stream === stream) return;
-    this.voiceDispatches.set(peerId, { room, stream });
-
-    const peers = room.getPeers?.() || {};
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const peerObj: any = peers[peerId];
-    const pc: RTCPeerConnection | undefined = peerObj?.connection || peerObj?.pc || peerObj;
-    if (pc) {
-      MediaCoordinator.patchPeerConnectionSdp(pc);
-    }
-
-    const senderAlreadyPresent = Boolean(
-      pc &&
-      typeof pc.getSenders === 'function' &&
-      liveTracks.some((track) => pc.getSenders().some((s) => s.track === track)),
-    );
-    logDiagnostic('INFO', 'voice.p2p', 'Dispatching local voice stream to peer', {
-      peer: peerId.slice(0, 6),
-      recovery,
-      senderAlreadyPresent,
-      signaling: pc?.signalingState,
-      trackId: liveTracks[0]?.id?.slice(0, 8),
-    });
-
-    const metadata = { kind: 'voice', id: 'voice' };
-    const operations: Promise<unknown>[] = [];
-    try {
-      if (typeof room.addTrack === 'function') {
-        for (const track of liveTracks) {
-          for (const op of room.addTrack(track, stream, { target: peerId, metadata }) || []) {
-            operations.push(
-              Promise.resolve(op).catch((err) => {
-                if (this.voiceDispatches.get(peerId)?.stream === stream) {
-                  this.voiceDispatches.delete(peerId);
-                }
-                console.warn('[Voice] Track dispatch failed:', peerId, err);
-              }),
-            );
-          }
-        }
-      } else if (typeof room.addStream === 'function') {
-        for (const op of room.addStream(stream, { target: peerId, metadata }) || []) {
-          operations.push(
-            Promise.resolve(op).catch((err) => {
-              if (this.voiceDispatches.get(peerId)?.stream === stream) {
-                this.voiceDispatches.delete(peerId);
-              }
-              console.warn('[Voice] Stream dispatch failed:', peerId, err);
-            }),
-          );
-        }
-      }
-      if (recovery && typeof room.renegotiate === 'function') {
-        void Promise.allSettled(operations).then(() => {
-          if (this.room === room && this.localVoiceStream === stream && this.localVoiceState.inVoice) {
-            for (const pending of room.renegotiate(peerId) || []) {
-              void Promise.resolve(pending).catch(() => {});
-            }
-          }
-        });
-      }
-    } catch (err) {
-      if (this.voiceDispatches.get(peerId)?.stream === stream) {
-        this.voiceDispatches.delete(peerId);
-      }
-      console.warn('[Voice] Failed to dispatch voice stream to peer:', peerId, err);
-    }
-  }
-
   public setLocalVoiceState(
     state: { inVoice: boolean; muted: boolean; deafened: boolean },
     stream?: MediaStream | null,
   ): void {
-    const previousStream = this.localVoiceStream;
-    this.localVoiceState = {
-      inVoice: Boolean(state.inVoice),
-      muted: Boolean(state.muted),
-      deafened: Boolean(state.deafened),
-    };
-    if (stream !== undefined) {
-      this.localVoiceStream = stream;
-    }
-    if (!this.localVoiceState.inVoice) {
-      this.localVoiceStream = null;
-    }
-
-    if (previousStream && (!this.localVoiceStream || previousStream !== this.localVoiceStream)) {
-      for (const peerId of Array.from(this.voiceDispatches.keys())) {
-        this.removeVoiceDispatchFromPeer(peerId);
-      }
-    }
-
-    if (this.room && !this.previewOnly) {
-      this.sendRoomAction(this.voiceAction, this.buildVoiceStatePayload());
-      if (this.localVoiceState.inVoice && this.localVoiceStream) {
-        for (const peerId of this.admittedTargets()) {
-          this.sendVoiceStreamToPeer(peerId);
-        }
-      }
-    }
+    this.voice.setLocalVoiceState(state, stream);
   }
 
   public getRemoteVoiceStreams(): ReadonlyMap<string, MediaStream> {
-    return this.remoteVoiceStreams;
+    return this.voice.remoteVoiceStreams;
   }
 
   private isPeerTransportDisconnected(peerId: string): boolean {
@@ -2874,22 +2490,22 @@ export class GroupRoomManager {
       }
 
       // Periodically re-broadcast voice state and self-heal any missing voice tracks
-      if (this.voiceAction && this.localVoiceState.inVoice && !this.previewOnly) {
-        this.sendHeartbeatRoomAction(this.voiceAction, this.buildVoiceStatePayload());
+      if (this.voiceAction && this.voice.localVoiceState.inVoice && !this.previewOnly) {
+        this.sendHeartbeatRoomAction(this.voiceAction, this.voice.buildVoiceStatePayload());
         for (const peerId of this.admittedTargets()) {
           if (this.isPeerTransportDisconnected(peerId)) continue;
-          if (this.localVoiceStream && !this.voiceDispatches.has(peerId)) {
-            this.sendVoiceStreamToPeer(peerId);
+          if (this.voice.localVoiceStream && !this.voice.voiceDispatches.has(peerId)) {
+            this.voice.sendVoiceStreamToPeer(peerId);
           }
-          const remote = this.remoteVoiceStates.get(peerId);
-          if (remote?.inVoice && !remote.muted && !this.hasLiveRemoteVoiceStream(peerId)) {
+          const remote = this.voice.remoteVoiceStates.get(peerId);
+          if (remote?.inVoice && !remote.muted && !this.voice.hasLiveRemoteVoiceStream(peerId)) {
             if (
-              !this.recoverVoiceFromReceivers(peerId) &&
-              !this.voiceRecoveryTimers.has(peerId) &&
-              now - (this.lastVoiceRecoveryRequest.get(peerId) ?? 0) >= 6000
+              !this.voice.recoverVoiceFromReceivers(peerId) &&
+              !this.voice.voiceRecoveryTimers.has(peerId) &&
+              now - (this.voice.lastVoiceRecoveryRequest.get(peerId) ?? 0) >= 6000
             ) {
-              this.lastVoiceRecoveryRequest.set(peerId, now);
-              this.scheduleVoiceStreamRecovery(peerId);
+              this.voice.lastVoiceRecoveryRequest.set(peerId, now);
+              this.voice.scheduleVoiceStreamRecovery(peerId);
             }
           }
         }
@@ -3082,17 +2698,8 @@ export class GroupRoomManager {
 
   private removePeer(peerId: string) {
     this.mediaDispatch.clear(peerId);
-    this.removeVoiceDispatchFromPeer(peerId);
-    this.clearVoiceRecovery(peerId);
-    this.remoteVoiceTrackIds.delete(peerId);
-    this.lastVoiceRecoveryRequest.delete(peerId);
-    this.pendingVoiceStreams.delete(peerId);
-    if (this.remoteVoiceStreams.has(peerId)) {
-      this.remoteVoiceStreams.delete(peerId);
-      this.callbacks?.onRemoteVoiceStream?.(peerId, null);
-    }
-    if (this.remoteVoiceStates.delete(peerId)) {
-      this.notifyVoiceStatesUpdate();
+    if (this.voice.removePeer(peerId)) {
+      this.voice.notifyVoiceStatesUpdate();
     }
     this.admission.removePeer(peerId);
     this.mediaStats.removePeer(peerId);
@@ -3103,7 +2710,7 @@ export class GroupRoomManager {
       report.reporters.delete(peerId);
     }
     if (hadIndirectVoice) {
-      this.notifyVoiceStatesUpdate();
+      this.voice.notifyVoiceStatesUpdate();
     }
     profileStats.forget(peerId);
     this.profileTransfer?.forget(peerId);
@@ -3550,7 +3157,7 @@ export class GroupRoomManager {
         this.chatAuth?.getKnownKey(peerId) ?? report.publicKey ?? this.session.admittedPeers.get(peerId);
       const pcState = (this.room?.getPeers?.()?.[peerId] as RTCPeerConnection | undefined)?.connectionState;
       const hasLiveDirectVoice =
-        this.remoteVoiceStreams.has(peerId) &&
+        this.voice.remoteVoiceStreams.has(peerId) &&
         pcState === 'connected' &&
         (!this.session.authority || this.session.isAdmittedPeer(peerId));
       peersById.set(peerId, {
@@ -3643,13 +3250,7 @@ export class GroupRoomManager {
     this.bannerTransfer?.close();
     this.bannerTransfer = null;
     this.setLocalVoiceState({ inVoice: false, muted: false, deafened: false }, null);
-    this.clearVoiceRecovery();
-    this.remoteVoiceTrackIds.clear();
-    this.lastVoiceRecoveryRequest.clear();
-    this.pendingVoiceStreams.clear();
-    this.remoteVoiceStates.clear();
-    this.remoteVoiceStreams.clear();
-    this.voiceDispatches.clear();
+    this.voice.clear();
     this.stopStream();
     const shouldNotifyLeave = !this.previewOnly && !this.backgroundProbe;
     if (this.room && shouldNotifyLeave) {

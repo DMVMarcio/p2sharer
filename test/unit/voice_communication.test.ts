@@ -1043,26 +1043,26 @@ test('GroupRoomManager recovers missed remote voice track directly from RTCPeerC
     m.session.localAdmitted = true;
 
     // Unrelated trackId must never attach screen-share audio.
-    m.remoteVoiceTrackIds.set('peer-remote-1', 'unknown-track');
-    assert.equal(m.recoverVoiceFromReceivers('peer-remote-1'), false);
+    m.voice.remoteVoiceTrackIds.set('peer-remote-1', 'unknown-track');
+    assert.equal(m.voice.recoverVoiceFromReceivers('peer-remote-1'), false);
     assert.equal(attached.length, 0);
 
     // Exact announced voice trackId recovers immediately from pc.getReceivers().
-    m.remoteVoiceTrackIds.set('peer-remote-1', 'voice-track-1');
-    assert.equal(m.recoverVoiceFromReceivers('peer-remote-1'), true);
+    m.voice.remoteVoiceTrackIds.set('peer-remote-1', 'voice-track-1');
+    assert.equal(m.voice.recoverVoiceFromReceivers('peer-remote-1'), true);
     assert.equal(attached.length, 1);
     assert.deepEqual(attached[0], { peerId: 'peer-remote-1', trackIds: ['voice-track-1'] });
 
     // Local voice state payload advertises the active voice trackId.
-    m.localVoiceState = { inVoice: true, muted: false, deafened: false };
-    m.localVoiceStream = new FakeMediaStream([{ id: 'local-voice-42', kind: 'audio', readyState: 'live' }]);
-    assert.deepEqual(m.buildVoiceStatePayload(), {
+    m.voice.localVoiceState = { inVoice: true, muted: false, deafened: false };
+    m.voice.localVoiceStream = new FakeMediaStream([{ id: 'local-voice-42', kind: 'audio', readyState: 'live' }]);
+    assert.deepEqual(m.voice.buildVoiceStatePayload(), {
       inVoice: true,
       muted: false,
       deafened: false,
       trackId: 'local-voice-42',
     });
-    assert.deepEqual(m.buildVoiceStatePayload(true), {
+    assert.deepEqual(m.voice.buildVoiceStatePayload(true), {
       inVoice: true,
       muted: false,
       deafened: false,
