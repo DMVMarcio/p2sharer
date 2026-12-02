@@ -513,7 +513,7 @@ function snapshotVideos(): Map<HTMLVideoElement, { total: number; dropped: numbe
 
 function collectRoomContext(): FrontendPerformanceReport['context'] {
   const activeApps = roomAppsService.getInstances();
-  const localKinds = Array.from(roomService.localCaptures.values()).map((c) => c.kind);
+  const localKinds = Array.from(roomService.capture.localCaptures.values()).map((c) => c.kind);
   const directPeerCount = roomService.roomManager?.getActivePeerConnections?.().length ?? 0;
   return {
     inRoom: Boolean(stateStore.currentRoomCode),
@@ -524,7 +524,7 @@ function collectRoomContext(): FrontendPerformanceReport['context'] {
     voiceMicMuted: roomService.voiceMicMuted,
     voiceDeafened: roomService.voiceDeafened,
     voicePeerCount: Object.values(roomService.voicePeers).filter((p) => p.inVoice).length,
-    localCaptureCount: roomService.localCaptures.size,
+    localCaptureCount: roomService.capture.localCaptures.size,
     localCaptureKinds: localKinds,
     subscribedStreamCount: stateStore.subscribedStreams.size,
     activePipCount: stateStore.activePipPeers.size,

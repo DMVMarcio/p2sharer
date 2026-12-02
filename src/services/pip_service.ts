@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.ts';
-import { streamOwner } from "../core/media/media_streams.ts";
+import { streamOwner } from '../core/media/media_streams.ts';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { stateStore } from '../core/state_store.ts';
@@ -41,7 +41,9 @@ export class PipService {
       this.unlistenCloseEvent = await listen<string>('pip-window-closed', (event) => {
         const peerId = event.payload;
         if (peerId) {
-          this.handlePipWindowClosed([...this.sessions.keys()].find((key) => key.replace(/[^a-zA-Z0-9_-]/g, "_") === peerId) || peerId);
+          this.handlePipWindowClosed(
+            [...this.sessions.keys()].find((key) => key.replace(/[^a-zA-Z0-9_-]/g, '_') === peerId) || peerId,
+          );
         }
       });
     } catch {
@@ -49,17 +51,13 @@ export class PipService {
     }
   }
 
-  public async openPip(
-    peerId: string,
-    senderName: string,
-    stream: MediaStream | null
-  ): Promise<void> {
+  public async openPip(peerId: string, senderName: string, stream: MediaStream | null): Promise<void> {
     if (this.sessions.has(peerId)) {
       // Focus existing window
       try {
         await invoke('open_pip_window', {
           peerId,
-          title: senderName || t("message.15589e9e374d"),
+          title: senderName || t('message.15589e9e374d'),
         });
       } catch (err) {
         console.warn('[PipService] Error focusing PiP window:', err);
@@ -78,13 +76,15 @@ export class PipService {
     if (!activeStream && streamOwner(peerId) === 'local') {
       activeStream =
         (roomService.roomManager as unknown as { localStream?: MediaStream | null })?.localStream ||
-        (roomService as unknown as { nativeVideoBridge?: { activeStream?: MediaStream | null } })?.nativeVideoBridge?.activeStream ||
+        (roomService as unknown as { nativeVideoBridge?: { activeStream?: MediaStream | null } })?.nativeVideoBridge
+          ?.activeStream ||
         null;
     }
     if (streamOwner(peerId) === 'local' && activeStream) {
-      roomService.setCaptureConsumer(activeStream, 'pip', true);
+      roomService.capture.setCaptureConsumer(activeStream, 'pip', true);
     }
-    const slotPref = streamOwner(peerId) !== 'local' ? stateStore.roomSlots.find((s) => s.peerId === peerId) : undefined;
+    const slotPref =
+      streamOwner(peerId) !== 'local' ? stateStore.roomSlots.find((s) => s.peerId === peerId) : undefined;
     const volumePrefKey = slotPref ? getStreamVolumePreferenceKey(slotPref) : undefined;
     if (streamOwner(peerId) !== 'local' && activeStream?.getAudioTracks().length) {
       audioContextManager.attachPeerAudio(peerId, activeStream, volumePrefKey);
@@ -92,9 +92,7 @@ export class PipService {
 
     const channelName = `p2sharer-pip-${peerId}`;
     const bc: BroadcastChannel | null =
-      !isTauri() && typeof BroadcastChannel !== 'undefined'
-        ? new BroadcastChannel(channelName)
-        : null;
+      !isTauri() && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(channelName) : null;
 
     const iceServers = typeof RTCPeerConnection !== 'undefined' ? buildIceServers() : [];
     const pc =
@@ -142,7 +140,9 @@ export class PipService {
           console.warn('[PipService] Failed to send PiP signal:', err);
         });
       } else {
-        try { bc?.postMessage(payload); } catch {}
+        try {
+          bc?.postMessage(payload);
+        } catch {}
       }
     };
 
@@ -180,19 +180,24 @@ export class PipService {
         const audioState = audioContextManager.getPeerVolumeState(peerId);
         sendSignal({
           type: 'offer',
-          nicknameStyle: streamOwner(peerId) === 'local' ? stateStore.nicknameStyle : stateStore.peerNicknameStyles[streamOwner(peerId)],
+          nicknameStyle:
+            streamOwner(peerId) === 'local'
+              ? stateStore.nicknameStyle
+              : stateStore.peerNicknameStyles[streamOwner(peerId)],
           sdp: pc.localDescription?.sdp || offer.sdp,
           senderName,
           isLocal: streamOwner(peerId) === 'local',
           pointerEligible: stateStore.roomSlots.find((slot) => slot.peerId === peerId)?.pointerEligible !== false,
-          audioSettings: streamOwner(peerId) === 'local' ? { volume: 0, muted: true }
-            : { volume: audioState.volume, muted: audioState.isMuted },
+          audioSettings:
+            streamOwner(peerId) === 'local'
+              ? { volume: 0, muted: true }
+              : { volume: audioState.volume, muted: audioState.isMuted },
         });
       } catch (err) {
         console.warn('[PipService] Error creating loopback offer:', err);
         lastOfferFailureAt = Date.now();
         offerPending = false;
-        sendSignal({ type: 'error', message: t("message.fc3bbe0b04e1") });
+        sendSignal({ type: 'error', message: t('message.fc3bbe0b04e1') });
       } finally {
         creatingOffer = false;
       }
@@ -209,8 +214,10 @@ export class PipService {
       switch (data.type) {
         case 'pip-ready':
         case 'pip-request-stream': {
-          if (data.type === 'pip-request-stream' &&
-              (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected')) {
+          if (
+            data.type === 'pip-request-stream' &&
+            (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected')
+          ) {
             pc.restartIce?.();
           }
           await sendOffer();
@@ -290,7 +297,10 @@ export class PipService {
         sendSignal({
           type: 'stats',
           senderName: slot?.senderName ?? senderName,
-          nicknameStyle: streamOwner(peerId) === 'local' ? stateStore.nicknameStyle : stateStore.peerNicknameStyles[streamOwner(peerId)],
+          nicknameStyle:
+            streamOwner(peerId) === 'local'
+              ? stateStore.nicknameStyle
+              : stateStore.peerNicknameStyles[streamOwner(peerId)],
           stats: {
             pingMs: (stats?.pingMs !== null && stats?.pingMs !== undefined ? stats.pingMs : ping) ?? null,
             fps: stats?.fps ?? (streamOwner(peerId) === 'local' ? stateStore.currentFps : 60),
@@ -298,9 +308,7 @@ export class PipService {
             height: stats?.height ? `${stats.height}p` : '1080p',
             watchers: (slot?.watchers ?? []) as StreamWatcher[],
             configuredBitrateKbps: stateStore.currentBitrate,
-            transportTag: signalingStatus?.activeTransport
-              ? ` [${signalingStatus.activeTransport.toUpperCase()}]`
-              : '',
+            transportTag: signalingStatus?.activeTransport ? ` [${signalingStatus.activeTransport.toUpperCase()}]` : '',
           },
         });
       } catch {
@@ -308,7 +316,10 @@ export class PipService {
       }
     }, 1200);
 
-    if (session.statsInterval && typeof (session.statsInterval as unknown as { unref?: () => void }).unref === 'function') {
+    if (
+      session.statsInterval &&
+      typeof (session.statsInterval as unknown as { unref?: () => void }).unref === 'function'
+    ) {
       (session.statsInterval as unknown as { unref: () => void }).unref();
     }
 
@@ -316,13 +327,16 @@ export class PipService {
     try {
       await invoke('open_pip_window', {
         peerId,
-        title: senderName || t("message.15589e9e374d"),
+        title: senderName || t('message.15589e9e374d'),
         videoWidth: activeStream?.getVideoTracks()[0]?.getSettings().width,
         videoHeight: activeStream?.getVideoTracks()[0]?.getSettings().height,
       });
     } catch (err) {
       console.warn('[PipService] Failed to invoke open_pip_window:', err);
-      if (isTauri()) this.handlePipWindowClosed([...this.sessions.keys()].find((key) => key.replace(/[^a-zA-Z0-9_-]/g, "_") === peerId) || peerId);
+      if (isTauri())
+        this.handlePipWindowClosed(
+          [...this.sessions.keys()].find((key) => key.replace(/[^a-zA-Z0-9_-]/g, '_') === peerId) || peerId,
+        );
     }
   }
 
@@ -338,16 +352,18 @@ export class PipService {
     if (session.stream === stream && videoSender?.track === newVideoTrack) return;
     if (streamOwner(peerId) === 'local') {
       if (session.stream && session.stream !== stream) {
-        roomService.setCaptureConsumer(session.stream, 'pip', false);
+        roomService.capture.setCaptureConsumer(session.stream, 'pip', false);
       }
       if (stream) {
-        roomService.setCaptureConsumer(stream, 'pip', true);
+        roomService.capture.setCaptureConsumer(stream, 'pip', true);
       }
     }
     session.stream = stream;
     try {
       if (videoSender && newVideoTrack) {
-        void videoSender.replaceTrack(newVideoTrack).catch((error) => console.warn('[PiP] Live video replacement failed:', error));
+        void videoSender
+          .replaceTrack(newVideoTrack)
+          .catch((error) => console.warn('[PiP] Live video replacement failed:', error));
         return;
       }
       const currentSenders = session.pc.getSenders();
@@ -375,7 +391,7 @@ export class PipService {
     const session = this.sessions.get(peerId);
     if (session) {
       if (streamOwner(peerId) === 'local' && session.stream) {
-        roomService.setCaptureConsumer(session.stream, 'pip', false);
+        roomService.capture.setCaptureConsumer(session.stream, 'pip', false);
       }
       if (session.statsInterval) {
         clearInterval(session.statsInterval);
@@ -408,7 +424,7 @@ export class PipService {
     const session = this.sessions.get(peerId);
     if (session) {
       if (streamOwner(peerId) === 'local' && session.stream) {
-        roomService.setCaptureConsumer(session.stream, 'pip', false);
+        roomService.capture.setCaptureConsumer(session.stream, 'pip', false);
       }
       if (session.statsInterval) {
         clearInterval(session.statsInterval);

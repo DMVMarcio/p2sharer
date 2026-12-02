@@ -10,14 +10,7 @@ import { roomService } from '../../services/room_service';
 
 export const MobileRoomDock: React.FC = () => {
   useLocale();
-  const {
-    roomSlots,
-    peers,
-    isSidebarCollapsed,
-    sidebarTab,
-    unreadChatMessages,
-    voiceMicMuted,
-  } = useRoom();
+  const { roomSlots, peers, isSidebarCollapsed, sidebarTab, unreadChatMessages, voiceMicMuted } = useRoom();
   const { openModal } = useModal();
 
   const localStreams = roomSlots.filter((slot) => slot.isLocal && slot.isStreaming && slot.mediaId);
@@ -54,44 +47,46 @@ export const MobileRoomDock: React.FC = () => {
   const handleToggleTransmission = () => {
     if (isBroadcasting) {
       if (localStreams.length === 1 && localStreams[0].mediaId) {
-        void roomService.stopTransmission(localStreams[0].mediaId);
+        void roomService.capture.stopTransmission(localStreams[0].mediaId);
       } else {
         openModal('screenPicker');
       }
     } else {
-      stateStore.set((state) => { state.editingStreamId = null; });
+      stateStore.set((state) => {
+        state.editingStreamId = null;
+      });
       openModal('screenPicker');
     }
   };
 
   return (
-    <nav className="mobile-room-dock" role="navigation" aria-label={t("message.12a023948f61")}>
+    <nav className="mobile-room-dock" role="navigation" aria-label={t('message.12a023948f61')}>
       <button
         type="button"
         className={`mobile-dock-btn ${!isSidebarCollapsed && sidebarTab === 'chat' ? 'active' : ''}`}
         onClick={handleToggleChat}
-        aria-label={t("twitch.chat")}
+        aria-label={t('twitch.chat')}
         aria-expanded={!isSidebarCollapsed && sidebarTab === 'chat'}
       >
         <span className="mobile-dock-icon-wrapper">
           <MessageSquare size={19} aria-hidden="true" />
           {unreadChatMessages > 0 && <UnreadChatBadge count={unreadChatMessages} />}
         </span>
-        <span className="mobile-dock-label">{t("twitch.chat")}</span>
+        <span className="mobile-dock-label">{t('twitch.chat')}</span>
       </button>
 
       <button
         type="button"
         className={`mobile-dock-btn ${!isSidebarCollapsed && sidebarTab === 'participants' ? 'active' : ''}`}
         onClick={handleToggleParticipants}
-        aria-label={t("common.people")}
+        aria-label={t('common.people')}
         aria-expanded={!isSidebarCollapsed && sidebarTab === 'participants'}
       >
         <span className="mobile-dock-icon-wrapper">
           <Users size={19} aria-hidden="true" />
           <span className="mobile-dock-badge">{peers.length + 1}</span>
         </span>
-        <span className="mobile-dock-label">{t("common.people")}</span>
+        <span className="mobile-dock-label">{t('common.people')}</span>
       </button>
 
       <button
@@ -108,30 +103,29 @@ export const MobileRoomDock: React.FC = () => {
         </span>
       </button>
 
-      <button
-        type="button"
-        className="mobile-dock-btn"
-        onClick={() => openModal('apps')}
-        aria-label={t("common.apps")}
-      >
+      <button type="button" className="mobile-dock-btn" onClick={() => openModal('apps')} aria-label={t('common.apps')}>
         <span className="mobile-dock-icon-wrapper">
           <AppWindow size={19} aria-hidden="true" />
         </span>
-        <span className="mobile-dock-label">{t("common.apps")}</span>
+        <span className="mobile-dock-label">{t('common.apps')}</span>
       </button>
 
       <button
         type="button"
         className={`mobile-dock-btn ${isBroadcasting ? 'is-broadcasting' : ''}`}
         onClick={handleToggleTransmission}
-        aria-label={isBroadcasting ? t("message.6ef17b51fd93") : t("message.85344dae041c")}
+        aria-label={isBroadcasting ? t('message.6ef17b51fd93') : t('message.85344dae041c')}
       >
         <span className="mobile-dock-icon-wrapper">
-          {isBroadcasting ? <Square size={18} fill="currentColor" aria-hidden="true" /> : <Monitor size={19} aria-hidden="true" />}
+          {isBroadcasting ? (
+            <Square size={18} fill="currentColor" aria-hidden="true" />
+          ) : (
+            <Monitor size={19} aria-hidden="true" />
+          )}
           {isBroadcasting && <span className="mobile-dock-live-dot" />}
         </span>
         <span className="mobile-dock-label">
-          {isBroadcasting ? t("message.6ef17b51fd93") : t("message.85344dae041c")}
+          {isBroadcasting ? t('message.6ef17b51fd93') : t('message.85344dae041c')}
         </span>
       </button>
 
@@ -139,12 +133,12 @@ export const MobileRoomDock: React.FC = () => {
         type="button"
         className="mobile-dock-btn"
         onClick={() => openModal('roomSecurity')}
-        aria-label={t("message.46a6407e52eb")}
+        aria-label={t('message.46a6407e52eb')}
       >
         <span className="mobile-dock-icon-wrapper">
           <Settings2 size={19} aria-hidden="true" />
         </span>
-        <span className="mobile-dock-label">{t("message.46a6407e52eb")}</span>
+        <span className="mobile-dock-label">{t('message.46a6407e52eb')}</span>
       </button>
     </nav>
   );

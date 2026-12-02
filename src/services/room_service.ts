@@ -1,30 +1,19 @@
 import { isMobileDevice } from '../core/platform.ts';
 import { logDiagnostic } from '../core/logger.ts';
 import { localizeError, t } from '../i18n/index.ts';
-import {
-  reconcilePinnedRoomSlot,
-  streamOwner,
-  streamSlotKey,
-  type MediaKind,
-  type StreamDescriptor,
-} from '../core/media/media_streams.ts';
-import { StreamPointerReceiver } from './stream_pointer_receiver.ts';
+import { reconcilePinnedRoomSlot, streamOwner } from '../core/media/media_streams.ts';
 import { generateRandomRoomSlug, generateUserColor } from '../p2p/room_identity.ts';
-import {
-  validStreamPointer,
-  validStreamPointerState,
-  type StreamPointerState,
-  type StreamPointerPacket,
-} from '../core/stream/stream_pointer.ts';
+import type { StreamPointerPacket } from '../core/stream/stream_pointer.ts';
 import { RoomRemoteControl } from './room_remote_control.ts';
 import { RoomChat } from './room_chat.ts';
+import { RoomCapture } from './room_capture.ts';
+import { RoomStreamPointers } from './room_stream_pointers.ts';
 import { normalizeCursorShape, type VirtualGamepadSlot } from '../core/stream/remote_control.ts';
-import { emitTo, listen } from '@tauri-apps/api/event';
+import { listen } from '@tauri-apps/api/event';
 import { streamPointerView } from './stream_pointer_view.ts';
 import { invoke } from '../platform/commands.ts';
 import { isTauri } from '@tauri-apps/api/core';
 import { roomAppsService } from '../apps/room_apps_service.ts';
-import { AudioBridge } from '../audio/audio_bridge.ts';
 import { audioContextManager } from '../audio/audio_context_manager.ts';
 import { voiceManager } from '../audio/voice_manager.ts';
 import type { UserVoiceVolumePreference, VoicePeerState, VoicePreferences } from '../core/media/voice_preferences.ts';
@@ -36,7 +25,6 @@ import type { ChatMessage, PeerInfo, RoomSlotInfo } from '../core/types.ts';
 import { GroupRoomManager, type RoomCallbacks } from '../p2p/group_room.ts';
 import { soundEffects } from '../ui/sound_effects.ts';
 import { NativeVideoBridge } from '../video/native_video_bridge.ts';
-import { MediaCoordinator } from '../p2p/media_coordinator.ts';
 import { showToast } from '../hooks/useToast.ts';
 import { modalManager } from '../hooks/useModal.ts';
 import { profileStats } from '../core/profile/profile_stats.ts';
@@ -47,19 +35,6 @@ export interface ConnectingOverlayState {
   roomCode: string;
   title: string;
   subtitle: string;
-}
-
-/** A local screen, window or camera capture published to the room. */
-export interface LocalCapture {
-  sourceId: string;
-  kind: MediaKind;
-  stream: MediaStream;
-  bridge?: NativeVideoBridge;
-  fps: number;
-  resolution: { width: number; height: number };
-  mouse: boolean;
-  quality: number;
-  bitrate: number;
 }
 
 type Listener = () => void;
@@ -93,9 +68,6 @@ export class RoomService {
   public joinOutcome: 'idle' | 'connecting' | 'waiting' | 'admitted' | 'error' = 'idle';
   public joinError = '';
   public nativeVideoBridge = new NativeVideoBridge();
-  public audioBridge = new AudioBridge();
-  public localCaptures = new Map<string, LocalCapture>();
-  private captureTransition: Promise<void> = Promise.resolve();
 
   public peers: PeerInfo[] = [];
   public inVoice = false;
@@ -139,9 +111,37 @@ export class RoomService {
   /** Chat messages, file transfers and their actions (see `RoomChat`). */
   public readonly chat: RoomChat;
 
+  /** Shared stream pointers and drawings (see `RoomStreamPointers`). */
+  public readonly pointers: RoomStreamPointers;
+  /** Local captures and their transmission (see `RoomCapture`). */
+  public readonly capture: RoomCapture;
+
   constructor() {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const service = this;
+    this.pointers = new RoomStreamPointers({
+      get roomManager() {
+        return service.roomManager;
+      },
+      get localCaptures() {
+        return service.capture.localCaptures;
+      },
+    });
+    this.capture = new RoomCapture({
+      get roomManager() {
+        return service.roomManager;
+      },
+      get peers() {
+        return service.peers;
+      },
+      get pointers() {
+        return service.pointers;
+      },
+      get remoteControl() {
+        return service.remoteControl;
+      },
+      notify: () => this.notify(),
+    });
     this.chat = new RoomChat({
       get roomManager() {
         return service.roomManager;
@@ -156,7 +156,7 @@ export class RoomService {
         return service.roomManager;
       },
       get localCaptures() {
-        return service.localCaptures;
+        return service.capture.localCaptures;
       },
       get peers() {
         return service.peers;
@@ -238,11 +238,12 @@ export class RoomService {
       !new URLSearchParams(window.location.search).has('pointerOverlay')
     ) {
       void listen<{ peerId: string; packet: StreamPointerPacket }>('stream-pointer-send', ({ payload }) => {
-        if (payload && typeof payload.peerId === 'string') this.sendStreamPointer(payload.packet, payload.peerId);
+        if (payload && typeof payload.peerId === 'string')
+          this.pointers.sendStreamPointer(payload.packet, payload.peerId);
       }).catch(console.warn);
       void listen<{ peerId: string }>('stream-pointer-ready', ({ payload }) => {
         if (payload && (payload.peerId === 'local' || stateStore.subscribedStreams.has(payload.peerId)))
-          this.publishPointerView(payload.peerId, streamPointerView.state(payload.peerId));
+          this.pointers.publishPointerView(payload.peerId, streamPointerView.state(payload.peerId));
       }).catch(console.warn);
       void listen<{
         hostBusy?: boolean;
@@ -379,7 +380,7 @@ export class RoomService {
         if (active && imageId) {
           this.remoteControl.sendCursorImageToUnseenWatchers(imageId);
         }
-        for (const [mediaId, capture] of this.localCaptures) {
+        for (const [mediaId, capture] of this.capture.localCaptures) {
           if (capture.kind !== 'screen') continue;
           if (active && payload.sessionId && capture.bridge?.sessionId !== payload.sessionId) continue;
           let actorPeerId = rawActor;
@@ -431,7 +432,7 @@ export class RoomService {
           }
           const videoTrack = fallbackStream.getVideoTracks()[0];
           if (videoTrack) {
-            videoTrack.onended = () => this.stopScreenSharing();
+            videoTrack.onended = () => this.capture.stopScreenSharing();
           }
           this.notify();
         }
@@ -440,8 +441,8 @@ export class RoomService {
           showToast(t('message.da9fa69dcc5d'));
         } else if (reason === 'window_not_found') {
           showToast(t('message.52272f3cb20b'));
-          this.stopScreenSharing();
-          this.audioBridge.setRemoteConsumersActive(false);
+          this.capture.stopScreenSharing();
+          this.capture.audioBridge.setRemoteConsumersActive(false);
         } else {
           showToast(t('message.c74fa38e13bf', { v0: localizeError(reason) }));
         }
@@ -640,8 +641,8 @@ export class RoomService {
     if (this.roomManager && this.roomManager !== reusable) {
       profileStats.setInCall(false);
       const oldManager = this.roomManager;
-      this.stopScreenSharing();
-      this.audioBridge.setRemoteConsumersActive(false);
+      this.capture.stopScreenSharing();
+      this.capture.audioBridge.setRemoteConsumersActive(false);
       this.roomManager = null;
       try {
         await oldManager.leave();
@@ -665,7 +666,7 @@ export class RoomService {
       return;
     }
     this.roomManager = manager;
-    this.audioBridge.setRemoteConsumersActive(false);
+    this.capture.audioBridge.setRemoteConsumersActive(false);
     voiceManager.enterRoomMuted();
     manager.setLocalVoiceState({ inVoice: true, muted: true, deafened: false }, null);
     this.syncVoiceSnapshot();
@@ -734,7 +735,7 @@ export class RoomService {
           if (progress.status === 'error') showToast(t('message.fd2175809652'), 3500, 'error');
         },
         onSenderConsumerChange: (mediaId: string, consumerId: string, active: boolean) => {
-          if (this.roomManager === manager) this.setCaptureConsumer(mediaId, consumerId, active);
+          if (this.roomManager === manager) this.capture.setCaptureConsumer(mediaId, consumerId, active);
         },
         onStreamPointerState: (snapshot, broadcasterId) => {
           const slot = stateStore.roomSlots.find(
@@ -744,18 +745,15 @@ export class RoomService {
               (!snapshot.mediaId || slot.mediaId === snapshot.mediaId),
           );
           if (this.roomManager === manager && slot && stateStore.subscribedStreams.has(slot.peerId))
-            this.publishPointerView(slot.peerId, snapshot);
+            this.pointers.publishPointerView(slot.peerId, snapshot);
         },
         onStreamPointer: (packet, peerId) => {
           if (this.roomManager !== manager) return;
           const peer = this.peers.find((p) => p.id === peerId);
           if (peer)
-            this.getPointerReceiver(packet.mediaId).receive(
-              packet,
-              peerId,
-              peer.username,
-              generateUserColor(peer.username),
-            );
+            this.pointers
+              .getPointerReceiver(packet.mediaId)
+              .receive(packet, peerId, peer.username, generateUserColor(peer.username));
         },
         onRemoteControlClient: (packet, peerId) => {
           if (this.roomManager !== manager) return;
@@ -866,7 +864,7 @@ export class RoomService {
           if (this.roomManager !== manager) return;
           profileStats.setInCall(manager.hasAdmission());
           this.peers = peers;
-          this.audioBridge.setRemoteConsumersActive(peers.length > 0);
+          this.capture.audioBridge.setRemoteConsumersActive(peers.length > 0);
           for (const peer of peers) {
             if (peer.publicKey) {
               voiceManager.refreshRemotePeerIdentity(peer.id, peer.publicKey, peer.username);
@@ -925,8 +923,7 @@ export class RoomService {
           this.remoteControl.pruneRemoteControlViewerByOwner(_peerId);
           this.notify();
           roomAppsService.forgetPeer(_peerId);
-          this.pointerReceiver.forget(_peerId);
-          for (const receiver of this.pointerReceivers.values()) receiver.forget(_peerId);
+          this.pointers.forgetWatcher(_peerId);
           const name = username.trim();
           if (!name) return;
           soundEffects.playUserLeave();
@@ -950,14 +947,11 @@ export class RoomService {
         },
         onWatchStarted: () => {
           soundEffects.playWatchStreamStart();
-          this.refreshStreamPointerPermissions();
+          this.pointers.refreshStreamPointerPermissions();
         },
         onWatchStopped: (watcherPeerId, _name, broadcasterPeerId) => {
           if (broadcasterPeerId === 'local' || broadcasterPeerId === manager.getLocalPeerId())
-            this.pointerReceiver.forget(watcherPeerId);
-          if (broadcasterPeerId === 'local' || broadcasterPeerId === manager.getLocalPeerId()) {
-            for (const receiver of this.pointerReceivers.values()) receiver.forget(watcherPeerId);
-          }
+            this.pointers.forgetWatcher(watcherPeerId);
           const owner = streamOwner(broadcasterPeerId);
           if (owner === 'local' || owner === manager.getLocalPeerId()) {
             this.remoteControl.peerSeenCursorImageIds.delete(watcherPeerId);
@@ -1119,368 +1113,6 @@ export class RoomService {
     this.notify();
   }
 
-  private pointerReceiver = new StreamPointerReceiver((snapshot) => {
-    this.roomManager?.sendStreamPointerState(snapshot);
-    const slot = stateStore.roomSlots.find((slot) => slot.isLocal && slot.pointerEligible !== false);
-    this.publishPointerView(slot?.peerId || 'local', snapshot);
-  });
-
-  private pointerReceivers = new Map<string, StreamPointerReceiver>();
-
-  private getPointerReceiver(mediaId?: string): StreamPointerReceiver {
-    if (!mediaId) return this.pointerReceiver;
-    let receiver = this.pointerReceivers.get(mediaId);
-    if (!receiver) {
-      receiver = new StreamPointerReceiver(
-        (snapshot) => {
-          const state = { ...snapshot, mediaId };
-          this.roomManager?.sendStreamPointerState(state);
-          const slot = stateStore.roomSlots.find((slot) => slot.isLocal && slot.mediaId === mediaId);
-          if (slot) this.publishPointerView(slot.peerId, state);
-        },
-        async (visuals, drawingsIncluded) => {
-          const sessionId = this.localCaptures.get(mediaId)?.bridge?.sessionId;
-          if (isTauri() && sessionId)
-            await invoke('update_stream_pointer_overlay', { visuals, sessionId, drawingsIncluded });
-        },
-      );
-      this.pointerReceivers.set(mediaId, receiver);
-    }
-    return receiver;
-  }
-
-  public refreshStreamPointerPermissions(): void {
-    this.pointerReceiver.refreshPermissions();
-    for (const [id, entry] of this.localCaptures)
-      if (entry.kind === 'screen') this.getPointerReceiver(id).refreshPermissions();
-  }
-
-  public refreshStreamPointerView(peerId: string): void {
-    if (peerId !== 'local' && stateStore.subscribedStreams.has(peerId))
-      this.sendStreamPointer({ kind: 'sync' }, peerId);
-    this.publishPointerView(peerId, streamPointerView.state(peerId));
-  }
-
-  private publishPointerView(peerId: string, snapshot: StreamPointerState): void {
-    if (!validStreamPointerState(snapshot)) return;
-    const identity = {
-      localPeerId: this.roomManager?.getLocalPeerId() ?? '',
-      name: stateStore.username,
-      color: generateUserColor(stateStore.username),
-    };
-    streamPointerView.set(peerId, snapshot, identity);
-    if (stateStore.activePipPeers.has(peerId)) {
-      void emitTo(`pip-${peerId.replace(/[^a-zA-Z0-9_-]/g, '_')}`, 'stream-pointer-view', {
-        peerId,
-        snapshot,
-        identity,
-      }).catch(console.warn);
-    }
-  }
-
-  public sendStreamPointer(packet: StreamPointerPacket, peerId: string): void {
-    const slot = stateStore.roomSlots.find((slot) => slot.peerId === peerId);
-    if (validStreamPointer(packet) && slot?.pointerEligible !== false && stateStore.subscribedStreams.has(peerId)) {
-      this.roomManager?.sendStreamPointer({ ...packet, mediaId: slot?.mediaId }, streamOwner(peerId));
-    }
-  }
-
-  public prepareCaptureAudio(): void {
-    if (!isTauri()) return;
-    if (Array.from(this.localCaptures.values()).some((entry) => entry.kind === 'screen')) return;
-    this.audioBridge.prepare();
-  }
-
-  public releaseUnusedCaptureAudio(): void {
-    if (!isTauri()) return;
-    if (Array.from(this.localCaptures.values()).some((entry) => entry.kind === 'screen')) return;
-    this.audioBridge.stop();
-  }
-
-  public startCapture(
-    sourceId: string,
-    fps: number,
-    res: { width: number; height: number },
-    mouse: boolean,
-    quality = 90,
-    label?: string,
-    prepared?: { sourceId: string; stream: MediaStream; bridge?: NativeVideoBridge },
-    bitrate = stateStore.currentBitrate,
-  ): Promise<void> {
-    const editingId = stateStore.editingStreamId;
-    const captureStarted = performance.now();
-    console.info('[RoomService] Capture transition requested', {
-      sourceId,
-      editingId,
-      fps,
-      resolution: res,
-      bitrate,
-      prepared: !!prepared,
-      nativeSession: prepared?.bridge?.sessionId,
-    });
-    const manager = this.roomManager;
-    const task = this.captureTransition.then(async () => {
-      if (!manager || manager !== this.roomManager) throw new Error(t('message.bf66db69d5a4'));
-      if (prepared && prepared.sourceId !== sourceId) throw new Error(t('message.fd5594ea5b0a'));
-      const previous = editingId ? this.localCaptures.get(editingId) : undefined;
-      if (editingId && !previous) throw new Error(t('message.114345ccaf14'));
-      if (!previous && this.localCaptures.size >= 16) throw new Error(t('message.00499022bcb0'));
-      const kind: MediaKind = sourceId.startsWith('camera:') ? 'camera' : 'screen';
-      if (previous && kind !== previous.kind) throw new Error(t('message.eae4d3abfdf0'));
-      if (previous && kind === 'camera' && sourceId === previous.sourceId && !prepared) {
-        await previous.stream.getVideoTracks()[0].applyConstraints({
-          width: { ideal: res.width },
-          height: { ideal: res.height },
-          frameRate: { ideal: fps, max: fps },
-        });
-        manager.updateMediaSettings(editingId!, fps, bitrate);
-        Object.assign(previous, { fps, bitrate, resolution: res, quality, mouse });
-        this.syncCaptureState();
-        console.info('[RoomService] Camera edit applied', {
-          sourceId,
-          mediaId: editingId,
-          settings: previous.stream.getVideoTracks()[0].getSettings(),
-          elapsedMs: Math.round(performance.now() - captureStarted),
-        });
-        showToast(t('message.d1943a972148'), 3500, 'success');
-        return;
-      }
-      const id = editingId || crypto.randomUUID();
-      const bridge =
-        prepared?.bridge || (isTauri() && kind === 'screen' ? new NativeVideoBridge(crypto.randomUUID()) : undefined);
-      let stream: MediaStream | undefined;
-      let acquiredAudio: MediaStreamTrack | null = null;
-      try {
-        if (!this.localCaptures.size)
-          await MediaCoordinator.prepareCodecPreferences(res.width, res.height, fps, bitrate * 1000);
-        stream =
-          prepared?.stream ||
-          (bridge
-            ? await bridge.startCapture(sourceId, fps, res, mouse, quality, manager.getPeerVideoReceiveCodecs())
-            : await navigator.mediaDevices.getUserMedia({
-                audio: false,
-                video: {
-                  ...(sourceId.slice(7) ? { deviceId: { exact: sourceId.slice(7) } } : {}),
-                  width: { ideal: res.width },
-                  height: { ideal: res.height },
-                  frameRate: { ideal: fps, max: fps },
-                },
-              }));
-        if (manager !== this.roomManager) throw new Error(t('message.bf66db69d5a4'));
-        const track = stream.getVideoTracks()[0];
-        if (!track || track.readyState === 'ended') throw new Error(t('message.06ca1dffe31a'));
-        // Keep the capture bridge's track container separate from the broadcast container.
-        // Live replacement mutates only the latter; disposing the old bridge must not stop the new track.
-        if (!previous) stream = new MediaStream(stream.getTracks());
-        track.contentHint = kind === 'camera' ? 'motion' : 'detail';
-        const hasAudioTrack =
-          kind === 'screen' &&
-          isTauri() &&
-          !Array.from(this.localCaptures.values()).some((entry) => entry.kind === 'screen');
-        if (!previous && hasAudioTrack) {
-          this.audioBridge.setRemoteConsumersActive(this.peers.length > 0);
-          acquiredAudio = await this.audioBridge.startCapture(
-            stateStore.isAudioFilterFullAudio ? 'full' : stateStore.selectedFilterMode,
-            stateStore.isAudioFilterFullAudio ? [] : stateStore.getActiveFilterPids(),
-            stateStore.isAudioFilterFullAudio ? [] : stateStore.getActiveFilterNames(),
-            stateStore.isAudioFilterFullAudio ? [] : stateStore.getActiveFilterSubKeys(),
-          );
-          if (acquiredAudio) stream.addTrack(acquiredAudio);
-        }
-        const descriptor: StreamDescriptor = {
-          id,
-          kind,
-          get label() {
-            return (
-              label ||
-              (kind === 'camera'
-                ? t('message.dafb61aca12d')
-                : sourceId.startsWith('window:')
-                  ? t('message.28014ef35252')
-                  : t('message.2d31efc9c2ed'))
-            ).slice(0, 200);
-          },
-          videoTrackId: track.id,
-          fps,
-          bitrate,
-          hasAudio: previous
-            ? previous.stream.getAudioTracks().length > 0
-            : Boolean(acquiredAudio || stream.getAudioTracks().length > 0),
-        };
-        const slotPreviewKey = streamSlotKey('local', id);
-        const initialPreview = Boolean(
-          stateStore.localPreviewStreams[slotPreviewKey] ??
-          stateStore.localPreviewStreams[id] ??
-          stateStore.localPreviewStreams['local'] ??
-          kind === 'camera',
-        );
-        let capture:
-          | {
-              sourceId: string;
-              kind: MediaKind;
-              stream: MediaStream;
-              bridge?: NativeVideoBridge;
-              fps: number;
-              resolution: { width: number; height: number };
-              mouse: boolean;
-              quality: number;
-              bitrate: number;
-            }
-          | undefined;
-        try {
-          if (previous) {
-            capture = {
-              sourceId,
-              kind,
-              stream: previous.stream,
-              bridge,
-              fps,
-              resolution: res,
-              mouse,
-              quality,
-              bitrate,
-            };
-            this.localCaptures.set(id, capture);
-            bridge?.setConsumerActive('local-preview', initialPreview);
-            await manager.replaceMediaTrack(id, track, descriptor);
-            this.pointerReceivers.get(id)?.clear();
-            this.pointerReceivers.delete(id);
-            stream = previous.stream;
-            manager.syncCaptureConsumers(id);
-            if (prepared?.bridge) prepared.bridge.setConsumerActive('modal-preview', false);
-            bridge?.requestKeyframe();
-            const slot = stateStore.roomSlots.find((slot) => slot.isLocal && slot.mediaId === id);
-            if (slot) pipService.updateStream(slot.peerId, stream);
-          } else {
-            capture = { sourceId, kind, stream, bridge, fps, resolution: res, mouse, quality, bitrate };
-            this.localCaptures.set(id, capture);
-            bridge?.setConsumerActive('local-preview', initialPreview);
-            manager.shareStream(stream, bitrate * 1000, fps, descriptor);
-            if (prepared?.bridge) prepared.bridge.setConsumerActive('modal-preview', false);
-            bridge?.requestKeyframe();
-          }
-          track.onended = () => {
-            if (this.localCaptures.get(id) === capture) this.stopTransmission(id);
-          };
-          if (bridge)
-            bridge.onFallbackNeeded = () => {
-              if (this.localCaptures.get(id) === capture) {
-                showToast(t('message.e018f7492e19'));
-                this.stopTransmission(id);
-              }
-            };
-          if (previous?.bridge) await previous.bridge.stopCapture();
-          if (previous && !previous.bridge)
-            previous.stream
-              .getVideoTracks()
-              .filter((item) => item !== track)
-              .forEach((item) => item.stop());
-          this.syncCaptureState();
-          console.info('[RoomService] Capture published', {
-            sourceId,
-            mediaId: id,
-            kind,
-            nativeSession: bridge?.sessionId,
-            settings: track.getSettings(),
-            elapsedMs: Math.round(performance.now() - captureStarted),
-          });
-          showToast(previous ? t('message.d1943a972148') : t('message.3c3d7ea79d61'));
-        } catch (innerError) {
-          if (previous && this.localCaptures.get(id) === capture) {
-            this.localCaptures.set(id, previous);
-          } else if (!previous && capture && this.localCaptures.get(id) === capture) {
-            this.localCaptures.delete(id);
-          }
-          throw innerError;
-        }
-      } catch (error) {
-        if (!previous) {
-          acquiredAudio?.stop();
-          if (!Array.from(this.localCaptures.values()).some((entry) => entry.kind === 'screen')) {
-            this.audioBridge.stop();
-          }
-        }
-        if (bridge) await bridge.stopCapture();
-        else if (stream && stream !== previous?.stream) stream.getTracks().forEach((track) => track.stop());
-        showToast(t('message.5a1156df731c', { v0: localizeError(error) }), 3500, 'error');
-        throw error;
-      }
-    });
-    this.captureTransition = task.catch(async (error) => {
-      console.error('[RoomService] Capture transition failed', {
-        sourceId,
-        editingId,
-        fps,
-        resolution: res,
-        bitrate,
-        nativeSession: prepared?.bridge?.sessionId,
-        elapsedMs: Math.round(performance.now() - captureStarted),
-        error,
-      });
-      if (prepared?.bridge) await prepared.bridge.stopCapture();
-      else prepared?.stream.getTracks().forEach((track) => track.stop());
-    });
-    return task;
-  }
-
-  private syncCaptureState() {
-    stateStore.set((state) => {
-      state.isSharingScreen = Array.from(this.localCaptures.values()).some((entry) => entry.kind === 'screen');
-      if (isMobileDevice()) {
-        state.isSidebarCollapsed = true;
-      }
-    });
-    const screen = Array.from(this.localCaptures.values()).find((entry) => entry.kind === 'screen');
-    if (isTauri())
-      void invoke('select_pointer_capture', { sessionId: screen?.bridge?.sessionId || null }).catch(console.warn);
-    for (const [id, entry] of this.localCaptures) {
-      if (entry.kind === 'screen') this.remoteControl.remoteControlHost.notifyStreamUpdated(id);
-    }
-    this.notify();
-  }
-
-  public stopTransmission(id: string, notifyManager = true) {
-    const entry = this.localCaptures.get(id);
-    if (!entry) return;
-    this.remoteControl.remoteControlHost.forgetMedia(id);
-    this.pointerReceivers.get(id)?.clear();
-    this.pointerReceivers.delete(id);
-    this.localCaptures.delete(id);
-    if (notifyManager) this.roomManager?.stopStream(id);
-    if (entry.bridge) void entry.bridge.stopCapture();
-    else entry.stream.getTracks().forEach((track) => track.stop());
-    if (!Array.from(this.localCaptures.values()).some((capture) => capture.kind === 'screen')) {
-      this.audioBridge.stop();
-      this.pointerReceiver.clear();
-    }
-    this.syncCaptureState();
-  }
-
-  public stopScreenSharing(): void {
-    this.remoteControl.remoteControlHost.clear();
-    this.remoteControl.hostCapturedCursorImages.clear();
-    this.remoteControl.peerSeenCursorImageIds.clear();
-    this.roomManager?.stopStream();
-    for (const id of [...this.localCaptures.keys()]) this.stopTransmission(id, false);
-    this.pointerReceiver.clear();
-    this.audioBridge.stop();
-    this.syncCaptureState();
-  }
-
-  public editTransmission(id: string) {
-    stateStore.set((state) => {
-      state.editingStreamId = id;
-    });
-  }
-
-  public setCaptureConsumer(key: string | MediaStream, consumerId: string, active: boolean): void {
-    for (const [id, entry] of this.localCaptures) {
-      if (key === 'local' || id === key || entry.stream === key || entry.sourceId === key) {
-        entry.bridge?.setConsumerActive(consumerId, active);
-      }
-    }
-  }
-
   public overlayStream(key: string) {
     const target = stateStore.pinnedPeerId || stateStore.roomSlots[0]?.peerId;
     if (stateStore.layoutMode !== 'spotlight' || !target || target === key) return;
@@ -1529,7 +1161,7 @@ export class RoomService {
     for (const viewerSlotPeerId of Object.keys(this.remoteControl.remoteControlViewerStates)) {
       this.remoteControl.stopRemoteControlViewer(viewerSlotPeerId);
     }
-    this.pointerReceiver.clear();
+    this.pointers.pointerReceiver.clear();
     this.remoteControl.remoteControlHost.clear();
     this.remoteControl.remoteControlViewerStates = {};
     this.remoteControl.remoteControlElevationBlocked = false;
@@ -1550,8 +1182,8 @@ export class RoomService {
     this.remoteVoiceStates = {};
     this.voicePeers = {};
 
-    this.stopScreenSharing();
-    this.audioBridge.setRemoteConsumersActive(false);
+    this.capture.stopScreenSharing();
+    this.capture.audioBridge.setRemoteConsumersActive(false);
 
     if (this.roomManager) {
       const oldManager = this.roomManager;
@@ -1663,7 +1295,7 @@ export class RoomService {
       delete nextCursors[peerId];
       this.remoteControl.remoteCursorStates = nextCursors;
     }
-    this.publishPointerView(peerId, { kind: 'state', sentAt: Date.now(), visuals: [] });
+    this.pointers.publishPointerView(peerId, { kind: 'state', sentAt: Date.now(), visuals: [] });
     audioContextManager.detachPeerAudio(peerId);
     stateStore.set((s) => {
       s.subscribedStreams.delete(peerId);

@@ -334,7 +334,7 @@ export const SettingsModal: React.FC = () => {
       s.allowParticipantDrawings = participantDrawings;
       s.participantDrawingLimit = streamDrawingLimit(drawingLimit);
     });
-    roomService.refreshStreamPointerPermissions();
+    roomService.pointers.refreshStreamPointerPermissions();
 
     saveEncoderPreference(encoder);
     saveVideoCodecPreference(videoCodec);

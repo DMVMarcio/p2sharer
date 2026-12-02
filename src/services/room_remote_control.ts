@@ -9,7 +9,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { stateStore } from '../core/state_store.ts';
 import type { GroupRoomManager } from '../p2p/group_room.ts';
 import type { PeerInfo } from '../core/types.ts';
-import type { LocalCapture } from './room_service.ts';
+import type { LocalCapture } from './room_capture.ts';
 import {
   RemoteControlActivityTracker,
   type ControllerInputActivity,

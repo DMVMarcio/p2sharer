@@ -116,7 +116,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   const defaultResolution = useStore((s) => s.currentResolution);
   const defaultFps = useStore((s) => s.currentFps);
   const defaultBitrate = useStore((s) => s.currentBitrate);
-  const capture = slot.mediaId ? roomService.localCaptures.get(slot.mediaId) : undefined;
+  const capture = slot.mediaId ? roomService.capture.localCaptures.get(slot.mediaId) : undefined;
   const currentResolution = capture
     ? { ...capture.resolution, label: `${capture.resolution.height}p` }
     : defaultResolution;
@@ -321,9 +321,9 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   useEffect(() => {
     if (!slot.isLocal || !slot.stream) return;
     const stream = slot.stream;
-    roomService.setCaptureConsumer(stream, 'local-preview', showLocalPreview);
+    roomService.capture.setCaptureConsumer(stream, 'local-preview', showLocalPreview);
     return () => {
-      roomService.setCaptureConsumer(stream, 'local-preview', false);
+      roomService.capture.setCaptureConsumer(stream, 'local-preview', false);
     };
   }, [slot.isLocal, slot.stream, videoTracksKey, showLocalPreview]);
 
@@ -489,7 +489,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         },
         icon: <MonitorUp size={15} />,
         onSelect: () => {
-          roomService.editTransmission(slot.mediaId!);
+          roomService.capture.editTransmission(slot.mediaId!);
           openModal('screenPicker');
         },
       });
@@ -585,7 +585,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       separator: true,
       onSelect: slot.isLocal
         ? () => {
-            if (slot.mediaId) roomService.stopTransmission(slot.mediaId);
+            if (slot.mediaId) roomService.capture.stopTransmission(slot.mediaId);
           }
         : () => stopWatchingStream(slot.peerId),
     });
@@ -959,7 +959,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           onClick={(event) => {
             if (slot.isLocal) {
               event.stopPropagation();
-              if (slot.mediaId) void roomService.stopTransmission(slot.mediaId);
+              if (slot.mediaId) void roomService.capture.stopTransmission(slot.mediaId);
             } else handleStopWatching(event);
           }}
           aria-label={slot.isLocal ? t('message.7fd6d14936f2') : t('message.b9a45228925c')}

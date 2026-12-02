@@ -83,7 +83,7 @@ const bundle = await build({
         );
         builder.onLoad({ filter: /.*/, namespace: 'settings-fixture' }, (args) => ({
           contents: {
-            room: 'export const roomService = { refreshStreamPointerPermissions() {}, remoteControl: { setRemoteControlHostPriorityEnabled() {} } };',
+            room: 'export const roomService = { pointers: { refreshStreamPointerPermissions() {} }, remoteControl: { setRemoteControlHostPriorityEnabled() {} } };',
             'room-hook': 'export const useRoom = () => ({ peers: [] });',
             modal: `export const useModal = () => ({ isClosing: false, closeModal: () => globalThis.settingsClosed++ });
         export const modalManager = { getProfileTarget: () => globalThis.profileTarget,

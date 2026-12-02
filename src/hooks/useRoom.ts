@@ -148,7 +148,7 @@ export function useRoom() {
   }, []);
 
   const stopScreenSharing = useCallback(() => {
-    roomService.stopScreenSharing();
+    roomService.capture.stopScreenSharing();
   }, []);
 
   const togglePin = useCallback((peerId: string) => {
