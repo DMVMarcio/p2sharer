@@ -92,7 +92,7 @@ export const MobileRoomDock: React.FC = () => {
       <button
         type="button"
         className={`mobile-dock-btn ${(voiceMicMuted ?? true) ? 'is-voice-muted' : 'active'}`}
-        onClick={() => void roomService.toggleVoiceMute?.()}
+        onClick={() => void roomService.voice.toggleVoiceMute?.()}
         aria-label={(voiceMicMuted ?? true) ? t('voice.unmuteMic') : t('voice.muteMic')}
       >
         <span className="mobile-dock-icon-wrapper">

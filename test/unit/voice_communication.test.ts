@@ -392,14 +392,14 @@ test('VoiceControlsBar opens input and output VoiceQuickPopover cleanly without 
         (fn) => { globalThis.__voicePopoverTestFixture.listeners.add(fn); return () => globalThis.__voicePopoverTestFixture.listeners.delete(fn); },
         () => globalThis.__voicePopoverTestFixture.roomState,
       );`,
-    room_service: `export const roomService = {
+    room_service: `export const roomService = { voice: {
       get voicePreferences() { return globalThis.__voicePopoverTestFixture.roomState.voicePreferences; },
       applyVoicePreferences: (next) => { globalThis.__voicePopoverTestFixture.applyVoicePreferences(next); return Promise.resolve(); },
       startVoiceMicTest: () => { globalThis.__voicePopoverTestFixture.startVoiceMicTest(); return Promise.resolve(); },
       stopVoiceMicTest: () => { globalThis.__voicePopoverTestFixture.stopVoiceMicTest(); },
       toggleVoiceMute: () => Promise.resolve(),
       toggleVoiceDeafen: () => {},
-    };`,
+    } };`,
     useModal: `export const modalManager = {
       openSettings: (tab) => globalThis.__voicePopoverTestFixture.openSettings(tab),
     };`,
@@ -608,10 +608,10 @@ test('voice shortcuts default to unassigned, bind in Shortcuts & Keyboard settin
   const mocks: Record<string, string> = {
     core: 'export const isTauri = () => false; export const invoke = async () => {};',
     event: 'export const listen = async () => () => {};',
-    room_service: `export const roomService = {
+    room_service: `export const roomService = { voice: {
       toggleVoiceMute: () => { globalThis.__voiceShortcutTestCounts.toggleVoiceMute(); return Promise.resolve(); },
       toggleVoiceDeafen: () => { globalThis.__voiceShortcutTestCounts.toggleVoiceDeafen(); },
-    };`,
+    } };`,
   };
 
   const require = createRequire(import.meta.url);

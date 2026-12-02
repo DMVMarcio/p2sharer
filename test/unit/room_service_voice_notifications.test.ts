@@ -30,7 +30,7 @@ describe('Room service voice notifications', () => {
         voice.notify();
       }
       assert.equal(notifications, 0);
-      assert.equal(roomService.voiceInputLevelDb, -41, 'the meter value is still mirrored');
+      assert.equal(roomService.voice.voiceInputLevelDb, -41, 'the meter value is still mirrored');
 
       voice.micMuted = !voice.micMuted;
       voice.notify();

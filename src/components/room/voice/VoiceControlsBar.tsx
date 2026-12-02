@@ -38,7 +38,7 @@ export const VoiceControlsBar: React.FC = () => {
             className={`btn btn-sm btn-compact voice-split-main ${isMuted ? 'btn-danger is-muted' : 'btn-outline'} ${isLocalSpeaking && !isMuted ? 'is-speaking' : ''}`}
             aria-pressed={isMuted}
             aria-label={isMuted ? t('voice.unmuteMic') : t('voice.muteMic')}
-            onClick={() => void roomService.toggleVoiceMute?.()}
+            onClick={() => void roomService.voice.toggleVoiceMute?.()}
           >
             {isMuted ? <MicOff size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
           </button>
@@ -66,7 +66,7 @@ export const VoiceControlsBar: React.FC = () => {
             className={`btn btn-sm btn-compact voice-split-main ${isDeafened ? 'btn-danger is-deafened' : 'btn-outline'}`}
             aria-pressed={isDeafened}
             aria-label={isDeafened ? t('voice.undeafen') : t('voice.deafen')}
-            onClick={() => roomService.toggleVoiceDeafen?.()}
+            onClick={() => roomService.voice.toggleVoiceDeafen?.()}
           >
             {isDeafened ? <HeadphoneOff size={14} aria-hidden="true" /> : <Headphones size={14} aria-hidden="true" />}
           </button>
@@ -86,11 +86,7 @@ export const VoiceControlsBar: React.FC = () => {
         </Tooltip>
       </div>
 
-      <VoiceQuickPopover
-        panel={popover?.panel ?? null}
-        anchorEl={popover?.anchorEl ?? null}
-        onClose={closePopover}
-      />
+      <VoiceQuickPopover panel={popover?.panel ?? null} anchorEl={popover?.anchorEl ?? null} onClose={closePopover} />
     </div>
   );
 };

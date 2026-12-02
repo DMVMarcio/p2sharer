@@ -322,7 +322,7 @@ export const SettingsModal: React.FC = () => {
     soundEffects.setEventPreferences(soundEvents);
     soundEffects.setVolume(sfxVolume / 100);
     const savedVoicePrefs = saveVoicePreferences(voicePrefsDraft);
-    void roomService.applyVoicePreferences?.(savedVoicePrefs, true);
+    void roomService.voice.applyVoicePreferences?.(savedVoicePrefs, true);
 
     localStorage.setItem('p2sharer_participant_cursors', String(participantCursors));
     localStorage.setItem('p2sharer_drawing_limit', String(streamDrawingLimit(drawingLimit)));

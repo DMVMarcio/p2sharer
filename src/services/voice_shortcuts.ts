@@ -20,9 +20,9 @@ let capturePaused = false;
 function handleVoiceShortcutAction(action: string | undefined): void {
   if (capturePaused) return;
   if (action === 'toggleVoiceMute') {
-    void roomService.toggleVoiceMute();
+    void roomService.voice.toggleVoiceMute();
   } else if (action === 'toggleVoiceDeafen') {
-    roomService.toggleVoiceDeafen();
+    roomService.voice.toggleVoiceDeafen();
   }
 }
 
@@ -69,13 +69,15 @@ export function startVoiceShortcuts(): () => void {
       if (!disposed) {
         handleVoiceShortcutAction(event.payload?.action);
       }
-    }).then((fn) => {
-      if (disposed) {
-        fn();
-      } else {
-        unlisten = fn;
-      }
-    }).catch(() => {});
+    })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      })
+      .catch(() => {});
 
     syncNativeVoiceShortcuts(activeBindings);
 

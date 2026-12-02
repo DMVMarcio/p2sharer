@@ -36,7 +36,7 @@ const bundle = await build({
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
           contents:
             args.path === 'service'
-              ? 'export const roomService = new Proxy({ peers: [], subscribe: () => () => {}, remoteControl: new Proxy({}, { get: () => () => {} }), chat: new Proxy({}, { get: () => () => {} }), capture: new Proxy({}, { get: () => () => {} }), pointers: new Proxy({}, { get: () => () => {} }) }, { get: (target, key) => key in target ? target[key] : () => {} });'
+              ? 'export const roomService = new Proxy({ peers: [], subscribe: () => () => {}, remoteControl: new Proxy({}, { get: () => () => {} }), chat: new Proxy({}, { get: () => () => {} }), capture: new Proxy({}, { get: () => () => {} }), pointers: new Proxy({}, { get: () => () => {} }), voice: new Proxy({}, { get: () => () => {} }) }, { get: (target, key) => key in target ? target[key] : () => {} });'
               : `export const ${args.path} = () => null;`,
         }));
         builder.onResolve({ filter: /^[^./]/ }, (args) => ({

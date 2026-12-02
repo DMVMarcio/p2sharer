@@ -60,7 +60,7 @@ export const ParticipantCard: React.FC<ParticipantCardProps> = ({
   const userMuted = slot.isLocal ? Boolean(inVoice && voiceMicMuted) : Boolean(remoteVoice?.muted);
   const userDeafened = slot.isLocal ? Boolean(inVoice && voiceDeafened) : Boolean(remoteVoice?.deafened);
   const userLocallyMuted = !slot.isLocal
-    ? Boolean(roomService.getPeerVoiceVolume?.(ownerPeerId, slot.ownerPublicKey, slot.senderName)?.muted)
+    ? Boolean(roomService.voice.getPeerVoiceVolume?.(ownerPeerId, slot.ownerPublicKey, slot.senderName)?.muted)
     : false;
 
   const background = profileImages.background(ownerPeerId, slot.isLocal, slot.color);

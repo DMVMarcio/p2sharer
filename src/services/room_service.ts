@@ -1,5 +1,4 @@
 import { isMobileDevice } from '../core/platform.ts';
-import { logDiagnostic } from '../core/logger.ts';
 import { localizeError, t } from '../i18n/index.ts';
 import { reconcilePinnedRoomSlot, streamOwner } from '../core/media/media_streams.ts';
 import { generateRandomRoomSlug, generateUserColor } from '../p2p/room_identity.ts';
@@ -7,6 +6,7 @@ import type { StreamPointerPacket } from '../core/stream/stream_pointer.ts';
 import { RoomRemoteControl } from './room_remote_control.ts';
 import { RoomChat } from './room_chat.ts';
 import { RoomCapture } from './room_capture.ts';
+import { RoomVoiceControls } from './room_voice_controls.ts';
 import { RoomStreamPointers } from './room_stream_pointers.ts';
 import { normalizeCursorShape, type VirtualGamepadSlot } from '../core/stream/remote_control.ts';
 import { listen } from '@tauri-apps/api/event';
@@ -15,8 +15,6 @@ import { invoke } from '../platform/commands.ts';
 import { isTauri } from '@tauri-apps/api/core';
 import { roomAppsService } from '../apps/room_apps_service.ts';
 import { audioContextManager } from '../audio/audio_context_manager.ts';
-import { voiceManager } from '../audio/voice_manager.ts';
-import type { UserVoiceVolumePreference, VoicePeerState, VoicePreferences } from '../core/media/voice_preferences.ts';
 import { stateStore } from '../core/state_store.ts';
 import { compareRoomInvites, parseRoomInvite } from '../core/room/room_invite.ts';
 import { verifyRoomInvite } from '../core/room/room_invite_validation.ts';
@@ -39,22 +37,6 @@ export interface ConnectingOverlayState {
 
 type Listener = () => void;
 
-function sameVoicePeers(a: Record<string, VoicePeerState>, b: Record<string, VoicePeerState>): boolean {
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((peerId) => {
-    const left = a[peerId];
-    const right = b[peerId];
-    return (
-      right !== undefined &&
-      left.inVoice === right.inVoice &&
-      left.muted === right.muted &&
-      left.deafened === right.deafened &&
-      left.speaking === right.speaking
-    );
-  });
-}
-
 export class RoomService {
   private static instance: RoomService | null = null;
 
@@ -70,18 +52,6 @@ export class RoomService {
   public nativeVideoBridge = new NativeVideoBridge();
 
   public peers: PeerInfo[] = [];
-  public inVoice = false;
-  public voiceMicMuted = false;
-  public voiceDeafened = false;
-  public isLocalSpeaking = false;
-  public voiceInputLevelDb = -100;
-  public voiceThresholdDb = -50;
-  public voiceMicTestActive = false;
-  public voiceTestGateOpen = false;
-  public voicePreferences: VoicePreferences = voiceManager.getPreferences();
-  public voicePeers: Record<string, VoicePeerState> = {};
-  private remoteVoiceStates: Record<string, { inVoice: boolean; muted: boolean; deafened: boolean }> = {};
-  private voiceJoinPromise: Promise<void> | null = null;
   public roomStatusText: string = t('message.e56841de8c6f');
   public connectingOverlay: ConnectingOverlayState = {
     visible: false,
@@ -115,10 +85,21 @@ export class RoomService {
   public readonly pointers: RoomStreamPointers;
   /** Local captures and their transmission (see `RoomCapture`). */
   public readonly capture: RoomCapture;
+  /** Voice state and controls as the interface sees them (see `RoomVoiceControls`). */
+  public readonly voice: RoomVoiceControls;
 
   constructor() {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const service = this;
+    this.voice = new RoomVoiceControls({
+      get roomManager() {
+        return service.roomManager;
+      },
+      get peers() {
+        return service.peers;
+      },
+      notify: () => this.notify(),
+    });
     this.pointers = new RoomStreamPointers({
       get roomManager() {
         return service.roomManager;
@@ -164,46 +145,6 @@ export class RoomService {
       notify: () => this.notify(),
     });
     this.initFallbackHandler();
-    this.syncVoiceSnapshot();
-    voiceManager.subscribe(() => {
-      // The input meter updates about 20 times per second while in voice; only the meter
-      // reads it (from voiceManager directly), so it must not re-render every room consumer.
-      if (this.syncVoiceSnapshot()) this.notify();
-    });
-  }
-
-  /** Copies the voice snapshot; returns whether anything besides the input meter changed. */
-  private syncVoiceSnapshot(): boolean {
-    const snap = voiceManager.getSnapshot();
-    const previousPeers = this.voicePeers;
-    const changed =
-      this.inVoice !== snap.inVoice ||
-      this.voiceMicMuted !== snap.micMuted ||
-      this.voiceDeafened !== snap.deafened ||
-      this.isLocalSpeaking !== snap.isLocalSpeaking ||
-      this.voiceMicTestActive !== snap.micTestActive ||
-      JSON.stringify(this.voicePreferences) !== JSON.stringify(snap.preferences);
-    this.inVoice = snap.inVoice;
-    this.voiceMicMuted = snap.micMuted;
-    this.voiceDeafened = snap.deafened;
-    this.isLocalSpeaking = snap.isLocalSpeaking;
-    this.voiceInputLevelDb = snap.inputLevelDb;
-    this.voiceThresholdDb = snap.effectiveThresholdDb;
-    this.voiceMicTestActive = snap.micTestActive;
-    this.voiceTestGateOpen = snap.isTestGateOpen;
-    this.voicePreferences = snap.preferences;
-    const nextPeers: Record<string, VoicePeerState> = {};
-    for (const [peerId, state] of Object.entries(this.remoteVoiceStates)) {
-      nextPeers[peerId] = {
-        peerId,
-        inVoice: state.inVoice,
-        muted: state.muted,
-        deafened: state.deafened,
-        speaking: Boolean(state.inVoice && !state.muted && !state.deafened && snap.remoteSpeaking[peerId]),
-      };
-    }
-    this.voicePeers = nextPeers;
-    return changed || !sameVoicePeers(previousPeers, nextPeers);
   }
 
   public subscribe(listener: Listener): () => void {
@@ -667,9 +608,7 @@ export class RoomService {
     }
     this.roomManager = manager;
     this.capture.audioBridge.setRemoteConsumersActive(false);
-    voiceManager.enterRoomMuted();
-    manager.setLocalVoiceState({ inVoice: true, muted: true, deafened: false }, null);
-    this.syncVoiceSnapshot();
+    this.voice.enterRoomMuted(manager);
     roomAppsService.attach(
       (event, target) => manager.sendAppEvent(event, target),
       manager.getLocalPeerId(),
@@ -865,11 +804,7 @@ export class RoomService {
           profileStats.setInCall(manager.hasAdmission());
           this.peers = peers;
           this.capture.audioBridge.setRemoteConsumersActive(peers.length > 0);
-          for (const peer of peers) {
-            if (peer.publicKey) {
-              voiceManager.refreshRemotePeerIdentity(peer.id, peer.publicKey, peer.username);
-            }
-          }
+          this.voice.refreshPeerIdentities(peers);
           const nextNicknameStyles = Object.fromEntries(
             peers.filter((peer) => peer.nicknameStyle).map((peer) => [peer.id, peer.nicknameStyle!]),
           );
@@ -886,18 +821,11 @@ export class RoomService {
         },
         onVoiceStateUpdate: (states) => {
           if (this.roomManager !== manager) return;
-          this.remoteVoiceStates = states;
-          this.syncVoiceSnapshot();
-          this.notify();
+          this.voice.receiveStates(states);
         },
         onRemoteVoiceStream: (peerId, stream) => {
           if (this.roomManager !== manager) return;
-          if (!stream || !voiceManager.inVoice) {
-            voiceManager.detachRemoteVoice(peerId);
-            return;
-          }
-          const peer = this.peers.find((p) => p.id === peerId);
-          voiceManager.attachRemoteVoice(peerId, stream, peer?.publicKey, peer?.username);
+          this.voice.receiveStream(peerId, stream);
         },
         onPeerJoined: (peer, isInitial) => {
           if (this.roomManager !== manager) return;
@@ -910,13 +838,7 @@ export class RoomService {
         },
         onPeerLeft: (_peerId, username) => {
           if (this.roomManager !== manager) return;
-          voiceManager.detachRemoteVoice(_peerId);
-          if (this.remoteVoiceStates[_peerId]) {
-            const next = { ...this.remoteVoiceStates };
-            delete next[_peerId];
-            this.remoteVoiceStates = next;
-            this.syncVoiceSnapshot();
-          }
+          this.voice.forgetPeer(_peerId);
           this.chat.forgetPeer(_peerId);
           this.remoteControl.remoteControlHost.forgetPeer(_peerId);
           this.remoteControl.peerSeenCursorImageIds.delete(_peerId);
@@ -1178,9 +1100,7 @@ export class RoomService {
 
     soundEffects.playUserLeave();
 
-    this.leaveVoice(true);
-    this.remoteVoiceStates = {};
-    this.voicePeers = {};
+    this.voice.reset();
 
     this.capture.stopScreenSharing();
     this.capture.audioBridge.setRemoteConsumersActive(false);
@@ -1320,146 +1240,6 @@ export class RoomService {
 
   public getSelfPeerId(): string {
     return this.roomManager?.getLocalPeerId() ?? '';
-  }
-
-  public async joinVoice(): Promise<void> {
-    if (voiceManager.inVoice) return;
-    voiceManager.enterRoomMuted();
-    this.roomManager?.setLocalVoiceState({ inVoice: true, muted: true, deafened: false }, null);
-    this.syncVoiceSnapshot();
-    this.notify();
-  }
-
-  public leaveVoice(_silent = false): void {
-    this.voiceJoinPromise = null;
-    this.roomManager?.setLocalVoiceState({ inVoice: false, muted: false, deafened: false }, null);
-    voiceManager.leaveVoice();
-    this.syncVoiceSnapshot();
-    this.notify();
-  }
-
-  public toggleVoiceMute(): Promise<void> {
-    if (!voiceManager.inVoice) return Promise.resolve();
-    if (!voiceManager.micMuted) {
-      const res = voiceManager.toggleMicMute();
-      soundEffects.playVoiceMute();
-      this.roomManager?.setLocalVoiceState({
-        inVoice: true,
-        muted: res.micMuted,
-        deafened: res.deafened,
-      });
-      this.syncVoiceSnapshot();
-      this.notify();
-      return Promise.resolve();
-    }
-
-    if (this.voiceJoinPromise) return this.voiceJoinPromise;
-    const manager = this.roomManager;
-    const task = (async () => {
-      try {
-        const res = await voiceManager.activateMicAndUnmute();
-        if (this.roomManager !== manager) {
-          voiceManager.leaveVoice();
-          return;
-        }
-        if (res.autoUndeafened) {
-          soundEffects.playVoiceUndeafen();
-        } else {
-          soundEffects.playVoiceUnmute();
-        }
-        manager?.setLocalVoiceState({ inVoice: true, muted: res.micMuted, deafened: res.deafened }, res.stream);
-      } catch (err) {
-        const name = err instanceof DOMException ? err.name : '';
-        const msg =
-          name === 'NotAllowedError' || name === 'PermissionDeniedError'
-            ? t('voice.micPermissionError')
-            : t('voice.micUnavailableError');
-        showToast(msg, 4500, 'error');
-        logDiagnostic('ERROR', 'voice.mic', 'Failed to activate microphone on unmute', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      } finally {
-        this.voiceJoinPromise = null;
-        this.syncVoiceSnapshot();
-        this.notify();
-      }
-    })();
-    this.voiceJoinPromise = task;
-    return task;
-  }
-
-  public toggleVoiceDeafen(): void {
-    if (!voiceManager.inVoice) return;
-    const res = voiceManager.toggleDeafen();
-    if (res.deafened) {
-      soundEffects.playVoiceDeafen();
-    } else {
-      soundEffects.playVoiceUndeafen();
-    }
-    this.roomManager?.setLocalVoiceState({
-      inVoice: true,
-      muted: res.micMuted,
-      deafened: res.deafened,
-    });
-    this.syncVoiceSnapshot();
-    this.notify();
-  }
-
-  public async applyVoicePreferences(prefs: VoicePreferences, persist = true): Promise<void> {
-    await voiceManager.applyPreferences(prefs, persist);
-    this.syncVoiceSnapshot();
-    this.notify();
-  }
-
-  public async startVoiceMicTest(): Promise<void> {
-    try {
-      await voiceManager.startMicTest();
-    } catch (err) {
-      voiceManager.stopMicTest();
-      const name = err instanceof DOMException ? err.name : '';
-      const msg =
-        name === 'NotAllowedError' || name === 'PermissionDeniedError'
-          ? t('voice.micPermissionError')
-          : t('voice.micUnavailableError');
-      showToast(msg, 4500, 'error');
-      logDiagnostic('ERROR', 'voice.mic', 'Failed to start microphone test', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      this.syncVoiceSnapshot();
-      this.notify();
-    }
-  }
-
-  public stopVoiceMicTest(): void {
-    voiceManager.stopMicTest();
-    this.syncVoiceSnapshot();
-    this.notify();
-  }
-
-  public setPeerVoiceVolume(
-    peerId: string,
-    volume: number,
-    muted: boolean,
-    publicKey?: string,
-    username?: string,
-  ): UserVoiceVolumePreference {
-    const peer = this.peers.find((p) => p.id === peerId);
-    const saved = voiceManager.setRemotePeerVolume(
-      peerId,
-      volume,
-      muted,
-      publicKey ?? peer?.publicKey,
-      username ?? peer?.username,
-    );
-    this.syncVoiceSnapshot();
-    this.notify();
-    return saved;
-  }
-
-  public getPeerVoiceVolume(peerId: string, publicKey?: string, username?: string): UserVoiceVolumePreference {
-    const peer = this.peers.find((p) => p.id === peerId);
-    return voiceManager.getRemotePeerVolume(peerId, publicKey ?? peer?.publicKey, username ?? peer?.username);
   }
 }
 

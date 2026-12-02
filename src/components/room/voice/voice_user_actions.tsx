@@ -9,7 +9,7 @@ export function getUserVoiceActions(target: {
   username: string;
 }): ContextMenuAction[] {
   const { peerId, publicKey, username } = target;
-  const saved = roomService.getPeerVoiceVolume?.(peerId, publicKey, username) ?? {
+  const saved = roomService.voice.getPeerVoiceVolume?.(peerId, publicKey, username) ?? {
     volume: 100,
     muted: false,
   };
@@ -30,7 +30,7 @@ export function getUserVoiceActions(target: {
         defaultValue: 100,
         formatValue: (val) => `${val}%`,
         onChange: (nextVol) => {
-          roomService.setPeerVoiceVolume?.(peerId, nextVol, false, publicKey, username);
+          roomService.voice.setPeerVoiceVolume?.(peerId, nextVol, false, publicKey, username);
         },
       },
     },
@@ -41,11 +41,11 @@ export function getUserVoiceActions(target: {
       },
       icon: saved.muted ? <Volume2 size={15} /> : <VolumeX size={15} />,
       onSelect: () => {
-        const current = roomService.getPeerVoiceVolume?.(peerId, publicKey, username) ?? {
+        const current = roomService.voice.getPeerVoiceVolume?.(peerId, publicKey, username) ?? {
           volume: 100,
           muted: false,
         };
-        roomService.setPeerVoiceVolume?.(peerId, current.volume, !current.muted, publicKey, username);
+        roomService.voice.setPeerVoiceVolume?.(peerId, current.volume, !current.muted, publicKey, username);
       },
     },
   ];

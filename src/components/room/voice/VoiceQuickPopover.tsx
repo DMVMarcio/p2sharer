@@ -108,21 +108,21 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({ panel, anc
 
   useEffect(() => {
     if (panel !== 'input') {
-      roomService.stopVoiceMicTest?.();
+      roomService.voice.stopVoiceMicTest?.();
     }
     return () => {
       if (panel === 'input') {
-        roomService.stopVoiceMicTest?.();
+        roomService.voice.stopVoiceMicTest?.();
       }
     };
   }, [panel]);
 
   if (!retained) return null;
 
-  const prefs = voicePreferences ?? roomService.voicePreferences ?? DEFAULT_VOICE_PREFERENCES;
+  const prefs = voicePreferences ?? roomService.voice.voicePreferences ?? DEFAULT_VOICE_PREFERENCES;
   const updatePrefs = (patch: Partial<VoicePreferences>) => {
     const next: VoicePreferences = { ...prefs, ...patch };
-    void roomService.applyVoicePreferences?.(next, true);
+    void roomService.voice.applyVoicePreferences?.(next, true);
   };
 
   const inputOptions = [
@@ -217,9 +217,9 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({ panel, anc
                 className={`btn btn-sm btn-compact ${voiceMicTestActive ? 'btn-danger' : 'btn-outline'}`}
                 onClick={() => {
                   if (voiceMicTestActive) {
-                    roomService.stopVoiceMicTest?.();
+                    roomService.voice.stopVoiceMicTest?.();
                   } else {
-                    void roomService.startVoiceMicTest?.();
+                    void roomService.voice.startVoiceMicTest?.();
                   }
                 }}
               >
