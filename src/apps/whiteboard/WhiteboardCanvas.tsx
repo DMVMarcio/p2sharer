@@ -1,16 +1,28 @@
 import { useEffect, useLayoutEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import {
-  ImagePlus, ZoomIn, ZoomOut, Maximize2, FlipHorizontal, Grid, Trash2, CheckSquare,
-  Maximize, Minimize, SlidersHorizontal,
-} from 'lucide-react';
+import { ImagePlus, Trash2, CheckSquare } from 'lucide-react';
 import { useContextMenu } from '../../components/common/overlays/ContextMenu';
-import { TooltipButton } from '../../components/common/overlays/TooltipButton';
 import { StreamPointerGlyph, type StreamPointerShape } from '../../components/room/stream/StreamPointerGlyph';
-import { WhiteboardLayerArt } from './WhiteboardLayerArt';
+import { WhiteboardSvgLayers } from './WhiteboardSvgLayers';
+import { WhiteboardEyedropperLoupe } from './WhiteboardEyedropperLoupe';
+import { WhiteboardNavigationHud } from './WhiteboardNavigationHud';
 import {
-  BOARD_MAX_POINTS, DEFAULT_BOARD_LAYER, boardBrushWidth, boardLayerBounds, hitBoardLayer,
-  type BoardLayer, type BoardPoint, type BoardShape,
+  buildEllipsePolygon,
+  buildRectPolygon,
+  constrainShapeEndpoints,
+  pointerPressure,
+  toolToBrushStyle,
+  toolToCursorShape,
+} from './whiteboard_canvas_input';
+import {
+  BOARD_MAX_POINTS,
+  DEFAULT_BOARD_LAYER,
+  boardBrushWidth,
+  boardLayerBounds,
+  hitBoardLayer,
+  type BoardLayer,
+  type BoardPoint,
+  type BoardShape,
 } from './whiteboard_scene';
 import type { BoardCursor, WhiteboardModel } from './whiteboard_model';
 import type { BoardSettings } from './WhiteboardToolbar';
@@ -18,9 +30,17 @@ import { computeFloodMask, selectionMaskToPolygon } from './whiteboard_raster';
 import type { WhiteboardStudioCompositor } from './whiteboard_webgl';
 import { t } from '../../i18n';
 import {
-  boardContains, boardResizeHandles, clampBoardPoint, containBoardLayer,
-  hitBoardResizeHandle, resizeBoardBounds, scaleBoardLayer, BrushStabilizer,
-  type BoardBox, type BoardResizeHandle, type BoardViewport,
+  boardContains,
+  boardResizeHandles,
+  clampBoardPoint,
+  containBoardLayer,
+  hitBoardResizeHandle,
+  resizeBoardBounds,
+  scaleBoardLayer,
+  BrushStabilizer,
+  type BoardBox,
+  type BoardResizeHandle,
+  type BoardViewport,
 } from '../shared/whiteboard_interaction';
 import { useWhiteboardViewport } from './useWhiteboardViewport';
 
@@ -51,103 +71,6 @@ export interface WhiteboardCanvasActions {
   resetZoom: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
-}
-
-function toolToBrushStyle(tool: string, brushType?: string): 'round' | 'pixel' | 'blend' {
-  if (tool === 'brush') {
-    if (brushType === 'pixel') return 'pixel';
-    if (brushType === 'smudge' || brushType === 'blur') return 'blend';
-  }
-  return 'round';
-}
-
-function toolToCursorShape(tool: string): StreamPointerShape {
-  if (tool === 'hand') return 'hand';
-  if (tool === 'move') return 'move';
-  if (tool === 'eyedropper') return 'eyedropper';
-  if (tool === 'bucket') return 'bucket';
-  if (tool === 'text') return 'text';
-  if (tool === 'selectRect') return 'selectRect';
-  if (tool === 'selectEllipse') return 'selectEllipse';
-  if (tool === 'lasso') return 'lasso';
-  if (tool === 'wand') return 'wand';
-  if (tool === 'pointer') return 'pointer';
-  return 'brush';
-}
-
-function constrainShapeEndpoints(
-  start: BoardPoint,
-  current: BoardPoint,
-  shiftKey: boolean,
-  altKey: boolean,
-  mode: 'rect' | 'line',
-): [BoardPoint, BoardPoint] {
-  let dx = current.x - start.x;
-  let dy = current.y - start.y;
-  if (mode === 'line') {
-    if (shiftKey && (dx !== 0 || dy !== 0)) {
-      const len = Math.hypot(dx, dy);
-      const snappedAngle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
-      dx = Math.round(Math.cos(snappedAngle) * len * 100) / 100;
-      dy = Math.round(Math.sin(snappedAngle) * len * 100) / 100;
-    }
-    const end: BoardPoint = { x: Math.round((start.x + dx) * 100) / 100, y: Math.round((start.y + dy) * 100) / 100 };
-    const begin: BoardPoint = altKey
-      ? { x: Math.round((start.x - dx) * 100) / 100, y: Math.round((start.y - dy) * 100) / 100 }
-      : start;
-    return [begin, end];
-  }
-  if (shiftKey) {
-    const side = Math.max(Math.abs(dx), Math.abs(dy));
-    dx = (dx < 0 ? -1 : 1) * side;
-    dy = (dy < 0 ? -1 : 1) * side;
-  }
-  const end: BoardPoint = { x: Math.round((start.x + dx) * 100) / 100, y: Math.round((start.y + dy) * 100) / 100 };
-  const begin: BoardPoint = altKey
-    ? { x: Math.round((start.x - dx) * 100) / 100, y: Math.round((start.y - dy) * 100) / 100 }
-    : start;
-  return [begin, end];
-}
-
-function pointerPressure(event: { pointerType?: string; pressure?: number }, final = false): number | undefined {
-  if (event.pointerType === 'pen') {
-    if (final && (!event.pressure || event.pressure <= 0)) return 0.02;
-    if (typeof event.pressure === 'number' && event.pressure > 0) {
-      return Math.round(Math.max(0.02, Math.min(1, event.pressure)) * 1000) / 1000;
-    }
-    return final ? 0.02 : 0.15;
-  }
-  if (typeof event.pressure === 'number' && event.pressure > 0 && event.pressure !== 0.5) {
-    return Math.round(Math.max(0.02, Math.min(1, event.pressure)) * 1000) / 1000;
-  }
-  return undefined;
-}
-
-function buildEllipsePolygon(a: BoardPoint, b: BoardPoint, segments = 36): BoardPoint[] {
-  const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-  const rx = Math.abs(b.x - a.x) / 2, ry = Math.abs(b.y - a.y) / 2;
-  if (rx < 1 || ry < 1) return [];
-  const pts: BoardPoint[] = [];
-  for (let i = 0; i < segments; i++) {
-    const theta = (i / segments) * Math.PI * 2;
-    pts.push({
-      x: Math.round((cx + Math.cos(theta) * rx) * 100) / 100,
-      y: Math.round((cy + Math.sin(theta) * ry) * 100) / 100,
-    });
-  }
-  return pts;
-}
-
-function buildRectPolygon(a: BoardPoint, b: BoardPoint): BoardPoint[] {
-  const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
-  const y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y);
-  if (x1 - x0 < 1 || y1 - y0 < 1) return [];
-  return [
-    { x: x0, y: y0 },
-    { x: x1, y: y0 },
-    { x: x1, y: y1 },
-    { x: x0, y: y1 },
-  ];
 }
 
 export function WhiteboardCanvas({
@@ -201,7 +124,8 @@ export function WhiteboardCanvas({
   onError(error: unknown): void;
   onPasteImage?(): void;
 }) {
-  const root = useRef<HTMLDivElement>(null), clipId = useId();
+  const root = useRef<HTMLDivElement>(null),
+    clipId = useId();
   const viewportCanvasRef = useRef<HTMLCanvasElement>(null);
   const overlayGroupRef = useRef<SVGGElement>(null);
   const remoteCursorsRef = useRef<HTMLDivElement>(null);
@@ -260,7 +184,8 @@ export function WhiteboardCanvas({
   const physicalScreen = useRef<BoardPoint | null>(null);
   const current = useRef({ settings, compact, spaceHeld, altHeld, engineActive });
   current.current = { settings, compact, spaceHeld, altHeld, engineActive };
-  const lastSent = useRef(0), latestCursor = useRef<Cursor | null>(null);
+  const lastSent = useRef(0),
+    latestCursor = useRef<Cursor | null>(null);
 
   const updateSelectionOverlayDom = (box: BoardBox | null, zoom: number) => {
     if (!box) return;
@@ -433,7 +358,11 @@ export function WhiteboardCanvas({
     const ok = studio.attachCanvas(canvasEl);
     onEngineActiveChange(ok);
     if (ok && root.current) {
-      studio.resizeViewport(root.current.clientWidth || 800, root.current.clientHeight || 500, window.devicePixelRatio || 1);
+      studio.resizeViewport(
+        root.current.clientWidth || 800,
+        root.current.clientHeight || 500,
+        window.devicePixelRatio || 1,
+      );
       syncAndPresentScene(true);
     }
   }, [studio]);
@@ -459,22 +388,25 @@ export function WhiteboardCanvas({
           const imageData = ctx.getImageData(0, 0, w, h);
           model.raster.registerDecodedImage(hash, { width: w, height: h, data: imageData.data });
           syncAndPresentScene(true);
-        } catch { /* ignore in mock environments */ }
+        } catch {
+          /* ignore in mock environments */
+        }
       };
       img.src = `data:image/png;base64,${raw}`;
     }
   }, [model, model.images.size, studio]);
 
   const publish = (value: Cursor | null, screen: BoardPoint | null = physicalScreen.current, force = false) => {
-    const wire = value?.draft && value.draft.points.length > BOARD_MAX_POINTS
-      ? { ...value, draft: { ...value.draft, points: value.draft.points.slice(-BOARD_MAX_POINTS) } }
-      : value;
+    const wire =
+      value?.draft && value.draft.points.length > BOARD_MAX_POINTS
+        ? { ...value, draft: { ...value.draft, points: value.draft.points.slice(-BOARD_MAX_POINTS) } }
+        : value;
     latestCursor.current = wire;
 
     if (!value || !screen || current.current.compact) {
       localCursorPosRef.current = null;
       if (localCursorMetaRef.current.visible) {
-        setLocalCursorMeta(prev => prev.visible ? { ...prev, visible: false, showLoupe: false } : prev);
+        setLocalCursorMeta((prev) => (prev.visible ? { ...prev, visible: false, showLoupe: false } : prev));
       }
     } else {
       const shape = toolToCursorShape(value.tool);
@@ -498,18 +430,23 @@ export function WhiteboardCanvas({
       }
 
       const prevMeta = localCursorMetaRef.current;
-      if (!prevMeta.visible || prevMeta.shape !== shape || prevMeta.color !== value.color || prevMeta.showLoupe !== showLoupe) {
+      if (
+        !prevMeta.visible ||
+        prevMeta.shape !== shape ||
+        prevMeta.color !== value.color ||
+        prevMeta.showLoupe !== showLoupe
+      ) {
         setLocalCursorMeta({ visible: true, shape, color: value.color, showLoupe });
       } else if (showLoupe) {
         if (current.current.engineActive) {
           if (loupeRafRef.current === null) {
             loupeRafRef.current = requestAnimationFrame(() => {
               loupeRafRef.current = null;
-              setLoupeTick(n => n + 1);
+              setLoupeTick((n) => n + 1);
             });
           }
         } else {
-          setLoupeTick(n => n + 1);
+          setLoupeTick((n) => n + 1);
         }
       }
     }
@@ -576,14 +513,19 @@ export function WhiteboardCanvas({
         const worldPt = { x: nextPt.x + g.layer.x, y: nextPt.y + g.layer.y };
         const screenPt = { x: worldPt.x * viewNow.zoom + viewNow.x, y: worldPt.y * viewNow.zoom + viewNow.y };
         const pVal = nextPt.p;
-        const activeWidth = boardBrushWidth(activeSettings.width) * (pVal !== undefined && activeSettings.pressureSize !== false ? 0.25 + 0.75 * pVal : 1);
-        publish({
-          ...worldPt,
-          tool: activeSettings.tool,
-          width: activeWidth,
-          color: activeSettings.color,
-          draft: nextDraft,
-        }, screenPt);
+        const activeWidth =
+          boardBrushWidth(activeSettings.width) *
+          (pVal !== undefined && activeSettings.pressureSize !== false ? 0.25 + 0.75 * pVal : 1);
+        publish(
+          {
+            ...worldPt,
+            tool: activeSettings.tool,
+            width: activeWidth,
+            color: activeSettings.color,
+            draft: nextDraft,
+          },
+          screenPt,
+        );
       }
       if (g.stabilizer.distanceTo(g.lastRawLocal) > 0.35) {
         stabilizerRafRef.current = requestAnimationFrame(tick);
@@ -592,7 +534,10 @@ export function WhiteboardCanvas({
     stabilizerRafRef.current = requestAnimationFrame(tick);
   };
 
-  const leave = () => { physicalScreen.current = null; publish(null, null, true); };
+  const leave = () => {
+    physicalScreen.current = null;
+    publish(null, null, true);
+  };
   const cancel = () => {
     stopStabilizerCatchUp();
     navigation.stop();
@@ -617,8 +562,13 @@ export function WhiteboardCanvas({
   };
 
   useEffect(() => {
-    const heartbeat = setInterval(() => { if (latestCursor.current) model.presence(latestCursor.current); }, 800);
-    const blur = () => cancel(), visibility = () => { if (document.hidden) cancel(); };
+    const heartbeat = setInterval(() => {
+      if (latestCursor.current) model.presence(latestCursor.current);
+    }, 800);
+    const blur = () => cancel(),
+      visibility = () => {
+        if (document.hidden) cancel();
+      };
     window.addEventListener('blur', blur);
     document.addEventListener('visibilitychange', visibility);
     return () => {
@@ -630,11 +580,14 @@ export function WhiteboardCanvas({
     };
   }, [model]);
 
-  useEffect(() => { if (compact) cancel(); }, [compact]);
+  useEffect(() => {
+    if (compact) cancel();
+  }, [compact]);
 
   const identity = model.identity?.id;
   const fitCanvas = (useInitialScale = false) => {
-    const w = root.current?.clientWidth || 800, h = root.current?.clientHeight || 500;
+    const w = root.current?.clientWidth || 800,
+      h = root.current?.clientHeight || 500;
     const zoom = compact
       ? Math.min(w / boardWidth, h / boardHeight)
       : useInitialScale
@@ -648,11 +601,13 @@ export function WhiteboardCanvas({
       fitCanvas: () => fitCanvas(false),
       resetZoom: () => fitCanvas(true),
       zoomIn: () => {
-        const w = root.current?.clientWidth || 800, h = root.current?.clientHeight || 500;
+        const w = root.current?.clientWidth || 800,
+          h = root.current?.clientHeight || 500;
         navigation.zoom(-120, { x: w / 2, y: h / 2 });
       },
       zoomOut: () => {
-        const w = root.current?.clientWidth || 800, h = root.current?.clientHeight || 500;
+        const w = root.current?.clientWidth || 800,
+          h = root.current?.clientHeight || 500;
         navigation.zoom(120, { x: w / 2, y: h / 2 });
       },
     };
@@ -661,7 +616,8 @@ export function WhiteboardCanvas({
   useLayoutEffect(() => {
     let measured = false;
     const center = () => {
-      const w = root.current?.clientWidth || 800, h = root.current?.clientHeight || 500;
+      const w = root.current?.clientWidth || 800,
+        h = root.current?.clientHeight || 500;
       if (current.current.engineActive) {
         studio.resizeViewport(w, h, window.devicePixelRatio || 1);
       }
@@ -670,7 +626,8 @@ export function WhiteboardCanvas({
     };
     center();
     const observer = new ResizeObserver(() => {
-      const w = root.current?.clientWidth || 800, h = root.current?.clientHeight || 500;
+      const w = root.current?.clientWidth || 800,
+        h = root.current?.clientHeight || 500;
       if (current.current.engineActive) {
         studio.resizeViewport(w, h, window.devicePixelRatio || 1);
       }
@@ -688,17 +645,24 @@ export function WhiteboardCanvas({
       navigation.stop();
       gesture.current = null;
       if (root.current?.hasPointerCapture(pointerId)) {
-        try { root.current.releasePointerCapture(pointerId); } catch { /* ignore */ }
+        try {
+          root.current.releasePointerCapture(pointerId);
+        } catch {
+          /* ignore */
+        }
       }
     }
     const screen = physicalScreen.current;
     if (screen && !gesture.current && !compact) {
-      publish({
-        ...worldPoint(screen),
-        tool: spaceHeld ? 'pointer' : altHeld ? 'eyedropper' : settings.tool,
-        width: boardBrushWidth(settings.width),
-        color: settings.color,
-      }, screen);
+      publish(
+        {
+          ...worldPoint(screen),
+          tool: spaceHeld ? 'pointer' : altHeld ? 'eyedropper' : settings.tool,
+          width: boardBrushWidth(settings.width),
+          color: settings.color,
+        },
+        screen,
+      );
     }
   }, [spaceHeld, altHeld, settings.tool, settings.width, settings.color, compact]);
 
@@ -739,7 +703,7 @@ export function WhiteboardCanvas({
   const commitTextDraft = () => {
     if (!textDraft) return;
     const trimmed = textDraft.value.trim();
-    const layer = model.layers.find(l => l.id === textDraft.layerId);
+    const layer = model.layers.find((l) => l.id === textDraft.layerId);
     setTextDraft(null);
     if (!trimmed || !layer || layer.locked || layer.hidden) return;
     try {
@@ -747,10 +711,12 @@ export function WhiteboardCanvas({
         id: crypto.randomUUID(),
         layerId: layer.id,
         tool: 'text',
-        points: [{
-          x: Math.round((textDraft.x - layer.x) * 100) / 100,
-          y: Math.round((textDraft.y - layer.y) * 100) / 100,
-        }],
+        points: [
+          {
+            x: Math.round((textDraft.x - layer.x) * 100) / 100,
+            y: Math.round((textDraft.y - layer.y) * 100) / 100,
+          },
+        ],
         text: trimmed.slice(0, 500),
         fontSize: settings.fontSize ?? 28,
         fontBold: Boolean(settings.fontBold),
@@ -791,7 +757,10 @@ export function WhiteboardCanvas({
     return model.sampleColor(x, y, true, activeLayer);
   };
 
-  const sampleLoupePatch = (centerX: number, centerY: number): { grid: string[]; centerHex: string; px: number; py: number } => {
+  const sampleLoupePatch = (
+    centerX: number,
+    centerY: number,
+  ): { grid: string[]; centerHex: string; px: number; py: number } => {
     const radius = 4;
     if (current.current.engineActive) {
       const patch = studio.samplePatch(
@@ -828,13 +797,19 @@ export function WhiteboardCanvas({
 
   const update = (event: ReactPointerEvent<HTMLDivElement>, final = false) => {
     if (compact) return;
-    const screen = screenPoint(event), g = gesture.current;
+    const screen = screenPoint(event),
+      g = gesture.current;
     physicalScreen.current = screen;
     const viewNow = navigation.current.current;
-    let point = worldPoint(screen), drawing: BoardShape | undefined;
+    let point = worldPoint(screen),
+      drawing: BoardShape | undefined;
     if (g && g.pointer === event.pointerId) {
       if (g.mode === 'pan') {
-        navigation.set({ ...g.viewport, x: g.viewport.x + screen.x - g.start.x, y: g.viewport.y + screen.y - g.start.y });
+        navigation.set({
+          ...g.viewport,
+          x: g.viewport.x + screen.x - g.start.x,
+          y: g.viewport.y + screen.y - g.start.y,
+        });
         point = worldPoint(screen);
       } else if (g.mode === 'eyedropper') {
         if (boardContains(point, boardWidth, boardHeight)) {
@@ -921,7 +896,10 @@ export function WhiteboardCanvas({
           }
           point = { x: lastLocal.x + g.layer.x, y: lastLocal.y + g.layer.y };
         } else {
-          const coalesced = !final && typeof event.nativeEvent?.getCoalescedEvents === 'function' ? event.nativeEvent.getCoalescedEvents() : [];
+          const coalesced =
+            !final && typeof event.nativeEvent?.getCoalescedEvents === 'function'
+              ? event.nativeEvent.getCoalescedEvents()
+              : [];
           const samples = coalesced.length ? coalesced : [event];
           const prevTime = g.lastEventTime ?? event.timeStamp;
           let strictlyIncreasing = samples.length > 1;
@@ -951,9 +929,10 @@ export function WhiteboardCanvas({
             latestRawLocal = rawLocal;
             let local = rawLocal;
             if (g.stabilizer && !final && !event.shiftKey) {
-              const sampleTime = samples.length > 1 && !strictlyIncreasing
-                ? prevTime + ((idx + 1) / samples.length) * synthSpan
-                : (sample.timeStamp || event.timeStamp);
+              const sampleTime =
+                samples.length > 1 && !strictlyIncreasing
+                  ? prevTime + ((idx + 1) / samples.length) * synthSpan
+                  : sample.timeStamp || event.timeStamp;
               const stabilized = g.stabilizer.sample(rawLocal, sampleTime, settings.smoothing);
               local = {
                 x: Math.round(stabilized.x * 100) / 100,
@@ -973,9 +952,16 @@ export function WhiteboardCanvas({
                 points = [origin, local];
               } else {
                 lastLocal = local;
-                if (Math.hypot(local.x - points[points.length - 1].x, local.y - points[points.length - 1].y) >= .5 / viewNow.zoom) {
+                if (
+                  Math.hypot(local.x - points[points.length - 1].x, local.y - points[points.length - 1].y) >=
+                  0.5 / viewNow.zoom
+                ) {
                   points = [...points, local];
-                } else if (local.p !== undefined && (points[points.length - 1].p === undefined || Math.abs(local.p - points[points.length - 1].p!) >= 0.02)) {
+                } else if (
+                  local.p !== undefined &&
+                  (points[points.length - 1].p === undefined ||
+                    Math.abs(local.p - points[points.length - 1].p!) >= 0.02)
+                ) {
                   points = [...points.slice(0, -1), { ...points[points.length - 1], p: local.p }];
                 }
               }
@@ -999,7 +985,15 @@ export function WhiteboardCanvas({
             setDraft(drawing);
           }
           point = { x: lastLocal.x + g.layer.x, y: lastLocal.y + g.layer.y };
-          if (!final && isFreehand && g.stabilizer && !event.shiftKey && settings.smoothing > 0 && g.lastRawLocal && g.stabilizer.distanceTo(g.lastRawLocal) > 0.35) {
+          if (
+            !final &&
+            isFreehand &&
+            g.stabilizer &&
+            !event.shiftKey &&
+            settings.smoothing > 0 &&
+            g.lastRawLocal &&
+            g.stabilizer.distanceTo(g.lastRawLocal) > 0.35
+          ) {
             scheduleStabilizerCatchUp(g);
           }
         }
@@ -1008,22 +1002,27 @@ export function WhiteboardCanvas({
     const view = navigation.current.current;
     const display = g?.mode === 'draw' ? { x: point.x * view.zoom + view.x, y: point.y * view.zoom + view.y } : screen;
     const p = pointerPressure(event);
-    const activeWidth = boardBrushWidth(settings.width) * (p !== undefined && settings.pressureSize !== false ? 0.25 + 0.75 * p : 1);
-    publish({
-      ...point,
-      tool: g?.mode === 'pan'
-        ? 'hand'
-        : g?.mode === 'move' || g?.mode === 'resize'
-          ? 'move'
-          : g?.mode === 'eyedropper' || altHeld
-            ? 'eyedropper'
-            : spaceHeld
-              ? 'pointer'
-              : settings.tool,
-      width: activeWidth,
-      color: settings.color,
-      ...(drawing ? { draft: drawing } : {}),
-    }, display);
+    const activeWidth =
+      boardBrushWidth(settings.width) * (p !== undefined && settings.pressureSize !== false ? 0.25 + 0.75 * p : 1);
+    publish(
+      {
+        ...point,
+        tool:
+          g?.mode === 'pan'
+            ? 'hand'
+            : g?.mode === 'move' || g?.mode === 'resize'
+              ? 'move'
+              : g?.mode === 'eyedropper' || altHeld
+                ? 'eyedropper'
+                : spaceHeld
+                  ? 'pointer'
+                  : settings.tool,
+        width: activeWidth,
+        color: settings.color,
+        ...(drawing ? { draft: drawing } : {}),
+      },
+      display,
+    );
   };
 
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -1035,7 +1034,8 @@ export function WhiteboardCanvas({
     event.stopPropagation();
     root.current?.focus();
     const view = navigation.current.current;
-    const screen = screenPoint(event), point = worldPoint(screen);
+    const screen = screenPoint(event),
+      point = worldPoint(screen);
     if (spaceHeld) {
       navigation.stop();
       root.current?.setPointerCapture(event.pointerId);
@@ -1056,17 +1056,27 @@ export function WhiteboardCanvas({
       return;
     }
 
-    const layer = model.layers.find(l => l.id === activeLayer);
+    const layer = model.layers.find((l) => l.id === activeLayer);
 
     // Ctrl-drag temporary layer move from any tool
     if (event.button === 0 && (event.ctrlKey || event.metaKey) && settings.tool !== 'pointer') {
-      const hitCtrl = [...model.layers].reverse().find(l => !l.hidden && !l.locked && hitBoardLayer(model.shapes, l, point, 5 / view.zoom)) ??
+      const hitCtrl =
+        [...model.layers]
+          .reverse()
+          .find((l) => !l.hidden && !l.locked && hitBoardLayer(model.shapes, l, point, 5 / view.zoom)) ??
         (layer && !layer.hidden && !layer.locked ? layer : undefined);
       if (hitCtrl) {
         navigation.stop();
         root.current?.setPointerCapture(event.pointerId);
         onSelect(hitCtrl.id);
-        gesture.current = { pointer: event.pointerId, mode: 'move', start: point, original: hitCtrl, layer: hitCtrl, viewport: view };
+        gesture.current = {
+          pointer: event.pointerId,
+          mode: 'move',
+          start: point,
+          original: hitCtrl,
+          layer: hitCtrl,
+          viewport: view,
+        };
         update(event);
         return;
       }
@@ -1079,9 +1089,10 @@ export function WhiteboardCanvas({
         return;
       }
       if (settings.tool === 'wand') {
-        const hasRelevantShapes = settings.fillSample === 'all'
-          ? model.shapes.some(s => !s.hidden)
-          : model.shapes.some(s => !s.hidden && (s.layerId ?? DEFAULT_BOARD_LAYER) === activeLayer);
+        const hasRelevantShapes =
+          settings.fillSample === 'all'
+            ? model.shapes.some((s) => !s.hidden)
+            : model.shapes.some((s) => !s.hidden && (s.layerId ?? DEFAULT_BOARD_LAYER) === activeLayer);
         if (!hasRelevantShapes) {
           onSelectionChange?.([
             { x: 0, y: 0 },
@@ -1092,15 +1103,15 @@ export function WhiteboardCanvas({
           return;
         }
         const sampleBuf = current.current.engineActive
-          ? (settings.fillSample === 'all'
+          ? ((settings.fillSample === 'all'
               ? studio.getCompositePixelData(model.layers, model.shapes, boardWidth, boardHeight)
               : studio.getLayerPixelData(activeLayer, model.layers, model.shapes, boardWidth, boardHeight)) ??
             (settings.fillSample === 'all'
               ? model.getCompositePixels(undefined, false)
-              : model.getLayerPixels(activeLayer))
-          : (settings.fillSample === 'all'
-              ? model.getCompositePixels(undefined, false)
-              : model.getLayerPixels(activeLayer));
+              : model.getLayerPixels(activeLayer)))
+          : settings.fillSample === 'all'
+            ? model.getCompositePixels(undefined, false)
+            : model.getLayerPixels(activeLayer);
         const mask = computeFloodMask(
           sampleBuf,
           boardWidth,
@@ -1111,7 +1122,7 @@ export function WhiteboardCanvas({
           settings.fillContiguous !== false,
           0,
         );
-        const poly = selectionMaskToPolygon(mask, boardWidth, boardHeight).map(p => ({
+        const poly = selectionMaskToPolygon(mask, boardWidth, boardHeight).map((p) => ({
           x: p.x + (settings.fillSample === 'all' ? 0 : (layer?.x ?? 0)),
           y: p.y + (settings.fillSample === 'all' ? 0 : (layer?.y ?? 0)),
         }));
@@ -1148,7 +1159,7 @@ export function WhiteboardCanvas({
           y: Math.round((point.y - layer.y) * 100) / 100,
         };
         const activeClipLocal = selectionPolygon?.length
-          ? selectionPolygon.map(p => ({
+          ? selectionPolygon.map((p) => ({
               x: Math.round((p.x - layer.x) * 100) / 100,
               y: Math.round((p.y - layer.y) * 100) / 100,
             }))
@@ -1180,14 +1191,20 @@ export function WhiteboardCanvas({
       return;
     }
 
-    if (event.button === 0 && settings.tool !== 'pointer' && (!boardContains(point, boardWidth, boardHeight) || !layer || layer.locked || layer.hidden)) return;
+    if (
+      event.button === 0 &&
+      settings.tool !== 'pointer' &&
+      (!boardContains(point, boardWidth, boardHeight) || !layer || layer.locked || layer.hidden)
+    )
+      return;
     navigation.stop();
     root.current?.setPointerCapture(event.pointerId);
-    const activeSelected = model.layers.find(l => l.id === selected && !l.hidden && !l.locked);
+    const activeSelected = model.layers.find((l) => l.id === selected && !l.hidden && !l.locked);
     const activeBounds = activeSelected ? boardLayerBounds(model.shapes, activeSelected) : null;
-    const handle = settings.tool === 'pointer' && event.button === 0 && activeBounds
-      ? hitBoardResizeHandle(activeBounds, point, 10 / view.zoom)
-      : null;
+    const handle =
+      settings.tool === 'pointer' && event.button === 0 && activeBounds
+        ? hitBoardResizeHandle(activeBounds, point, 10 / view.zoom)
+        : null;
     if (handle && activeSelected && activeBounds) {
       gesture.current = {
         pointer: event.pointerId,
@@ -1203,17 +1220,31 @@ export function WhiteboardCanvas({
       update(event);
       return;
     }
-    const hit = settings.tool === 'pointer' && event.button === 0
-      ? [...model.layers].reverse().find(l => hitBoardLayer(model.shapes, l, point, 5 / view.zoom)) ??
-        (activeSelected && activeBounds && point.x >= activeBounds.x && point.x <= activeBounds.x + activeBounds.width &&
-          point.y >= activeBounds.y && point.y <= activeBounds.y + activeBounds.height ? activeSelected : undefined)
-      : undefined;
+    const hit =
+      settings.tool === 'pointer' && event.button === 0
+        ? ([...model.layers].reverse().find((l) => hitBoardLayer(model.shapes, l, point, 5 / view.zoom)) ??
+          (activeSelected &&
+          activeBounds &&
+          point.x >= activeBounds.x &&
+          point.x <= activeBounds.x + activeBounds.width &&
+          point.y >= activeBounds.y &&
+          point.y <= activeBounds.y + activeBounds.height
+            ? activeSelected
+            : undefined))
+        : undefined;
     if (event.button === 1 || (settings.tool === 'pointer' && !hit)) {
       gesture.current = { pointer: event.pointerId, mode: 'pan', start: screen, viewport: view };
       if (event.button === 0) onSelect(null);
     } else if (hit) {
       onSelect(hit.id);
-      gesture.current = { pointer: event.pointerId, mode: 'move', start: point, original: hit, layer: hit, viewport: view };
+      gesture.current = {
+        pointer: event.pointerId,
+        mode: 'move',
+        start: point,
+        original: hit,
+        layer: hit,
+        viewport: view,
+      };
     } else if (
       settings.tool !== 'pointer' &&
       settings.tool !== 'image' &&
@@ -1229,7 +1260,7 @@ export function WhiteboardCanvas({
         ...(p !== undefined ? { p } : {}),
       };
       const localClip = selectionPolygon?.length
-        ? selectionPolygon.map(pt => ({
+        ? selectionPolygon.map((pt) => ({
             x: Math.round((pt.x - layer.x) * 100) / 100,
             y: Math.round((pt.y - layer.y) * 100) / 100,
           }))
@@ -1251,10 +1282,12 @@ export function WhiteboardCanvas({
         ...(settings.pressureSize !== undefined ? { pressureSize: settings.pressureSize } : {}),
         ...(settings.pressureOpacity !== undefined ? { pressureOpacity: settings.pressureOpacity } : {}),
         ...(settings.symmetry && settings.symmetry !== 'none' ? { symmetry: settings.symmetry } : {}),
-        ...(settings.tool === 'gradient' ? {
-          gradientType: settings.gradientType ?? 'linear',
-          gradientTransparent: Boolean(settings.gradientTransparent),
-        } : {}),
+        ...(settings.tool === 'gradient'
+          ? {
+              gradientType: settings.gradientType ?? 'linear',
+              gradientTransparent: Boolean(settings.gradientTransparent),
+            }
+          : {}),
         ...(localClip ? { clipPolygon: localClip } : {}),
         filled: settings.filled,
         smoothing: settings.smoothing,
@@ -1272,7 +1305,9 @@ export function WhiteboardCanvas({
         layer,
         draft: shape,
         viewport: view,
-        stabilizer: ['brush', 'eraser'].includes(settings.tool) ? new BrushStabilizer(local, event.timeStamp) : undefined,
+        stabilizer: ['brush', 'eraser'].includes(settings.tool)
+          ? new BrushStabilizer(local, event.timeStamp)
+          : undefined,
         lastEventTime: event.timeStamp,
         lastRawLocal: local,
         lastShiftKey: event.shiftKey,
@@ -1302,12 +1337,26 @@ export function WhiteboardCanvas({
         const pts = g.selectionPoints ?? [];
         onSelectionChange?.(pts.length >= 3 ? pts.slice(0, 256) : null);
       } else if (g.mode !== 'eyedropper') {
-        const live = g.layer && model.layers.find(l => l.id === g.layer!.id);
-        if (g.mode === 'draw' && g.draft && live && !live.locked && !live.hidden && live.x === g.layer!.x && live.y === g.layer!.y) {
+        const live = g.layer && model.layers.find((l) => l.id === g.layer!.id);
+        if (
+          g.mode === 'draw' &&
+          g.draft &&
+          live &&
+          !live.locked &&
+          !live.hidden &&
+          live.x === g.layer!.x &&
+          live.y === g.layer!.y
+        ) {
           model.put(g.draft);
           committed = true;
         }
-        if (g.mode === 'move' && g.layer && live && live === g.original && (live.x !== g.layer.x || live.y !== g.layer.y)) {
+        if (
+          g.mode === 'move' &&
+          g.layer &&
+          live &&
+          live === g.original &&
+          (live.x !== g.layer.x || live.y !== g.layer.y)
+        ) {
           model.updateLayer(g.layer);
           committed = true;
         }
@@ -1345,23 +1394,28 @@ export function WhiteboardCanvas({
       if (!committed) syncAndPresentScene(false);
     }
     if (root.current?.hasPointerCapture(event.pointerId)) root.current.releasePointerCapture(event.pointerId);
-    publish({
-      ...worldPoint(screenPoint(event)),
-      tool: spaceHeld ? 'pointer' : altHeld ? 'eyedropper' : settings.tool,
-      width: boardBrushWidth(settings.width),
-      color: settings.color,
-    }, screenPoint(event), true);
+    publish(
+      {
+        ...worldPoint(screenPoint(event)),
+        tool: spaceHeld ? 'pointer' : altHeld ? 'eyedropper' : settings.tool,
+        width: boardBrushWidth(settings.width),
+        color: settings.color,
+      },
+      screenPoint(event),
+      true,
+    );
   };
 
   const view = navigation.current.current;
-  const selectedLayer = model.layers.find(l => l.id === selected && !l.hidden);
+  const selectedLayer = model.layers.find((l) => l.id === selected && !l.hidden);
   const activeMoving = liveMovingRef.current ?? moving;
   const activeResizing = liveResizingRef.current ?? resizing;
-  const bounds = activeResizing && selectedLayer && activeResizing.id === selectedLayer.id
-    ? activeResizing.bounds
-    : selectedLayer
-      ? boardLayerBounds(model.shapes, activeMoving ?? selectedLayer)
-      : null;
+  const bounds =
+    activeResizing && selectedLayer && activeResizing.id === selectedLayer.id
+      ? activeResizing.bounds
+      : selectedLayer
+        ? boardLayerBounds(model.shapes, activeMoving ?? selectedLayer)
+        : null;
 
   const cursorGlyph = (id: string, c: Cursor) => (
     <StreamPointerGlyph
@@ -1394,26 +1448,44 @@ export function WhiteboardCanvas({
       aria-label={t('whiteboard.scene')}
       aria-description={t('whiteboard.navigation')}
       onPointerDown={down}
-      onPointerMove={event => update(event)}
+      onPointerMove={(event) => update(event)}
       onPointerUp={up}
       onPointerCancel={cancel}
-      onLostPointerCapture={() => { if (gesture.current) cancel(); }}
-      onPointerLeave={() => { if (!gesture.current) leave(); }}
-      onContextMenu={event => {
+      onLostPointerCapture={() => {
+        if (gesture.current) cancel();
+      }}
+      onPointerLeave={() => {
+        if (!gesture.current) leave();
+      }}
+      onContextMenu={(event) => {
         event.preventDefault();
         if (!compact) {
           const actions = [];
           if (onPasteImage) {
-            actions.push({ id: 'paste-image', label: t('whiteboard.pasteImage'), icon: <ImagePlus size={15} />, onSelect: onPasteImage });
+            actions.push({
+              id: 'paste-image',
+              label: t('whiteboard.pasteImage'),
+              icon: <ImagePlus size={15} />,
+              onSelect: onPasteImage,
+            });
           }
           if (selectionPolygon?.length && onSelectionChange) {
-            actions.push({ id: 'deselect', label: t('whiteboard.deselect'), icon: <CheckSquare size={15} />, onSelect: () => onSelectionChange(null) });
+            actions.push({
+              id: 'deselect',
+              label: t('whiteboard.deselect'),
+              icon: <CheckSquare size={15} />,
+              onSelect: () => onSelectionChange(null),
+            });
             actions.push({
               id: 'clear-selection',
               label: t('whiteboard.clearSelection'),
               icon: <Trash2 size={15} />,
               onSelect: () => {
-                try { model.clearLayer(activeLayer, selectionPolygon); } catch (err) { onError(err); }
+                try {
+                  model.clearLayer(activeLayer, selectionPolygon);
+                } catch (err) {
+                  onError(err);
+                }
               },
             });
           }
@@ -1421,11 +1493,7 @@ export function WhiteboardCanvas({
         }
       }}
     >
-      <canvas
-        ref={viewportCanvasRef}
-        className="whiteboard-viewport-canvas"
-        aria-hidden="true"
-      />
+      <canvas ref={viewportCanvasRef} className="whiteboard-viewport-canvas" aria-hidden="true" />
 
       <svg className="whiteboard-art" aria-hidden="true">
         <defs>
@@ -1436,12 +1504,23 @@ export function WhiteboardCanvas({
             <>
               <filter id="wb-filter-pencil" x="-10%" y="-10%" width="120%" height="120%">
                 <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="3" result="grain" />
-                <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.58 1.18" in="grain" result="tooth" />
+                <feColorMatrix
+                  type="matrix"
+                  values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -0.58 1.18"
+                  in="grain"
+                  result="tooth"
+                />
                 <feComposite in="SourceGraphic" in2="tooth" operator="in" />
               </filter>
               <filter id="wb-filter-watercolor" x="-15%" y="-15%" width="130%" height="130%">
                 <feTurbulence type="turbulence" baseFrequency="0.035" numOctaves="2" result="wash" />
-                <feDisplacementMap in="SourceGraphic" in2="wash" scale="2.4" xChannelSelector="R" yChannelSelector="G" />
+                <feDisplacementMap
+                  in="SourceGraphic"
+                  in2="wash"
+                  scale="2.4"
+                  xChannelSelector="R"
+                  yChannelSelector="G"
+                />
               </filter>
             </>
           )}
@@ -1451,88 +1530,30 @@ export function WhiteboardCanvas({
             className="whiteboard-paper"
             width={boardWidth}
             height={boardHeight}
-            fill={engineActive ? 'none' : (transparent ? 'none' : backgroundColor)}
+            fill={engineActive ? 'none' : transparent ? 'none' : backgroundColor}
             stroke={engineActive ? 'none' : undefined}
           />
           <g clipPath={`url(#${clipId})`}>
             {!engineActive && (
               <g className="whiteboard-svg-layers">
-                {(() => {
-                  const visibleLayers = model.layers.filter(l => !l.hidden);
-                  let currentBaseLayerId: string | null = null;
-                  let currentBaseView: BoardLayer | null = null;
-                  let currentBaseShapes: BoardShape[] = [];
-                  return visibleLayers.map((layer, idx) => {
-                    const layerView = resizing?.id === layer.id ? resizing.layer : moving?.id === layer.id ? moving : layer;
-                    const shapes = resizing?.id === layer.id ? resizing.shapes : model.shapes.filter(s => (s.layerId ?? DEFAULT_BOARD_LAYER) === layer.id);
-                    const drafts = [...model.cursors]
-                      .filter(([id, c]) => id !== actor && c.draft && (c.draft.layerId ?? DEFAULT_BOARD_LAYER) === layer.id && !shapes.some(s => s.id === c.draft!.id))
-                      .map(([, c]) => c.draft!);
-                    const allShapes = [...shapes, ...drafts, ...(draft?.layerId === layer.id ? [draft] : [])];
-                    const layerOpacity = (layerView.opacity ?? 100) / 100;
-                    const isClipped = Boolean(layerView.clipping) && currentBaseLayerId !== null && currentBaseView !== null;
-                    if (!layerView.clipping) {
-                      currentBaseLayerId = layer.id;
-                      currentBaseView = layerView;
-                      currentBaseShapes = allShapes;
-                    }
-                    const needsClipDef = !layerView.clipping && visibleLayers.slice(idx + 1).some(next => next.clipping);
-                    const clipMaskId = isClipped ? `${clipId}-layerclip-${currentBaseLayerId}` : undefined;
-                    return (
-                      <g key={layer.id}>
-                        {needsClipDef && (
-                          <defs>
-                            <mask
-                              id={`${clipId}-layerclip-${layer.id}`}
-                              maskUnits="userSpaceOnUse"
-                              x={-16000}
-                              y={-10000}
-                              width={48000}
-                              height={30000}
-                              style={{ maskType: 'alpha' }}
-                            >
-                              <g transform={`translate(${layerView.x} ${layerView.y})`}>
-                                <WhiteboardLayerArt
-                                  shapes={currentBaseShapes}
-                                  imageHref={imageHref}
-                                  canvasWidth={boardWidth}
-                                  canvasHeight={boardHeight}
-                                />
-                              </g>
-                            </mask>
-                          </defs>
-                        )}
-                        <g
-                          data-board-layer={layer.id}
-                          mask={clipMaskId ? `url(#${clipMaskId})` : undefined}
-                          transform={`translate(${layerView.x} ${layerView.y})`}
-                          opacity={layerOpacity < 1 ? layerOpacity : undefined}
-                          style={layerView.blendMode && layerView.blendMode !== 'normal' ? { mixBlendMode: layerView.blendMode } : undefined}
-                        >
-                          <WhiteboardLayerArt
-                            shapes={allShapes}
-                            imageHref={imageHref}
-                            canvasWidth={boardWidth}
-                            canvasHeight={boardHeight}
-                            alphaLock={Boolean(layerView.alphaLock)}
-                          />
-                        </g>
-                      </g>
-                    );
-                  });
-                })()}
+                <WhiteboardSvgLayers
+                  model={model}
+                  actor={actor}
+                  draft={draft}
+                  moving={moving}
+                  resizing={resizing}
+                  clipId={clipId}
+                  imageHref={imageHref}
+                  boardWidth={boardWidth}
+                  boardHeight={boardHeight}
+                />
               </g>
             )}
 
             {showGrid && (
               <g className="whiteboard-pixel-grid-overlay" pointerEvents="none">
                 <defs>
-                  <pattern
-                    id={`${clipId}-grid-major`}
-                    width={16}
-                    height={16}
-                    patternUnits="userSpaceOnUse"
-                  >
+                  <pattern id={`${clipId}-grid-major`} width={16} height={16} patternUnits="userSpaceOnUse">
                     <path
                       ref={gridMajorPathRef}
                       d="M 16 0 L 0 0 0 16"
@@ -1542,12 +1563,7 @@ export function WhiteboardCanvas({
                     />
                   </pattern>
                   {(gridPixelLevel || view.zoom >= 5) && (
-                    <pattern
-                      id={`${clipId}-grid-pixel`}
-                      width={1}
-                      height={1}
-                      patternUnits="userSpaceOnUse"
-                    >
+                    <pattern id={`${clipId}-grid-pixel`} width={1} height={1} patternUnits="userSpaceOnUse">
                       <path
                         ref={gridPixelPathRef}
                         d="M 1 0 L 0 0 0 1"
@@ -1567,7 +1583,9 @@ export function WhiteboardCanvas({
 
             {!compact && settings.symmetry && settings.symmetry !== 'none' && (
               <g className="whiteboard-symmetry-guides">
-                {(settings.symmetry === 'vertical' || settings.symmetry === 'quad' || settings.symmetry === 'radial') && (
+                {(settings.symmetry === 'vertical' ||
+                  settings.symmetry === 'quad' ||
+                  settings.symmetry === 'radial') && (
                   <line
                     ref={symVRef}
                     x1={boardWidth / 2}
@@ -1579,7 +1597,9 @@ export function WhiteboardCanvas({
                     strokeDasharray={`${6 / view.zoom} ${4 / view.zoom}`}
                   />
                 )}
-                {(settings.symmetry === 'horizontal' || settings.symmetry === 'quad' || settings.symmetry === 'radial') && (
+                {(settings.symmetry === 'horizontal' ||
+                  settings.symmetry === 'quad' ||
+                  settings.symmetry === 'radial') && (
                   <line
                     ref={symHRef}
                     x1={0}
@@ -1598,7 +1618,7 @@ export function WhiteboardCanvas({
               <g className="whiteboard-selection-marquee">
                 <polygon
                   ref={marqueeOuterRef}
-                  points={activeSelectionPoly.map(p => `${p.x},${p.y}`).join(' ')}
+                  points={activeSelectionPoly.map((p) => `${p.x},${p.y}`).join(' ')}
                   fill="rgba(59, 130, 246, 0.08)"
                   fillRule="evenodd"
                   stroke="#ffffff"
@@ -1607,7 +1627,7 @@ export function WhiteboardCanvas({
                 <polygon
                   ref={marqueeInnerRef}
                   className="whiteboard-marching-ants"
-                  points={activeSelectionPoly.map(p => `${p.x},${p.y}`).join(' ')}
+                  points={activeSelectionPoly.map((p) => `${p.x},${p.y}`).join(' ')}
                   fill="none"
                   stroke="#2563eb"
                   strokeWidth={1.5 / view.zoom}
@@ -1629,21 +1649,25 @@ export function WhiteboardCanvas({
                   strokeWidth={1.25 / view.zoom}
                   strokeDasharray={`${4 / view.zoom} ${3 / view.zoom}`}
                 />
-                {selectedLayer && !selectedLayer.locked && boardResizeHandles(bounds).map((item, idx) => (
-                  <rect
-                    key={item.handle}
-                    ref={el => { selectionHandleRefs.current[idx] = el; }}
-                    data-resize-handle={item.handle}
-                    x={item.x - 4.5 / view.zoom}
-                    y={item.y - 4.5 / view.zoom}
-                    width={9 / view.zoom}
-                    height={9 / view.zoom}
-                    rx={2 / view.zoom}
-                    fill="#ffffff"
-                    stroke="var(--accent-color)"
-                    strokeWidth={1.5 / view.zoom}
-                  />
-                ))}
+                {selectedLayer &&
+                  !selectedLayer.locked &&
+                  boardResizeHandles(bounds).map((item, idx) => (
+                    <rect
+                      key={item.handle}
+                      ref={(el) => {
+                        selectionHandleRefs.current[idx] = el;
+                      }}
+                      data-resize-handle={item.handle}
+                      x={item.x - 4.5 / view.zoom}
+                      y={item.y - 4.5 / view.zoom}
+                      width={9 / view.zoom}
+                      height={9 / view.zoom}
+                      rx={2 / view.zoom}
+                      fill="#ffffff"
+                      stroke="var(--accent-color)"
+                      strokeWidth={1.5 / view.zoom}
+                    />
+                  ))}
               </g>
             )}
           </g>
@@ -1664,10 +1688,10 @@ export function WhiteboardCanvas({
             fontSize: Math.max(12, (settings.fontSize ?? 28) * view.zoom),
             color: settings.color,
           }}
-          onPointerDown={e => e.stopPropagation()}
-          onChange={e => setTextDraft({ ...textDraft, value: e.target.value })}
+          onPointerDown={(e) => e.stopPropagation()}
+          onChange={(e) => setTextDraft({ ...textDraft, value: e.target.value })}
           onBlur={commitTextDraft}
-          onKeyDown={e => {
+          onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
               commitTextDraft();
@@ -1703,127 +1727,39 @@ export function WhiteboardCanvas({
             }}
           />
         )}
-        {!compact && localCursorMeta.visible && localCursorMeta.showLoupe && localCursorPosRef.current && (() => {
-          const { screen, world } = localCursorPosRef.current;
-          const patch = sampleLoupePatch(world.x, world.y);
-          const stageW = root.current?.clientWidth || 800;
-          const flipX = screen.x + 128 > stageW;
-          const flipY = screen.y - 122 < 12;
-          return (
-            <div
-              className="whiteboard-eyedropper-loupe"
-              style={{
-                left: flipX ? screen.x - 114 : screen.x + 18,
-                top: flipY ? screen.y + 18 : screen.y - 114,
-              }}
-            >
-              <div
-                className="whiteboard-eyedropper-loupe-ring"
-                style={{ borderColor: patch.centerHex }}
-              >
-                <div className="whiteboard-eyedropper-loupe-grid">
-                  {patch.grid.map((cellColor, idx) => (
-                    <span
-                      key={idx}
-                      className={`whiteboard-eyedropper-loupe-cell ${idx === 40 ? 'is-center' : ''}`}
-                      style={cellColor !== 'transparent' ? { backgroundColor: cellColor } : undefined}
-                    />
-                  ))}
-                </div>
-              </div>
-              <span className="whiteboard-eyedropper-loupe-badge">
-                <i style={{ backgroundColor: patch.centerHex }} />
-                {patch.centerHex.toUpperCase()}
-              </span>
-            </div>
-          );
-        })()}
+        {!compact && localCursorMeta.visible && localCursorMeta.showLoupe && localCursorPosRef.current && (
+          <WhiteboardEyedropperLoupe
+            screen={localCursorPosRef.current.screen}
+            patch={sampleLoupePatch(localCursorPosRef.current.world.x, localCursorPosRef.current.world.y)}
+            stageWidth={root.current?.clientWidth || 800}
+          />
+        )}
       </div>
 
       {!compact && (
-        <div className="whiteboard-navigation-hud" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
-          <TooltipButton
-            tooltip={t('whiteboard.zoomOut')}
-            aria-label={t('whiteboard.zoomOut')}
-            className="room-app-notepad-tool whiteboard-hud-btn"
-            onClick={() => {
-              const w = root.current?.clientWidth || 800, h = root.current?.clientHeight || 500;
-              navigation.zoom(120, { x: w / 2, y: h / 2 });
-            }}
-          >
-            <ZoomOut size={13} />
-          </TooltipButton>
-          <span ref={zoomHintRef} className="whiteboard-navigation-hint">{Math.round(view.zoom * 100)}%</span>
-          <TooltipButton
-            tooltip={t('whiteboard.zoomIn')}
-            aria-label={t('whiteboard.zoomIn')}
-            className="room-app-notepad-tool whiteboard-hud-btn"
-            onClick={() => {
-              const w = root.current?.clientWidth || 800, h = root.current?.clientHeight || 500;
-              navigation.zoom(-120, { x: w / 2, y: h / 2 });
-            }}
-          >
-            <ZoomIn size={13} />
-          </TooltipButton>
-          <TooltipButton
-            tooltip={t('whiteboard.fitCanvas')}
-            aria-label={t('whiteboard.fitCanvas')}
-            className="room-app-notepad-tool whiteboard-hud-btn"
-            onClick={() => fitCanvas(false)}
-          >
-            <Maximize2 size={13} />
-          </TooltipButton>
-          <TooltipButton
-            tooltip={t('whiteboard.mirrorView')}
-            aria-label={t('whiteboard.mirrorView')}
-            aria-pressed={mirrorView}
-            className={`room-app-notepad-tool whiteboard-hud-btn ${mirrorView ? 'active' : ''}`}
-            onClick={() => setMirrorView(v => !v)}
-          >
-            <FlipHorizontal size={13} />
-          </TooltipButton>
-          <TooltipButton
-            tooltip={t('whiteboard.pixelGrid')}
-            aria-label={t('whiteboard.pixelGrid')}
-            aria-pressed={showGrid}
-            className={`room-app-notepad-tool whiteboard-hud-btn ${showGrid ? 'active' : ''}`}
-            onClick={() => {
-              setShowGrid(v => {
-                const next = !v;
-                if (next) setGridPixelLevel(navigation.current.current.zoom >= 5);
-                return next;
-              });
-            }}
-          >
-            <Grid size={13} />
-          </TooltipButton>
-          {(onOpenCanvasSettings || onToggleFullscreen) && (
-            <>
-              <span className="whiteboard-hud-divider" aria-hidden="true" />
-              {onOpenCanvasSettings && (
-                <TooltipButton
-                  tooltip={t('whiteboard.canvasSettings')}
-                  aria-label={t('whiteboard.canvasSettings')}
-                  className="room-app-notepad-tool whiteboard-hud-btn"
-                  onClick={onOpenCanvasSettings}
-                >
-                  <SlidersHorizontal size={13} />
-                </TooltipButton>
-              )}
-              {onToggleFullscreen && (
-                <TooltipButton
-                  tooltip={t(fullscreen ? 'browser.exitFullscreen' : 'browser.fullscreen')}
-                  aria-label={t(fullscreen ? 'browser.exitFullscreen' : 'browser.fullscreen')}
-                  aria-pressed={fullscreen}
-                  className="room-app-notepad-tool whiteboard-hud-btn"
-                  onClick={onToggleFullscreen}
-                >
-                  {fullscreen ? <Minimize size={13} /> : <Maximize size={13} />}
-                </TooltipButton>
-              )}
-            </>
-          )}
-        </div>
+        <WhiteboardNavigationHud
+          zoomHintRef={zoomHintRef}
+          zoomPercent={Math.round(view.zoom * 100)}
+          onZoom={(delta) => {
+            const w = root.current?.clientWidth || 800,
+              h = root.current?.clientHeight || 500;
+            navigation.zoom(delta, { x: w / 2, y: h / 2 });
+          }}
+          onFit={() => fitCanvas(false)}
+          mirrorView={mirrorView}
+          onToggleMirror={() => setMirrorView((v) => !v)}
+          showGrid={showGrid}
+          onToggleGrid={() => {
+            setShowGrid((v) => {
+              const next = !v;
+              if (next) setGridPixelLevel(navigation.current.current.zoom >= 5);
+              return next;
+            });
+          }}
+          onOpenCanvasSettings={onOpenCanvasSettings}
+          fullscreen={fullscreen}
+          onToggleFullscreen={onToggleFullscreen}
+        />
       )}
     </div>
   );
