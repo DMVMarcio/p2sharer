@@ -1,12 +1,14 @@
 import { isMobileDevice } from '../core/platform.ts';
 import { localizeError, t } from '../i18n/index.ts';
-import { reconcilePinnedRoomSlot, streamOwner } from '../core/media/media_streams.ts';
+import { streamOwner } from '../core/media/media_streams.ts';
 import { generateRandomRoomSlug, generateUserColor } from '../p2p/room_identity.ts';
 import type { StreamPointerPacket } from '../core/stream/stream_pointer.ts';
 import { RoomRemoteControl } from './room_remote_control.ts';
 import { RoomChat } from './room_chat.ts';
 import { RoomCapture } from './room_capture.ts';
 import { RoomVoiceControls } from './room_voice_controls.ts';
+import { RoomStreamWatching } from './room_stream_watching.ts';
+import { refreshSavedRoomPassword, saveRoomOnEntry } from './room_saved_entry.ts';
 import { RoomStreamPointers } from './room_stream_pointers.ts';
 import { normalizeCursorShape, type VirtualGamepadSlot } from '../core/stream/remote_control.ts';
 import { listen } from '@tauri-apps/api/event';
@@ -16,9 +18,8 @@ import { isTauri } from '@tauri-apps/api/core';
 import { roomAppsService } from '../apps/room_apps_service.ts';
 import { audioContextManager } from '../audio/audio_context_manager.ts';
 import { stateStore } from '../core/state_store.ts';
-import { compareRoomInvites, parseRoomInvite } from '../core/room/room_invite.ts';
+import { parseRoomInvite } from '../core/room/room_invite.ts';
 import { verifyRoomInvite } from '../core/room/room_invite_validation.ts';
-import { savedRooms } from '../core/room/saved_rooms.ts';
 import type { ChatMessage, PeerInfo, RoomSlotInfo } from '../core/types.ts';
 import { GroupRoomManager, type RoomCallbacks } from '../p2p/group_room.ts';
 import { soundEffects } from '../ui/sound_effects.ts';
@@ -64,7 +65,6 @@ export class RoomService {
 
   private listeners: Set<Listener> = new Set();
   private beforeRoomJoinHooks = new Set<() => Promise<void>>();
-  private reconnectWatchMemory = new Map<string, { ownerPeerId: string; mediaKind?: string; expiresAt: number }>();
   private roomConnectingTimeout: ReturnType<typeof setTimeout> | null = null;
   private roomTransition: Promise<void> = Promise.resolve();
 
@@ -87,6 +87,8 @@ export class RoomService {
   public readonly capture: RoomCapture;
   /** Voice state and controls as the interface sees them (see `RoomVoiceControls`). */
   public readonly voice: RoomVoiceControls;
+  /** Watched remote streams and spotlight overlays (see `RoomStreamWatching`). */
+  public readonly watching: RoomStreamWatching;
 
   constructor() {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -97,6 +99,18 @@ export class RoomService {
       },
       get peers() {
         return service.peers;
+      },
+      notify: () => this.notify(),
+    });
+    this.watching = new RoomStreamWatching({
+      get roomManager() {
+        return service.roomManager;
+      },
+      get remoteControl() {
+        return service.remoteControl;
+      },
+      get pointers() {
+        return service.pointers;
       },
       notify: () => this.notify(),
     });
@@ -497,7 +511,7 @@ export class RoomService {
     if (signal?.aborted) return;
     this.joinOutcome = 'connecting';
     this.joinError = '';
-    this.reconnectWatchMemory.clear();
+    this.watching.reset();
     this.remoteControl.remoteControlHost.clear();
     this.remoteControl.remoteControlViewerStates = {};
     this.remoteControl.remoteCursorStates = {};
@@ -636,27 +650,7 @@ export class RoomService {
       pendingSaveOnAdmit = false;
       const currentInvite = manager.getInvite() || stateStore.currentRoomInvite || code;
       const currentParsed = parseRoomInvite(currentInvite) ?? parsed;
-      void (async () => {
-        const existing = await savedRooms.get(currentParsed.roomId);
-        const existingInvite = existing ? parseRoomInvite(existing.invite) : null;
-        if (existingInvite && existingInvite.rootKey !== currentParsed.rootKey) return;
-        const versionOrder = existingInvite ? compareRoomInvites(currentParsed, existingInvite) : 1;
-        const retainExistingInvite = versionOrder <= 0;
-        const resolvedInviteText = retainExistingInvite ? existing!.invite : currentInvite;
-        const resolvedParsed = parseRoomInvite(resolvedInviteText) ?? currentParsed;
-        await savedRooms.put({
-          ...existing,
-          roomId: currentParsed.roomId,
-          invite: resolvedInviteText,
-          name:
-            resolvedParsed.version !== 3 ? resolvedParsed.name : (existing?.name ?? currentParsed.roomId.slice(0, 8)),
-          customName: existing?.customName,
-          saved: true,
-          owned: isCreator || Boolean(existing?.owned),
-          protected: Boolean(pass || existing?.protected),
-          password: pass || existing?.password,
-        });
-      })().catch((error) => console.warn('[Rooms] Failed to save room on entry:', error));
+      void saveRoomOnEntry(currentInvite, currentParsed, isCreator, pass);
     };
     await manager.join(
       {
@@ -710,85 +704,7 @@ export class RoomService {
         },
         onSlotsUpdate: (slots: RoomSlotInfo[]) => {
           if (this.roomManager !== manager) return;
-          const now = Date.now();
-          const currentKeys = new Set(slots.map((slot) => slot.peerId));
-          const previousSlots = stateStore.roomSlots;
-          for (const key of stateStore.subscribedStreams) {
-            if (!currentKeys.has(key)) {
-              audioContextManager.detachPeerAudio(key);
-              const prevSlot = previousSlots.find((slot) => slot.peerId === key);
-              if (prevSlot && !prevSlot.isLocal) {
-                const ownerPeerId = prevSlot.ownerPeerId ?? streamOwner(prevSlot.peerId);
-                // Remember active watch selection briefly so a transient WebRTC hiccup
-                // auto-resumes watching when the peer reconnects seconds later.
-                if (
-                  !slots.some((slot) => !slot.isLocal && (slot.ownerPeerId ?? streamOwner(slot.peerId)) === ownerPeerId)
-                ) {
-                  this.reconnectWatchMemory.set(key, {
-                    ownerPeerId,
-                    mediaKind: prevSlot.mediaKind,
-                    expiresAt: now + 15_000,
-                  });
-                }
-              }
-            }
-          }
-          for (const [memKey, mem] of this.reconnectWatchMemory) {
-            if (mem.expiresAt <= now) this.reconnectWatchMemory.delete(memKey);
-          }
-          const restoredWatchKeys: string[] = [];
-          for (const key of stateStore.activePipPeers) if (!currentKeys.has(key)) void pipService.restoreFromPip(key);
-          let viewerStatePruned = false;
-          const nextViewerStates = { ...this.remoteControl.remoteControlViewerStates };
-          for (const key of Object.keys(nextViewerStates)) {
-            const matching = slots.find((slot) => slot.peerId === key);
-            if (!matching || matching.pointerEligible === false || !matching.isStreaming) {
-              delete nextViewerStates[key];
-              viewerStatePruned = true;
-            }
-          }
-          if (viewerStatePruned) this.remoteControl.remoteControlViewerStates = nextViewerStates;
-          stateStore.set((s) => {
-            s.pinnedPeerId = reconcilePinnedRoomSlot(s.pinnedPeerId, s.roomSlots, slots);
-            s.roomSlots = slots;
-            s.localPreviewStreams = Object.fromEntries(
-              Object.entries(s.localPreviewStreams).filter(([key]) =>
-                slots.some((slot) => slot.isLocal && slot.isStreaming && slot.peerId === key),
-              ),
-            );
-            const nextSubscribed = new Set([...s.subscribedStreams].filter((key) => currentKeys.has(key)));
-            if (this.reconnectWatchMemory.size > 0) {
-              for (const slot of slots) {
-                if (slot.isLocal || !slot.isStreaming || nextSubscribed.has(slot.peerId)) continue;
-                const ownerPeerId = slot.ownerPeerId ?? streamOwner(slot.peerId);
-                let matchedKey: string | null = null;
-                if (this.reconnectWatchMemory.has(slot.peerId)) {
-                  matchedKey = slot.peerId;
-                } else {
-                  for (const [memKey, mem] of this.reconnectWatchMemory) {
-                    if (mem.ownerPeerId === ownerPeerId && (!mem.mediaKind || mem.mediaKind === slot.mediaKind)) {
-                      matchedKey = memKey;
-                      break;
-                    }
-                  }
-                }
-                if (matchedKey) {
-                  this.reconnectWatchMemory.delete(matchedKey);
-                  nextSubscribed.add(slot.peerId);
-                  restoredWatchKeys.push(slot.peerId);
-                }
-              }
-            }
-            s.subscribedStreams = nextSubscribed;
-            s.streamOverlays = Object.fromEntries(
-              Object.entries(s.streamOverlays)
-                .filter(([target]) => currentKeys.has(target))
-                .map(([target, keys]) => [target, keys.filter((key) => currentKeys.has(key))]),
-            );
-          });
-          for (const key of restoredWatchKeys) {
-            manager.watchStream(key);
-          }
+          this.watching.receiveSlots(manager, slots);
           if (manager.hasAdmission() && (isCreator || slots.some((slot) => !slot.isLocal))) this.hideConnecting();
         },
         onChat: (msg: ChatMessage) => {
@@ -854,10 +770,7 @@ export class RoomService {
         onStreamStopped: (peerId, _uname, isLocal) => {
           soundEffects.playScreenShareStop();
           if (!isLocal) {
-            const owner = streamOwner(peerId);
-            for (const [memKey, mem] of this.reconnectWatchMemory) {
-              if (memKey === peerId || mem.ownerPeerId === owner) this.reconnectWatchMemory.delete(memKey);
-            }
+            this.watching.forgetStream(peerId);
             this.remoteControl.stopRemoteControlViewer(peerId);
             if (stateStore.subscribedStreams.has(peerId)) {
               stateStore.set((s) => {
@@ -898,12 +811,7 @@ export class RoomService {
           this.roomStatusText = status;
           if (admitted) {
             this.joinOutcome = 'admitted';
-            const effectivePassword = manager.getPassword();
-            if (stateStore.currentRoomPassword !== effectivePassword) {
-              stateStore.set((s) => {
-                s.currentRoomPassword = effectivePassword;
-              });
-            }
+            this.syncRoomPassword(manager);
             persistSavedOnAdmission();
           }
           if (
@@ -924,26 +832,14 @@ export class RoomService {
             this.joinOutcome = 'error';
             this.joinError = status;
             this.hideConnecting();
-            if (wasWaiting && (!modalManager.getActive() || modalManager.getActive() === 'joinRoom')) {
-              this.pendingJoinInvite = code;
-              this.pendingJoinPassword = pass;
-              this.pendingJoinAsOwner = isCreator;
-              this.pendingJoinError = status;
-              this.joinDialogRevision++;
-              modalManager.open('joinRoom');
-            } else if (this.pendingJoinInvite === '' && !alreadyDenied) showToast(status, 5000);
+            const reopened = wasWaiting && this.reopenJoinDialog(code, pass, isCreator, status);
+            if (!reopened && this.pendingJoinInvite === '' && !alreadyDenied) showToast(status, 5000);
           } else if (status.startsWith('Erro') || status === t('lan.connectFailed')) {
             this.joinOutcome = 'error';
             this.joinError = status;
             this.hideConnecting();
-            if (wasWaiting && (!modalManager.getActive() || modalManager.getActive() === 'joinRoom')) {
-              this.pendingJoinInvite = code;
-              this.pendingJoinPassword = pass;
-              this.pendingJoinAsOwner = isCreator;
-              this.pendingJoinError = status;
-              this.joinDialogRevision++;
-              modalManager.open('joinRoom');
-            } else if (this.pendingJoinInvite === '') showToast(status, 5000);
+            const reopened = wasWaiting && this.reopenJoinDialog(code, pass, isCreator, status);
+            if (!reopened && this.pendingJoinInvite === '') showToast(status, 5000);
           }
           if (this.joinStatusSignature() !== before) this.notify();
         },
@@ -953,20 +849,7 @@ export class RoomService {
             s.currentRoomPassword = newPassword;
           });
           showToast(t('message.6fef198fc542', { v0: updatedBy }), 3500, 'success');
-          if (parsed) {
-            const nextPassword = newPassword || undefined;
-            void savedRooms
-              .get(parsed.roomId)
-              .then((record) => {
-                if (record)
-                  return savedRooms.put({
-                    ...record,
-                    protected: Boolean(nextPassword),
-                    password: record.owned || record.password !== undefined ? nextPassword : undefined,
-                  });
-              })
-              .catch((error) => console.warn('[Rooms] Failed to refresh saved password:', error));
-          }
+          if (parsed) void refreshSavedRoomPassword(parsed.roomId, newPassword || undefined);
           this.notify();
         },
         onHostChange: (isLocalHost) => {
@@ -993,12 +876,7 @@ export class RoomService {
     if (this.roomManager === manager) {
       profileStats.setInCall(manager.hasAdmission());
       if (manager.hasAdmission()) {
-        const effectivePassword = manager.getPassword();
-        if (stateStore.currentRoomPassword !== effectivePassword) {
-          stateStore.set((s) => {
-            s.currentRoomPassword = effectivePassword;
-          });
-        }
+        this.syncRoomPassword(manager);
         persistSavedOnAdmission();
       }
     }
@@ -1035,30 +913,26 @@ export class RoomService {
     this.notify();
   }
 
-  public overlayStream(key: string) {
-    const target = stateStore.pinnedPeerId || stateStore.roomSlots[0]?.peerId;
-    if (stateStore.layoutMode !== 'spotlight' || !target || target === key) return;
-    if (!stateStore.roomSlots.find((slot) => slot.peerId === target)?.isStreaming) return;
-    if (!stateStore.roomSlots.find((slot) => slot.peerId === key)?.isLocal) this.requestStream(key);
-    stateStore.set((state) => {
-      state.streamOverlays = {
-        ...state.streamOverlays,
-        [target]: [...new Set([...(state.streamOverlays[target] || []), key])],
-      };
-    });
+  /** Shows the room's effective password once admitted (an owner may have changed it). */
+  private syncRoomPassword(manager: GroupRoomManager): void {
+    const effectivePassword = manager.getPassword();
+    if (stateStore.currentRoomPassword !== effectivePassword) {
+      stateStore.set((s) => {
+        s.currentRoomPassword = effectivePassword;
+      });
+    }
   }
 
-  public removeOverlay(target: string, key: string) {
-    stateStore.set((state) => {
-      state.streamOverlays = {
-        ...state.streamOverlays,
-        [target]: (state.streamOverlays[target] || []).filter((id) => id !== key),
-      };
-      state.dismissedAutoOverlays = {
-        ...state.dismissedAutoOverlays,
-        [target]: [...new Set([...(state.dismissedAutoOverlays[target] || []), key])],
-      };
-    });
+  /** Reopens the join dialog with an admission error when nothing else is open; returns whether it did. */
+  private reopenJoinDialog(code: string, pass: string, isCreator: boolean, status: string): boolean {
+    if (modalManager.getActive() && modalManager.getActive() !== 'joinRoom') return false;
+    this.pendingJoinInvite = code;
+    this.pendingJoinPassword = pass;
+    this.pendingJoinAsOwner = isCreator;
+    this.pendingJoinError = status;
+    this.joinDialogRevision++;
+    modalManager.open('joinRoom');
+    return true;
   }
 
   public async leaveRoom(): Promise<void> {
@@ -1079,7 +953,7 @@ export class RoomService {
     }
     this.joinOutcome = 'idle';
     this.joinError = '';
-    this.reconnectWatchMemory.clear();
+    this.watching.reset();
     for (const viewerSlotPeerId of Object.keys(this.remoteControl.remoteControlViewerStates)) {
       this.remoteControl.stopRemoteControlViewer(viewerSlotPeerId);
     }
@@ -1195,43 +1069,6 @@ export class RoomService {
 
   public kickPeer(peerId: string): Promise<boolean> {
     return this.roomManager?.kickPeer(peerId) ?? Promise.resolve(false);
-  }
-
-  public requestStream(peerId: string): void {
-    stateStore.set((s) => {
-      s.subscribedStreams.add(peerId);
-    });
-    if (this.roomManager) {
-      this.roomManager.requestStream(peerId);
-    }
-    this.notify();
-  }
-
-  public stopWatchingStream(peerId: string): void {
-    this.reconnectWatchMemory.delete(peerId);
-    this.remoteControl.stopRemoteControlViewer(peerId);
-    if (this.remoteControl.remoteCursorStates[peerId]) {
-      const nextCursors = { ...this.remoteControl.remoteCursorStates };
-      delete nextCursors[peerId];
-      this.remoteControl.remoteCursorStates = nextCursors;
-    }
-    this.pointers.publishPointerView(peerId, { kind: 'state', sentAt: Date.now(), visuals: [] });
-    audioContextManager.detachPeerAudio(peerId);
-    stateStore.set((s) => {
-      s.subscribedStreams.delete(peerId);
-      for (const target of Object.keys(s.streamOverlays))
-        s.streamOverlays[target] = s.streamOverlays[target].filter((key) => key !== peerId);
-      for (const slot of s.roomSlots)
-        if (slot.mediaKind === 'screen') {
-          s.dismissedAutoOverlays[slot.peerId] = [
-            ...new Set([...(s.dismissedAutoOverlays[slot.peerId] || []), peerId]),
-          ];
-        }
-    });
-    if (this.roomManager) {
-      this.roomManager.stopWatching(peerId);
-    }
-    this.notify();
   }
 
   public getPeerPing(peerId: string): number | null | undefined {

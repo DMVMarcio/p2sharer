@@ -551,8 +551,8 @@ test('tray context action layers another screen and removing an automatic camera
 test('camera spotlight can host multiple arbitrary screen and camera overlays', async () => {
   await render('spotlight', camera.peerId);
   await act(async () => {
-    roomService.overlayStream(screen.peerId);
-    roomService.overlayStream(other.peerId);
+    roomService.watching.overlayStream(screen.peerId);
+    roomService.watching.overlayStream(other.peerId);
   });
   assert.equal(document.querySelectorAll('.stream-overlay').length, 2);
   const overlay = document.querySelector('.stream-overlay');

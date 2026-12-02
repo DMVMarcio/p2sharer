@@ -102,7 +102,7 @@ const mocks = {
   useStore: 'export const useStore = selector => selector(globalThis.frontendLifecycleFixture.store);',
   state: 'export const stateStore = globalThis.frontendLifecycleFixture.store;',
   service:
-    'export const roomService = { capture: { localCaptures: new Map(), stopTransmission: id => globalThis.frontendLifecycleFixture.copied.push(id), setCaptureConsumer() {} }, voice: {}, requestStream() {}, roomManager: null };',
+    'export const roomService = { capture: { localCaptures: new Map(), stopTransmission: id => globalThis.frontendLifecycleFixture.copied.push(id), setCaptureConsumer() {} }, voice: {}, watching: { requestStream() {}, overlayStream() {} }, roomManager: null };',
   apps: `export const roomAppsService = { subscribe: () => () => {},
     getInstances: () => globalThis.frontendLifecycleFixture.instances, getJoinedInstances: () => [] };`,
   appCard: `import React from 'react'; export const RoomAppCard = ({ instance, style }) =>

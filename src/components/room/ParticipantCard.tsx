@@ -107,7 +107,7 @@ export const ParticipantCard: React.FC<ParticipantCardProps> = ({
             get label() {
               return t('message.1c2685f76e69');
             },
-            onSelect: () => roomService.overlayStream(slot.peerId),
+            onSelect: () => roomService.watching.overlayStream(slot.peerId),
           });
         if (!isFeatured && !isSelectedFeatured)
           actions.push({

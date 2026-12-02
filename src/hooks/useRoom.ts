@@ -140,11 +140,11 @@ export function useRoom() {
   const kickPeer = useCallback((peerId: string) => roomService.kickPeer(peerId), []);
 
   const requestStream = useCallback((peerId: string) => {
-    roomService.requestStream(peerId);
+    roomService.watching.requestStream(peerId);
   }, []);
 
   const stopWatchingStream = useCallback((peerId: string) => {
-    roomService.stopWatchingStream(peerId);
+    roomService.watching.stopWatchingStream(peerId);
   }, []);
 
   const stopScreenSharing = useCallback(() => {

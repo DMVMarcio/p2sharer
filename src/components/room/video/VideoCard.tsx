@@ -479,7 +479,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           return t('message.1c2685f76e69');
         },
         icon: <PictureInPicture2 size={15} />,
-        onSelect: () => roomService.overlayStream(slot.peerId),
+        onSelect: () => roomService.watching.overlayStream(slot.peerId),
       });
     if (slot.isLocal && slot.mediaId)
       actions.push({
