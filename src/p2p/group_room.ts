@@ -48,6 +48,7 @@ import { RoomSession } from './room_session.ts';
 import { RoomAdministration } from './room_administration.ts';
 import { RoomAdmissionProtocol, type AdmissionPacket, type AuthorityPacket } from './room_admission.ts';
 import { RoomPeerVerification, type IdentityPacket, type PreviewPacket } from './room_peer_verification.ts';
+import { RoomMesh, type MeshRelayPacket, type PeerExchangeItem } from './room_mesh.ts';
 import { RoomStreamWatchController, type WatchStatusPayload } from './room_stream_watch.ts';
 import { RoomAuthority } from '../core/room/room_authority.ts';
 import { compareRoomInvites, formatRoomInvite, parseRoomInvite } from '../core/room/room_invite.ts';
@@ -151,34 +152,6 @@ function isVoiceStreamMetadata(meta: unknown): boolean {
   );
 }
 
-interface PeerExchangeItem {
-  peerId: string;
-  username: string;
-  isStreaming: boolean;
-  isCreator: boolean;
-  joinedAt: number;
-  platform?: AppPlatform;
-  publicKey?: string;
-  inVoice?: boolean;
-  voiceMuted?: boolean;
-  voiceDeafened?: boolean;
-}
-
-interface IndirectPeerReport {
-  publicKey?: string;
-  username: string;
-  platform: AppPlatform;
-  joinedAt: number;
-  inVoice: boolean;
-  muted: boolean;
-  deafened: boolean;
-  seenAt: number;
-  reporters: Set<string>;
-  wasIndirectBeforeJoin?: boolean;
-  verifiedByPreview?: boolean;
-  directHandshakingUntil?: number;
-}
-
 export class GroupRoomManager {
   private previewOnly = false;
   private shortLookupReady = false;
@@ -186,7 +159,6 @@ export class GroupRoomManager {
   private readonly backgroundProbe: boolean;
   private bootstrapPending = false;
   private previewAction: any = null;
-  private indirectPeerReports = new Map<string, IndirectPeerReport>();
   private roomJoinOptions: { config: any; topic: string; callbacks: any } | null = null;
   private lastAdmissionRetry = 0;
   private leavePromise: Promise<void> | null = null;
@@ -599,6 +571,7 @@ export class GroupRoomManager {
   private readonly admin: RoomAdministration;
   private readonly admission: RoomAdmissionProtocol;
   private readonly verification: RoomPeerVerification;
+  private readonly mesh: RoomMesh;
   private lastAuthoritySummary = 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private identityAction: any = null;
@@ -648,8 +621,6 @@ export class GroupRoomManager {
   private lastPeersHash: string = '';
   private lastBroadcasterStreamIds: Map<string, string> = new Map();
   private lastStreamRecoveryRequests: Map<string, number> = new Map();
-  private lastBridgeAttempts: Map<string, number> = new Map();
-  private rumorIntermediaries: Map<string, string> = new Map();
   private announcedPeerNames: Map<string, string> = new Map();
   private initialRosterReceived: boolean = false;
   private existingAtJoinIds: Set<string> = new Set();
@@ -723,7 +694,7 @@ export class GroupRoomManager {
         return manager.admission.relayedPeers;
       },
       get indirectPeerCount() {
-        return manager.indirectPeerReports.size;
+        return manager.mesh.indirectPeerReports.size;
       },
       applyAdmittedPeer: (peerId, key, batch) => this.applyAdmittedPeer(peerId, key, batch),
       removePeer: (peerId) => this.removePeer(peerId),
@@ -816,7 +787,7 @@ export class GroupRoomManager {
       isPeerAdmin: (peerId) => this.isPeerAdmin(peerId),
       isLivePeerTarget: (peerId) => this.isLivePeerTarget(peerId),
       announceToPeer: (peerId) => this.announceToPeer(peerId),
-      canTrackRumor: (peerId) => this.canTrackRumor(peerId),
+      canTrackRumor: (peerId) => this.mesh.canTrackRumor(peerId),
       reannounce: (peerId) => {
         if (this.signalingTopic) void signalingManager.reannounce(this.signalingTopic, peerId).catch(() => {});
       },
@@ -825,6 +796,43 @@ export class GroupRoomManager {
       },
       notifyPeersUpdate: () => this.notifyPeersUpdate(),
       notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
+    });
+    this.mesh = new RoomMesh(this.session, {
+      get username() {
+        return manager.username;
+      },
+      get isCreator() {
+        return manager.isCreator;
+      },
+      get myJoinedAt() {
+        return manager.myJoinedAt;
+      },
+      get previewOnly() {
+        return manager.previewOnly;
+      },
+      get chatAuth() {
+        return manager.chatAuth;
+      },
+      get peerTracker() {
+        return manager.peerTracker;
+      },
+      get room() {
+        return manager.room;
+      },
+      get meshRelayAction() {
+        return manager.meshRelayAction;
+      },
+      hasLocalStream: () => Boolean(this.outgoing.stream),
+      hasAnnounced: (peerId) => this.announcedPeerNames.has(peerId),
+      isLivePeerTarget: (peerId) => this.isLivePeerTarget(peerId),
+      sendStreamToPeer: (peerId, recovery) => this.sendStreamToPeer(peerId, recovery),
+      handleRelayedAction: (action, payload, origin, via) => this.handleRelayedAction(action, payload, origin, via),
+      reannounce: (peerId) => {
+        if (this.signalingTopic) signalingManager.reannounce(this.signalingTopic, peerId);
+      },
+      notifyPeersUpdate: () => this.notifyPeersUpdate(),
+      notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
+      notifyVoiceStatesUpdate: () => this.notifyVoiceStatesUpdate(),
     });
     this.isCreator = isCreator;
     this.myJoinedAt = Date.now();
@@ -1221,27 +1229,11 @@ export class GroupRoomManager {
   }
 
   private relayActionToIndirectPeers(action: unknown, data: unknown): void {
-    if (!this.meshRelayAction) return;
     let actionName: string | undefined;
     if (action === this.chatAction) actionName = 'chat';
     else if (action === this.presenceAction) actionName = 'presence';
     else if (action === this.appAction) actionName = 'app';
-    if (!actionName) return;
-
-    for (const [indirectPeerId, intermediaryPeerId] of this.rumorIntermediaries) {
-      if (
-        this.peerTracker.isRelayed(indirectPeerId) &&
-        this.peerTracker.directConnectedPeers.has(intermediaryPeerId) &&
-        this.isLivePeerTarget(intermediaryPeerId)
-      ) {
-        try {
-          this.meshRelayAction.send(
-            { target: indirectPeerId, origin: selfId, kind: 'action_relay', action: actionName, payload: data },
-            { target: intermediaryPeerId },
-          );
-        } catch {}
-      }
-    }
+    if (actionName) this.mesh.relayAction(actionName, data);
   }
 
   private handleRelayedAction(
@@ -1340,7 +1332,7 @@ export class GroupRoomManager {
       if (this.leavePromise) return;
       this.startHeartbeatLoop();
       if (this.session.localAdmitted) {
-        this.seedIndirectPeersFromVerifiedPreview();
+        this.mesh.seedFromPreview(this.verification.verifiedPreviewByResponder);
         this.verification.clearVerifiedPreview();
       }
       if (this.isRoomAdmin()) {
@@ -1651,14 +1643,6 @@ export class GroupRoomManager {
     return message.text === expected[message.systemType];
   }
 
-  private canTrackRumor(peerId: string): boolean {
-    return (
-      this.peerTracker.isVerified(peerId) ||
-      this.peerTracker.getPendingRumors().includes(peerId) ||
-      this.peerTracker.getPendingRumors().length < 64
-    );
-  }
-
   private announceToPeer(peerId: string): void {
     if (this.previewOnly) return;
     if (!this.room || !this.peerTracker.isVerified(peerId) || !this.isLivePeerTarget(peerId)) return;
@@ -1676,38 +1660,6 @@ export class GroupRoomManager {
     this.syncVoiceWithPeer(peerId);
   }
 
-  private seedIndirectPeersFromVerifiedPreview(): void {
-    const now = Date.now();
-    for (const [responderId, list] of this.verification.verifiedPreviewByResponder) {
-      for (const person of list) {
-        if (!person.id || person.id === selfId || this.peerTracker.isVerified(person.id)) continue;
-        if (!this.indirectPeerReports.has(person.id) && this.indirectPeerReports.size >= 64) continue;
-        const prev = this.indirectPeerReports.get(person.id);
-        const reporters = prev?.reporters ?? new Set<string>();
-        reporters.add(responderId);
-        this.indirectPeerReports.set(person.id, {
-          publicKey: prev?.publicKey ?? this.chatAuth?.getKnownKey(person.id),
-          username: person.username || prev?.username || `Participante (${person.id.slice(0, 4)})`,
-          platform: prev?.platform ?? this.peerTracker.getPlatform(person.id) ?? 'desktop',
-          joinedAt: prev?.joinedAt ?? this.peerTracker.getJoinedAt(person.id) ?? now,
-          inVoice: prev?.inVoice ?? false,
-          muted: prev?.muted ?? false,
-          deafened: prev?.deafened ?? false,
-          seenAt: now,
-          reporters,
-          wasIndirectBeforeJoin: true,
-          verifiedByPreview: true,
-          directHandshakingUntil: prev?.directHandshakingUntil,
-        });
-        this.rumorIntermediaries.set(person.id, responderId);
-        this.peerTracker.receivePeerExchange(person.id, false, person.username);
-        if (this.peerTracker.isVerified(responderId)) {
-          this.bridgeIndirectPeer(person.id, responderId, person.username);
-        }
-      }
-    }
-  }
-
   private applyAdmittedPeer(peerId: string, key: string, batch = false): void {
     if (this.previewOnly && peerId === selfId) return;
     if (this.session.roles.bannedKeys.has(key)) return;
@@ -1715,7 +1667,7 @@ export class GroupRoomManager {
     this.session.admittedPeers.set(peerId, key);
     if (peerId === selfId) {
       this.session.localAdmitted = true;
-      this.seedIndirectPeersFromVerifiedPreview();
+      this.mesh.seedFromPreview(this.verification.verifiedPreviewByResponder);
       this.verification.clearVerifiedPreview();
       this.callbacks?.onStatusChange(
         this.turnConfig?.forceRelay
@@ -1741,7 +1693,7 @@ export class GroupRoomManager {
       this.announceToPeer(peerId);
     }
     this.notifyPeersUpdate();
-    if (this.indirectPeerReports.size > 0) {
+    if (this.mesh.indirectPeerReports.size > 0) {
       this.notifyStreamsUpdate();
       this.notifyVoiceStatesUpdate();
     }
@@ -2095,7 +2047,7 @@ export class GroupRoomManager {
       if (suppliedName) {
         const alreadyAnnounced = this.announcedPeerNames.has(peerId);
         this.announcedPeerNames.set(peerId, suppliedName);
-        this.indirectPeerReports.delete(peerId);
+        this.mesh.indirectPeerReports.delete(peerId);
         if (!alreadyAnnounced) {
           this.reportPeerJoined({
             id: peerId,
@@ -2328,282 +2280,13 @@ export class GroupRoomManager {
         }
       }
 
-      let hasNewRumors = false;
-      let indirectVoiceChanged = false;
-      const now = Date.now();
-      const reportedBySender = new Set<string>();
-      data.peers.forEach((p) => {
-        if (
-          p &&
-          typeof p.peerId === 'string' &&
-          p.peerId.length > 0 &&
-          p.peerId.length <= 80 &&
-          p.peerId !== selfId &&
-          this.canTrackRumor(p.peerId)
-        ) {
-          reportedBySender.add(p.peerId);
-          const isDirect = this.peerTracker.isVerified(p.peerId);
-          const peerPlatform: AppPlatform =
-            p.platform === 'web' || p.platform === 'desktop' || p.platform === 'mobile' ? p.platform : 'desktop';
-          const cleanName = typeof p.username === 'string' ? p.username.trim().slice(0, 80) : '';
-          const validKey =
-            typeof p.publicKey === 'string' && /^04[0-9a-f]{128}$/.test(p.publicKey) ? p.publicKey : undefined;
-          if (
-            !isDirect &&
-            cleanName &&
-            (this.indirectPeerReports.has(p.peerId) || this.indirectPeerReports.size < 64)
-          ) {
-            const prevReport = this.indirectPeerReports.get(p.peerId);
-            const nextInVoice = Boolean(p.inVoice);
-            const nextMuted = Boolean(p.voiceMuted);
-            const nextDeafened = Boolean(p.voiceDeafened);
-            if (
-              !prevReport ||
-              prevReport.inVoice !== nextInVoice ||
-              prevReport.muted !== nextMuted ||
-              prevReport.deafened !== nextDeafened
-            ) {
-              indirectVoiceChanged = true;
-            }
-            if (
-              !prevReport ||
-              prevReport.username !== cleanName ||
-              prevReport.publicKey !== (validKey ?? prevReport.publicKey)
-            ) {
-              hasNewRumors = true;
-            }
-            const reporters = prevReport?.reporters ?? new Set<string>();
-            reporters.add(meta.peerId);
-            this.indirectPeerReports.set(p.peerId, {
-              publicKey: validKey ?? prevReport?.publicKey,
-              username: cleanName,
-              platform: peerPlatform,
-              joinedAt: Number.isFinite(p.joinedAt) ? p.joinedAt : (prevReport?.joinedAt ?? now),
-              inVoice: nextInVoice,
-              muted: nextMuted,
-              deafened: nextDeafened,
-              seenAt: now,
-              reporters,
-              wasIndirectBeforeJoin: true,
-              verifiedByPreview: prevReport?.verifiedByPreview,
-              directHandshakingUntil: prevReport?.directHandshakingUntil,
-            });
-          }
-          if (isDirect) return;
-          if (!isDirect) {
-            this.rumorIntermediaries.set(p.peerId, meta.peerId);
-            hasNewRumors = true;
-          }
-          this.peerTracker.receivePeerExchange(
-            p.peerId,
-            false,
-            cleanName || undefined,
-            undefined,
-            undefined,
-            peerPlatform,
-          );
-
-          // If peer is not yet directly connected to us, bridge via intermediary peer
-          if (!isDirect && !this.peerTracker.isVerified(p.peerId)) {
-            this.bridgeIndirectPeer(p.peerId, meta.peerId, p.username);
-          }
-        }
-      });
-      for (const [indirectId, report] of this.indirectPeerReports) {
-        if (!reportedBySender.has(indirectId) && report.reporters.delete(meta.peerId)) {
-          if (report.reporters.size === 0 && !this.peerTracker.isVerified(indirectId)) {
-            this.indirectPeerReports.delete(indirectId);
-            this.peerTracker.unverifiedRumors.delete(indirectId);
-            hasNewRumors = true;
-            if (report.inVoice) indirectVoiceChanged = true;
-          }
-        }
-      }
-
-      if (hasNewRumors) {
-        this.notifyPeersUpdate();
-        this.notifyStreamsUpdate();
-      }
-      if (indirectVoiceChanged || hasNewRumors) {
-        this.notifyVoiceStatesUpdate();
-      }
+      this.mesh.receiveExchange(data.peers, meta.peerId);
     };
 
     // 8. Setup In-Mesh Signaling Relay (Forwarding messages between unbridged peers)
     this.meshRelayAction = this.room.makeAction('mesh_relay');
-    this.meshRelayAction.onMessage = (
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      data: { target: string; origin: string; kind: string; payload: any; action?: string },
-      meta: { peerId: string },
-    ) => {
-      if (
-        !data ||
-        typeof data.origin !== 'string' ||
-        !data.origin ||
-        data.origin.length > 80 ||
-        typeof data.target !== 'string' ||
-        data.target.length > 80
-      )
-        return;
-      if (data.origin === selfId || !this.canTrackRumor(data.origin)) return;
-      this.peerTracker.touchPeer(meta.peerId);
-
-      if (data.target === selfId || data.target === 'all') {
-        if (data.kind === 'mesh_hello') {
-          console.log(`[P2P/Mesh] Received mesh_hello from indirect peer ${data.origin}`);
-          const p = data.payload || {};
-          this.rumorIntermediaries.set(data.origin, meta.peerId);
-          this.peerTracker.receivePeerExchange(
-            data.origin,
-            false,
-            typeof p.username === 'string' ? p.username.slice(0, 80) : undefined,
-          );
-
-          if (typeof p.publicKey === 'string' && /^04[0-9a-f]{128}$/.test(p.publicKey)) {
-            this.chatAuth?.pinDirect(data.origin, p.publicKey);
-            if (
-              !this.peerTracker.isVerified(data.origin) &&
-              (this.indirectPeerReports.has(data.origin) || this.indirectPeerReports.size < 64)
-            ) {
-              const prev = this.indirectPeerReports.get(data.origin);
-              const reporters = prev?.reporters ?? new Set<string>();
-              reporters.add(meta.peerId);
-              const uname = (typeof p.username === 'string' && p.username.trim().slice(0, 80)) || prev?.username || '';
-              if (uname) {
-                this.indirectPeerReports.set(data.origin, {
-                  publicKey: p.publicKey,
-                  username: uname,
-                  platform: prev?.platform ?? 'desktop',
-                  joinedAt: Number.isFinite(p.joinedAt) ? p.joinedAt : (prev?.joinedAt ?? Date.now()),
-                  inVoice: prev?.inVoice ?? false,
-                  muted: prev?.muted ?? false,
-                  deafened: prev?.deafened ?? false,
-                  seenAt: Date.now(),
-                  reporters,
-                  wasIndirectBeforeJoin: true,
-                  verifiedByPreview: prev?.verifiedByPreview,
-                  directHandshakingUntil: prev?.directHandshakingUntil,
-                });
-              }
-            }
-          }
-          this.peerTracker.setPeerRelayed(data.origin, true);
-          this.notifyPeersUpdate();
-          this.notifyStreamsUpdate();
-
-          // Reply with mesh_ack back through the intermediary
-          if (this.meshRelayAction) {
-            try {
-              this.meshRelayAction.send(
-                {
-                  target: data.origin,
-                  origin: selfId,
-                  kind: 'mesh_ack',
-                  payload: {
-                    username: this.username,
-                    isCreator: this.isCreator,
-                    joinedAt: this.myJoinedAt,
-                    isStreaming: Boolean(this.outgoing.stream),
-                    publicKey: this.chatAuth?.publicKey,
-                  },
-                },
-                { target: meta.peerId },
-              );
-            } catch {}
-            void this.room?.initiateMeshSignaling?.(data.origin, (destPeerId: string, payloadJson: string) => {
-              this.sendMeshWebRtcSignal(destPeerId, meta.peerId, payloadJson);
-            });
-          }
-
-          // Force signaling re-announcement on the broker to immediately pair the indirect peers!
-          if (this.signalingTopic) {
-            signalingManager.reannounce(this.signalingTopic, data.origin);
-          }
-        } else if (data.kind === 'mesh_ack') {
-          console.log(`[P2P/Mesh] Received mesh_ack from indirect peer ${data.origin}`);
-          const p = data.payload || {};
-          this.rumorIntermediaries.set(data.origin, meta.peerId);
-          this.peerTracker.receivePeerExchange(
-            data.origin,
-            false,
-            typeof p.username === 'string' ? p.username.slice(0, 80) : undefined,
-          );
-          if (typeof p.publicKey === 'string' && /^04[0-9a-f]{128}$/.test(p.publicKey)) {
-            this.chatAuth?.pinDirect(data.origin, p.publicKey);
-            if (
-              !this.peerTracker.isVerified(data.origin) &&
-              (this.indirectPeerReports.has(data.origin) || this.indirectPeerReports.size < 64)
-            ) {
-              const prev = this.indirectPeerReports.get(data.origin);
-              const reporters = prev?.reporters ?? new Set<string>();
-              reporters.add(meta.peerId);
-              const uname = (typeof p.username === 'string' && p.username.trim().slice(0, 80)) || prev?.username || '';
-              if (uname) {
-                this.indirectPeerReports.set(data.origin, {
-                  publicKey: p.publicKey,
-                  username: uname,
-                  platform: prev?.platform ?? 'desktop',
-                  joinedAt: Number.isFinite(p.joinedAt) ? p.joinedAt : (prev?.joinedAt ?? Date.now()),
-                  inVoice: prev?.inVoice ?? false,
-                  muted: prev?.muted ?? false,
-                  deafened: prev?.deafened ?? false,
-                  seenAt: Date.now(),
-                  reporters,
-                  wasIndirectBeforeJoin: true,
-                  verifiedByPreview: prev?.verifiedByPreview,
-                  directHandshakingUntil: prev?.directHandshakingUntil,
-                });
-              }
-            }
-          }
-          this.peerTracker.setPeerRelayed(data.origin, true);
-          this.notifyPeersUpdate();
-          this.notifyStreamsUpdate();
-          void this.room?.initiateMeshSignaling?.(data.origin, (destPeerId: string, payloadJson: string) => {
-            this.sendMeshWebRtcSignal(destPeerId, meta.peerId, payloadJson);
-          });
-
-          // Force signaling re-announcement on the broker
-          if (this.signalingTopic) {
-            signalingManager.reannounce(this.signalingTopic, data.origin);
-          }
-        } else if (
-          data.kind === 'webrtc_signal' &&
-          data.target === selfId &&
-          typeof data.payload === 'string' &&
-          data.payload.length <= 24_000
-        ) {
-          if (!this.peerTracker.isVerified(data.origin)) {
-            this.rumorIntermediaries.set(data.origin, meta.peerId);
-          }
-          void this.room?.receiveMeshSignaling?.(data.origin, data.payload, (destPeerId: string, replyJson: string) => {
-            this.sendMeshWebRtcSignal(destPeerId, meta.peerId, replyJson);
-          });
-        } else if (data.kind === 'peer_leave' && !this.peerTracker.isVerified(data.origin)) {
-          const removedIndirect = this.indirectPeerReports.delete(data.origin);
-          this.peerTracker.unverifiedRumors.delete(data.origin);
-          this.rumorIntermediaries.delete(data.origin);
-          if (removedIndirect) {
-            this.notifyPeersUpdate();
-            this.notifyStreamsUpdate();
-            this.notifyVoiceStatesUpdate();
-          }
-        } else if (data.kind === 'action_relay') {
-          this.handleRelayedAction(data.action, data.payload, data.origin, meta.peerId);
-        } else if (data.kind === 'stream_req' && data.origin === meta.peerId && this.outgoing.stream) {
-          this.sendStreamToPeer(data.origin, true);
-        }
-      } else if (
-        data.target &&
-        data.origin === meta.peerId &&
-        (this.peerTracker.hasPeer(data.target) || this.session.isAdmittedPeer(data.target)) &&
-        this.isLivePeerTarget(data.target)
-      ) {
-        try {
-          this.meshRelayAction.send(data, { target: data.target });
-        } catch {}
-      }
-    };
+    this.meshRelayAction.onMessage = (data: MeshRelayPacket, meta: { peerId: string }) =>
+      this.mesh.receiveRelay(data, meta.peerId);
 
     // 8.5. Setup Ping / Pong for latency & connection health
     this.pingAction = this.room.makeAction('peer_ping');
@@ -2746,7 +2429,7 @@ export class GroupRoomManager {
       this.mediaDispatch.clear(peerId);
       this.admission.forgetConnection(peerId);
       this.announcedPeerNames.delete(peerId);
-      const indirectBeforeJoin = this.indirectPeerReports.get(peerId);
+      const indirectBeforeJoin = this.mesh.indirectPeerReports.get(peerId);
       if (indirectBeforeJoin?.wasIndirectBeforeJoin) {
         indirectBeforeJoin.directHandshakingUntil = Date.now() + 5000;
       }
@@ -2755,7 +2438,7 @@ export class GroupRoomManager {
       // Verify and record direct WebRTC connection
       this.peerTracker.receivePeerExchange(peerId, true);
       this.payloadChannels.ensure(peerId);
-      this.rumorIntermediaries.delete(peerId);
+      this.mesh.rumorIntermediaries.delete(peerId);
       if (!this.backgroundProbe) signalingManager.setPeerConnected(peerId);
 
       // Instantly acknowledge peer on signaling broker to ensure both directions are open
@@ -3004,7 +2687,7 @@ export class GroupRoomManager {
     this.callbacks?.onRemoteVoiceStream?.(peerId, stream);
     if (
       !this.peerTracker.isVerified(peerId) &&
-      this.indirectPeerReports.has(peerId) &&
+      this.mesh.indirectPeerReports.has(peerId) &&
       !this.previewOnly &&
       this.session.localAdmitted &&
       (!this.session.authority || this.session.isAdmittedPeer(peerId))
@@ -3039,9 +2722,9 @@ export class GroupRoomManager {
       snapshot[peerId] = { ...state };
     });
     const now = Date.now();
-    for (const peerId of this.indirectPeerReports.keys()) {
+    for (const peerId of this.mesh.indirectPeerReports.keys()) {
       if (snapshot[peerId]) continue;
-      const report = this.getVisibleIndirectReport(peerId, now);
+      const report = this.mesh.visibleReport(peerId, now);
       if (report?.inVoice) {
         snapshot[peerId] = {
           inVoice: true,
@@ -3404,9 +3087,9 @@ export class GroupRoomManager {
         signalingManager.reannounce(this.signalingTopic);
         recoveringPeers.forEach((peerId) => signalingManager.reannounce(this.signalingTopic, peerId));
         rumors.forEach((rId) => {
-          const intermediary = this.rumorIntermediaries.get(rId);
+          const intermediary = this.mesh.rumorIntermediaries.get(rId);
           if (intermediary && this.peerTracker.isVerified(intermediary)) {
-            this.bridgeIndirectPeer(rId, intermediary, this.peerTracker.getRumorUsername(rId));
+            this.mesh.bridge(rId, intermediary, this.peerTracker.getRumorUsername(rId));
           }
           signalingManager.reannounce(this.signalingTopic, rId);
         });
@@ -3524,9 +3207,9 @@ export class GroupRoomManager {
     this.admission.removePeer(peerId);
     this.mediaStats.removePeer(peerId);
     this.verification.removePeer(peerId);
-    const hadIndirectVoice = Boolean(this.indirectPeerReports.get(peerId)?.inVoice);
-    this.indirectPeerReports.delete(peerId);
-    for (const report of this.indirectPeerReports.values()) {
+    const hadIndirectVoice = Boolean(this.mesh.indirectPeerReports.get(peerId)?.inVoice);
+    this.mesh.indirectPeerReports.delete(peerId);
+    for (const report of this.mesh.indirectPeerReports.values()) {
       report.reporters.delete(peerId);
     }
     if (hadIndirectVoice) {
@@ -3566,8 +3249,7 @@ export class GroupRoomManager {
     this.lastDisconnectedPing.delete(peerId);
     this.lastBroadcasterStreamIds.delete(peerId);
     this.lastStreamRecoveryRequests.delete(peerId);
-    this.lastBridgeAttempts.delete(peerId);
-    this.rumorIntermediaries.delete(peerId);
+    this.mesh.removePeer(peerId);
 
     if (announcedName) {
       this.callbacks?.onPeerLeft?.(peerId, announcedName);
@@ -3575,79 +3257,6 @@ export class GroupRoomManager {
 
     this.notifyPeersUpdate();
     this.notifyStreamsUpdate();
-  }
-
-  private bridgeIndirectPeer(targetPeerId: string, intermediaryPeerId: string, targetUsername?: string): void {
-    if (
-      !targetPeerId ||
-      targetPeerId === selfId ||
-      targetPeerId === this.username ||
-      targetPeerId === 'local' ||
-      this.peerTracker.isVerified(targetPeerId)
-    ) {
-      return;
-    }
-
-    const now = Date.now();
-    const lastAttempt = this.lastBridgeAttempts.get(targetPeerId) || 0;
-    if (now - lastAttempt < 2500) {
-      return;
-    }
-    this.lastBridgeAttempts.set(targetPeerId, now);
-
-    console.log(`[P2P/Mesh] Bridging indirect peer ${targetPeerId} via intermediary ${intermediaryPeerId}`);
-
-    // Proactively re-announce on signaling broker targeting the indirect peer
-    if (this.signalingTopic) {
-      signalingManager.reannounce(this.signalingTopic, targetPeerId);
-    }
-
-    if (this.meshRelayAction) {
-      try {
-        this.meshRelayAction.send(
-          {
-            target: targetPeerId,
-            origin: selfId,
-            kind: 'mesh_hello',
-            payload: {
-              username: this.username,
-              isCreator: this.isCreator,
-              joinedAt: this.myJoinedAt,
-              isStreaming: Boolean(this.outgoing.stream),
-              publicKey: this.chatAuth?.publicKey,
-              targetUsername,
-            },
-          },
-          { target: intermediaryPeerId },
-        );
-      } catch (err) {
-        console.warn(`[P2P/Mesh] Failed to send mesh_hello to ${targetPeerId}:`, err);
-      }
-      void this.room?.initiateMeshSignaling?.(targetPeerId, (destPeerId: string, payloadJson: string) => {
-        this.sendMeshWebRtcSignal(destPeerId, intermediaryPeerId, payloadJson);
-      });
-    }
-  }
-
-  private sendMeshWebRtcSignal(
-    targetPeerId: string,
-    preferredIntermediary: string | undefined,
-    signalJson: string,
-  ): void {
-    if (!this.meshRelayAction || typeof signalJson !== 'string' || signalJson.length > 24_000) return;
-    const intermediary =
-      preferredIntermediary &&
-      this.peerTracker.isVerified(preferredIntermediary) &&
-      this.isLivePeerTarget(preferredIntermediary)
-        ? preferredIntermediary
-        : this.rumorIntermediaries.get(targetPeerId);
-    if (!intermediary || !this.peerTracker.isVerified(intermediary) || !this.isLivePeerTarget(intermediary)) return;
-    try {
-      this.meshRelayAction.send(
-        { target: targetPeerId, origin: selfId, kind: 'webrtc_signal', payload: signalJson },
-        { target: intermediary },
-      );
-    } catch {}
   }
 
   public watchStream(broadcasterId: string) {
@@ -3998,40 +3607,6 @@ export class GroupRoomManager {
     return signed;
   }
 
-  private getVisibleIndirectReport(peerId: string, now = Date.now()): IndirectPeerReport | null {
-    if (this.previewOnly) return null;
-    if (this.session.authority && !this.session.localAdmitted) return null;
-    const report = this.indirectPeerReports.get(peerId);
-    if (!report || now - report.seenAt > 15_000) return null;
-    if (this.peerTracker.isVerified(peerId)) {
-      if (
-        !report.wasIndirectBeforeJoin ||
-        this.announcedPeerNames.has(peerId) ||
-        report.directHandshakingUntil === undefined ||
-        now >= report.directHandshakingUntil
-      ) {
-        return null;
-      }
-    }
-    if (this.session.authority) {
-      const candidateKey = report.publicKey ?? this.chatAuth?.getKnownKey(peerId);
-      if (candidateKey && this.session.roles.bannedKeys.has(candidateKey)) return null;
-      const admittedKey =
-        this.session.admittedPeers.get(peerId) ??
-        this.session.roles.adminAdmissions.get(peerId)?.targetKey ??
-        (candidateKey && (candidateKey === this.session.authority.currentKey || this.hasAdminGrant(candidateKey))
-          ? candidateKey
-          : undefined);
-      if (admittedKey) {
-        if (this.session.roles.bannedKeys.has(admittedKey)) return null;
-        if (candidateKey && candidateKey !== admittedKey) return null;
-        return report;
-      }
-      if (!report.verifiedByPreview) return null;
-    }
-    return report;
-  }
-
   public getConnectedPeers(): PeerInfo[] {
     if (this.session.authority && !this.session.localAdmitted && !this.previewOnly) {
       const waitingPeers = new Map<string, PeerInfo>();
@@ -4074,9 +3649,9 @@ export class GroupRoomManager {
         });
       }
     }
-    for (const peerId of this.indirectPeerReports.keys()) {
+    for (const peerId of this.mesh.indirectPeerReports.keys()) {
       if (peerId === selfId || peersById.has(peerId)) continue;
-      const report = this.getVisibleIndirectReport(peerId, now);
+      const report = this.mesh.visibleReport(peerId, now);
       if (!report) continue;
       const resolvedKey =
         this.chatAuth?.getKnownKey(peerId) ?? report.publicKey ?? this.session.admittedPeers.get(peerId);
@@ -4168,7 +3743,7 @@ export class GroupRoomManager {
     if (!this.previewOnly) profileStats.clearPeers();
     this.verification.clear();
     this.admission.clear();
-    this.indirectPeerReports.clear();
+    this.mesh.clear();
     this.roomJoinOptions = null;
     this.profileTransfer?.close();
     this.profileTransfer = null;
@@ -4241,8 +3816,6 @@ export class GroupRoomManager {
     this.outgoing.clear();
     this.lastBroadcasterStreamIds.clear();
     this.lastStreamRecoveryRequests.clear();
-    this.lastBridgeAttempts.clear();
-    this.rumorIntermediaries.clear();
     this.peerNicknameStyles.clear();
     this.announcedPeerNames.clear();
     this.existingAtJoinIds.clear();

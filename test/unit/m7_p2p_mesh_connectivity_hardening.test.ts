@@ -242,7 +242,7 @@ describe('M7: P2P Mesh Connectivity, Indirect Bridging & Signaling Stability Har
       };
 
       // Call bridgeIndirectPeer
-      (roomManager as any).bridgeIndirectPeer('peer-charlie', 'peer-bob', 'Charlie');
+      (roomManager as any).mesh.bridge('peer-charlie', 'peer-bob', 'Charlie');
 
       assert.equal(sentRelayMessages.length, 1);
       assert.equal(sentRelayMessages[0].opts.target, 'peer-bob');
@@ -260,7 +260,7 @@ describe('M7: P2P Mesh Connectivity, Indirect Bridging & Signaling Stability Har
       };
 
       // 1. Target is self -> ignored
-      (roomManager as any).bridgeIndirectPeer(
+      (roomManager as any).mesh.bridge(
         (roomManager as any).peerTracker.isVerified('self') ? 'self' : (roomManager as any).username,
         'peer-bob',
       );
@@ -268,7 +268,7 @@ describe('M7: P2P Mesh Connectivity, Indirect Bridging & Signaling Stability Har
 
       // 2. Target is already verified peer -> ignored
       (roomManager as any).peerTracker.addPeer('peer-verified', 'VerifiedPeer');
-      (roomManager as any).bridgeIndirectPeer('peer-verified', 'peer-bob');
+      (roomManager as any).mesh.bridge('peer-verified', 'peer-bob');
       assert.equal(sentRelayMessages.length, 0);
     });
 
@@ -281,7 +281,7 @@ describe('M7: P2P Mesh Connectivity, Indirect Bridging & Signaling Stability Har
 
       // Set up intermediary bob and indirect charlie
       (roomManager as any).peerTracker.addPeer('peer-bob', 'Bob');
-      (roomManager as any).rumorIntermediaries.set('peer-charlie', 'peer-bob');
+      (roomManager as any).mesh.rumorIntermediaries.set('peer-charlie', 'peer-bob');
       (roomManager as any).peerTracker.receivePeerExchange('peer-charlie', false, 'Charlie');
 
       // Before mesh_ack, charlie is connecting
