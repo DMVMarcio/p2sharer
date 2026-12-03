@@ -828,3 +828,64 @@ test('native retries stop for non-route failures and when the block is cleared',
   context.mock.timers.tick(120_000);
   assert.deepEqual(attempts, [], 'a restart that clears the block cancels the pending retry');
 });
+
+test('a slow first native route bridges browser video until it decodes; quick routes never do', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const track = { id: 'bridge-track', readyState: 'live', kind: 'video' } as MediaStreamTrack;
+  registerNativeSenderSource(track, { sessionId: 'capture', feedbackToken: 'token' });
+  const source = nativeSenderSource(track)!;
+  const descriptor = {
+    id: 'screen',
+    kind: 'screen' as const,
+    label: 'Screen',
+    videoTrackId: 'bridge-track',
+    fps: 60,
+    bitrate: 15000,
+  };
+  const bridges: string[] = [];
+  let fallbacks = 0;
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => {},
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => fallbacks++,
+    ready: () => {},
+    bridge: (_peer, mediaId) => bridges.push(mediaId),
+  });
+  context.after(() => native.close());
+  const internal = native as any;
+  internal.open = async () => {};
+  const start = (attempt: number) => {
+    internal.outgoing.delete('peer/screen');
+    internal.startRoute('peer', descriptor, source, track, attempt);
+    const route = internal.outgoing.get('peer/screen');
+    route.answered = true;
+    return route;
+  };
+
+  const slow = start(0);
+  context.mock.timers.tick(2_499);
+  assert.deepEqual(bridges, []);
+  context.mock.timers.tick(1);
+  assert.deepEqual(bridges, ['screen']);
+  assert.equal(native.bridging('peer', 'screen'), true);
+  await native.signal('peer', { id: slow.id, mediaId: 'screen', kind: 'ready' });
+  assert.equal(native.bridging('peer', 'screen'), false, 'decoded native video retires the bridge');
+
+  const quick = start(0);
+  context.mock.timers.tick(1_000);
+  await native.signal('peer', { id: quick.id, mediaId: 'screen', kind: 'ready' });
+  context.mock.timers.tick(5_000);
+  assert.deepEqual(bridges, ['screen'], 'a quick route never starts the browser encoder');
+
+  const failed = start(0);
+  context.mock.timers.tick(2_500);
+  internal.fail(failed, 'receiver_rejected', 'no_video_before_receiver_deadline');
+  assert.equal(fallbacks, 0, 'a bridged route already has browser video');
+
+  native.clearBlocked();
+  start(1);
+  context.mock.timers.tick(5_000);
+  assert.equal(bridges.length, 2, 'retries run beside browser video and never bridge');
+});

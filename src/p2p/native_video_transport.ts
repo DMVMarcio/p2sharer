@@ -15,6 +15,11 @@ const RELAY_CANDIDATE_HEADSTART_MS = 750;
  * playing meanwhile; a later attempt can find the direct path the first one missed.
  */
 const NATIVE_RETRY_DELAYS_MS = [8_000, 30_000, 90_000];
+/**
+ * A first native route not decoding by then publishes browser video meanwhile, so viewers
+ * do not wait on a black stream; a quick native route never pays for the browser encoder.
+ */
+const BROWSER_BRIDGE_DELAY_MS = 2_500;
 /** Receiver rejections caused by the route, not by the peer or its decoder; worth retrying. */
 const TRANSIENT_ROUTE_REJECTIONS = new Set([
   'native_relay_when_main_direct',
@@ -56,6 +61,9 @@ interface Outgoing {
   localCandidates: RTCIceCandidateInit[];
   /** 0 for the first route; retries run while browser video is already published. */
   attempt: number;
+  bridgeTimer?: ReturnType<typeof setTimeout>;
+  /** Browser video was published while this route negotiated. */
+  bridged?: boolean;
 }
 interface Incoming {
   id: string;
@@ -85,6 +93,8 @@ interface TransportConfig {
   receive: (peer: string, stream: MediaStream, descriptor: StreamDescriptor) => void;
   fallback: (peer: string, mediaId: string) => void;
   ready?: (peer: string, mediaId: string) => void;
+  /** Publishes browser video while the first native route is still negotiating. */
+  bridge?: (peer: string, mediaId: string) => void;
   isMainRouteDirect?: (peer: string) => Promise<boolean> | boolean;
   /** Current local transmission for a retry, or undefined once it stopped. */
   media?: (mediaId: string) => { stream: MediaStream; descriptor: StreamDescriptor } | undefined;
@@ -204,6 +214,22 @@ export class NativeVideoTransport {
       timer: setTimeout(() => this.fail(route, 'setup_timeout'), SETUP_TIMEOUT_MS),
     };
     this.outgoing.set(key, route);
+    if (attempt === 0 && this.config.bridge)
+      route.bridgeTimer = setTimeout(() => {
+        if (!this.current(route) || route.ready || !this.config.permitted(peer)) return;
+        route.bridged = true;
+        logDiagnostic(
+          'INFO',
+          'transmission.native',
+          'Native video still negotiating; publishing browser video meanwhile',
+          {
+            routeId: route.id,
+            mediaId: route.descriptor.id,
+            elapsedMs: Math.round(performance.now() - route.started),
+          },
+        );
+        this.config.bridge?.(peer, route.descriptor.id);
+      }, BROWSER_BRIDGE_DELAY_MS);
     void this.open(route).catch((error) => {
       if (this.outgoing.get(key) !== route) return;
       this.fail(route, 'create_offer_failed', error);
@@ -280,6 +306,7 @@ export class NativeVideoTransport {
           outgoing.ready = true;
           outgoing.readyAt = performance.now();
           clearTimeout(outgoing.timer);
+          clearTimeout(outgoing.bridgeTimer);
           // A retry ran beside the browser fallback; native video takes over again.
           if (outgoing.attempt > 0) this.blocked.delete(key);
           logDiagnostic(
@@ -290,6 +317,7 @@ export class NativeVideoTransport {
               routeId: outgoing.id,
               mediaId: outgoing.descriptor.id,
               attempt: outgoing.attempt,
+              bridged: outgoing.bridged === true,
               elapsedMs: Math.round(performance.now() - outgoing.started),
             },
           );
@@ -572,8 +600,8 @@ export class NativeVideoTransport {
     });
     this.blocked.add(key);
     this.closeOutgoing(r, true);
-    // Retries run while the first failure's browser video keeps playing.
-    if (!r.attempt && this.config.permitted(r.peer)) this.config.fallback(r.peer, r.descriptor.id);
+    // Retries and bridged routes already have browser video playing.
+    if (!r.attempt && !r.bridged && this.config.permitted(r.peer)) this.config.fallback(r.peer, r.descriptor.id);
     if (retryDelay === undefined) return;
     this.cancelRetry(key);
     this.retries.set(
@@ -610,6 +638,7 @@ export class NativeVideoTransport {
     this.outgoing.delete(this.key(r.peer, r.descriptor.id));
     clearTimeout(r.timer);
     clearTimeout(r.retryTimer);
+    clearTimeout(r.bridgeTimer);
     r.delayedRelayTimers?.forEach(clearTimeout);
     if (r.delayedRelayTimers) r.delayedRelayTimers.length = 0;
     if (notify && r.offered) this.send(r.peer, { id: r.id, mediaId: r.descriptor.id, kind: 'stop' });
@@ -644,6 +673,11 @@ export class NativeVideoTransport {
   }
   public hasOutgoing(peer: string, mediaId: string): boolean {
     return this.outgoing.has(this.key(peer, mediaId));
+  }
+  /** Browser video is published while this native route negotiates. */
+  public bridging(peer: string, mediaId: string): boolean {
+    const route = this.outgoing.get(this.key(peer, mediaId));
+    return route?.bridged === true && !route.ready;
   }
   public sending(peer: string, mediaId: string): boolean {
     return this.outgoing.get(this.key(peer, mediaId))?.ready === true;

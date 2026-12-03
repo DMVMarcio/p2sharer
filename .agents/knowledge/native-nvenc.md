@@ -36,11 +36,13 @@ local UI track. A WeakMap registers only live local capture tracks and their cap
 generation tokens. Cameras, unsupported capture devices and JPEG fallback captures retain
 the established browser WebRTC path. Native negotiation/encoding/transport rejection
 also selects that path for the affected viewer without opening a browser picker.
-Automatic negotiates native RTP on supported captures while browser video starts on
-the established room connection. A muted receiver probe consumes native video until
-RTP statistics prove that frames decode; only the receiver's `ready` acknowledgement
-retires the browser video sender. Failed native setup therefore cannot hold startup
-behind an ICE timeout. The temporary probe is released at handoff or teardown.
+Automatic negotiates native RTP on supported captures while only stream audio starts
+on the established room connection; browser video joins after 2.5 s if native has
+not decoded yet (see the bridge below). A muted receiver probe consumes native video
+until RTP statistics prove that frames decode; only the receiver's `ready`
+acknowledgement retires the browser video sender. Failed native setup therefore
+cannot hold startup behind an ICE timeout. The temporary probe is released at
+handoff or teardown.
 
 `transmission.native.ice` records sender ICE/connection transitions, a bounded
 connected snapshot and a snapshot before native teardown destroys the checklist.
@@ -144,6 +146,14 @@ the route and retires browser video. Receivers do not block these route rejectio
 so the new offer is accepted; older receivers answer `already_blocked`, which ends
 retries. Decoder and setup failures of other kinds stay blocked without retry. A
 source restart or `clearBlocked` cancels a pending retry.
+
+A first route that has not decoded after 2.5 s publishes browser video meanwhile
+(`bridge`), so viewers no longer wait on a black stream through slow negotiation. A
+route that decodes sooner never starts the browser encoder. While bridging, dispatch
+and consumer sync keep the browser sender required; the decoded `ready` handoff
+retires it as for retries, and a bridged route that fails needs no further fallback
+publication. Retries never bridge because browser video is already playing. Browser
+and native video overlap only for the rest of the negotiation.
 
 ## Driver boundary and fallback
 

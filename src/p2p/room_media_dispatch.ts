@@ -163,6 +163,12 @@ export class RoomMediaDispatcher {
       );
       if (nativeVideo?.dispatch(peerId, entry.stream, entry.descriptor, forceNativeRestart)) {
         const nativeReady = nativeVideo.sending(peerId, entry.descriptor.id);
+        if (!nativeReady && nativeVideo.bridging?.(peerId, entry.descriptor.id)) {
+          // Viewers keep the browser video until the native route decodes.
+          this.setSenderConsumer(entry.descriptor.id, peerId, 'required');
+          this.dispatchBrowserToPeer(peerId, entry, recovery);
+          continue;
+        }
         this.setSenderConsumer(entry.descriptor.id, peerId, 'off');
         if (nativeReady && typeof room.removeTrack === 'function') {
           for (const video of entry.stream.getVideoTracks()) room.removeTrack(video, { target: peerId });
@@ -244,7 +250,9 @@ export class RoomMediaDispatcher {
       if (!this.host.mayReceiveMedia(peerId)) continue;
       const mode =
         nativeVideo?.sending(peerId, mediaId) ||
-        (!nativeVideo?.isBlocked?.(peerId, mediaId) && nativeVideo?.hasOutgoing?.(peerId, mediaId))
+        (!nativeVideo?.isBlocked?.(peerId, mediaId) &&
+          nativeVideo?.hasOutgoing?.(peerId, mediaId) &&
+          !nativeVideo?.bridging?.(peerId, mediaId))
           ? 'off'
           : 'required';
       this.setSenderConsumer(mediaId, peerId, mode);

@@ -2210,6 +2210,12 @@ export class GroupRoomManager {
           this.mediaDispatch.dispatchBrowserToPeer(peerId, entry);
         }
       },
+      bridge: (peerId, mediaId) => {
+        const entry = this.outgoing.entries.get(mediaId);
+        if (!entry || this.room !== boundRoom) return;
+        this.mediaDispatch.setSenderConsumer(entry.descriptor.id, peerId, 'required');
+        this.mediaDispatch.dispatchBrowserToPeer(peerId, entry);
+      },
     });
     this.nativeVideoAction.onMessage = (data: unknown, meta: { peerId: string }) => {
       void this.nativeVideo
