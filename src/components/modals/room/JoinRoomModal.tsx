@@ -136,8 +136,10 @@ export function JoinRoomModal() {
       setIsSavedRoom(alreadySaved);
       if (alreadySaved) setSaveRoomOnJoin(false);
       setRoomName(resolvedName);
-      setCode(normalized);
-      roomService.pendingJoinInvite = normalized;
+      // A short code only names the room; entry needs the signed invite saved for it.
+      const entryCode = invite && !directInvite ? resolved : normalized;
+      setCode(entryCode);
+      roomService.pendingJoinInvite = entryCode;
       if (!alreadySaved && !trustConfirmed) {
         setTrustSummary({
           roomName: resolvedName || undefined,

@@ -47,7 +47,10 @@ globalThis.previewUi = {
     },
   },
   store: { username: 'Viewer', getTurnConfig: () => undefined },
-  savedRooms: { fixture: { roomId: 'fixture', saved: true, invite: 'saved-fixture', name: 'Fixture room' } },
+  savedRooms: {
+    fixture: { roomId: 'fixture', saved: true, invite: 'saved-fixture', name: 'Fixture room' },
+    ['c'.repeat(32)]: { roomId: 'c'.repeat(32), saved: true, invite: 'saved-short-fixture', name: 'Saved short room' },
+  },
   subscribe: (fn) => {
     listeners.add(fn);
     return () => listeners.delete(fn);
@@ -409,5 +412,21 @@ test('empty password is blocked for protected rooms and verified hosts skip the 
   await submit();
   assert.equal(joined.length, before + 1);
   previewUi.isHost = false;
+  await act(async () => root.render(null));
+});
+
+test('a saved room entered by its short code joins with the saved signed invitation', async () => {
+  Object.assign(previewUi.roomService, {
+    pendingJoinInvite: 'c'.repeat(32),
+    pendingJoinPassword: '',
+    pendingJoinAsOwner: false,
+    pendingJoinError: '',
+    joinOutcome: 'idle',
+  });
+  previewUi.resolvedInvite = undefined;
+  await act(async () => root.render(React.createElement(JoinRoomModal, { key: 'saved-short' })));
+  assert.equal(document.querySelector('.join-room-trust'), null, 'a saved room skips the trust prompt');
+  await submit();
+  assert.deepEqual(joined.at(-1), ['saved-short-fixture', '', false, { waitForAdmission: false }]);
   await act(async () => root.render(null));
 });
