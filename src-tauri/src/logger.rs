@@ -12,7 +12,12 @@ static NATIVE_LOGGER: NativeLogger = NativeLogger;
 
 impl log::Log for NativeLogger {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        // webrtc-rs's DTLS warns once per unknown ClientHello extension, flooding each native
+        // video handshake with harmless lines.
         metadata.level() <= log::Level::Warn
+            && !metadata
+                .target()
+                .starts_with("dtls::handshake::handshake_message_client_hello")
     }
     fn log(&self, record: &log::Record<'_>) {
         if self.enabled(record.metadata()) {

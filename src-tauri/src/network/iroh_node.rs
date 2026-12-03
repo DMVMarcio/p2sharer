@@ -185,9 +185,13 @@ pub(crate) fn log_transfer_summary(
         }
     }
     let totals = connection.stats();
-    log::info!(
-        target: "files.iroh",
-        "{kind} transfer finished bytes={bytes} seconds={seconds:.1} mbps={:.0} selected_relay={:?}          direct_mib={} relay_mib={} rtt_ms={:?} cwnd_kib={:?} estimate_mbps={:?}          congestion_events={:?} lost_packets={} sent_packets={} error={:?}",
+    // The native logger keeps only warnings; INFO diagnostics go through log_msg.
+    let message = format!(
+        concat!(
+            "{kind} transfer finished bytes={bytes} seconds={seconds:.1} mbps={:.0} ",
+            "selected_relay={:?} direct_mib={} relay_mib={} rtt_ms={:?} cwnd_kib={:?} ",
+            "estimate_mbps={:?} congestion_events={:?} lost_packets={} sent_packets={} error={:?}"
+        ),
         bytes as f64 * 8.0 / seconds / 1e6,
         selected.as_ref().map(|(relay, _)| *relay),
         direct_bytes / MIB,
@@ -202,7 +206,11 @@ pub(crate) fn log_transfer_summary(
         totals.lost_packets,
         totals.sent_packets,
         error,
+        kind = kind,
+        bytes = bytes,
+        seconds = seconds,
     );
+    crate::logger::log_msg("INFO", "files.iroh", &message);
 }
 
 #[cfg(test)]
