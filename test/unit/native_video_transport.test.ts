@@ -646,6 +646,7 @@ test('native receiver rejects a TURN-relayed native route when the main room rou
   assert.equal(messages1[0]?.kind, 'reject');
   assert.equal(messages1[0]?.reason, 'native_relay_when_main_direct');
   assert.equal(pc1.connectionState, 'closed');
+  assert.equal(native1.isBlocked('peer', 'screen'), false, 'a route failure leaves room for a sender retry');
 
   // 2. Native uses relay when main route is NOT direct -> keep native relay route.
   mainDirect = false;
@@ -712,4 +713,118 @@ test('native receiver rejects a TURN-relayed native route when the main room rou
   await (native3 as any).checkReceiver(route3);
   assert.equal(messages3[0]?.kind, 'ready');
   assert.equal(pc3.connectionState, 'connected');
+});
+
+test('a native route failure keeps browser video and retries native in the background until it takes over', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const track = { id: 'retry-track', readyState: 'live', kind: 'video' } as MediaStreamTrack;
+  registerNativeSenderSource(track, { sessionId: 'capture', feedbackToken: 'token' });
+  const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
+  const descriptor = {
+    id: 'screen',
+    kind: 'screen' as const,
+    label: 'Screen',
+    videoTrackId: 'retry-track',
+    fps: 60,
+    bitrate: 15000,
+  };
+  let fallbacks = 0;
+  const ready: string[] = [];
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => {},
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => fallbacks++,
+    ready: (_peer, mediaId) => ready.push(mediaId),
+    media: () => ({ stream, descriptor }),
+  });
+  context.after(() => native.close());
+  const internal = native as any;
+  const attempts: number[] = [];
+  internal.startRoute = (_peer: string, _descriptor: unknown, _source: unknown, _track: unknown, attempt: number) =>
+    attempts.push(attempt);
+  const route = (id: string, attempt: number) => ({
+    id,
+    peer: 'peer',
+    descriptor,
+    source: { sessionId: 'capture', feedbackToken: 'token' },
+    track,
+    attempt,
+    offered: true,
+    answered: true,
+    delayedRelayTimers: [],
+    timer: setTimeout(() => {}, 60_000),
+  });
+
+  const first = route('first', 0);
+  internal.outgoing.set('peer/screen', first);
+  internal.fail(first, 'receiver_rejected', 'native_relay_when_main_direct');
+  assert.equal(fallbacks, 1, 'browser video starts at once');
+  assert.equal(native.isBlocked('peer', 'screen'), true);
+  context.mock.timers.tick(8_000);
+  assert.deepEqual(attempts, [1]);
+
+  // A failed retry stays on browser video without publishing it twice, and waits longer.
+  const second = route('second', 1);
+  internal.outgoing.set('peer/screen', second);
+  internal.fail(second, 'receiver_rejected', 'connection_failed');
+  assert.equal(fallbacks, 1);
+  context.mock.timers.tick(29_000);
+  assert.deepEqual(attempts, [1]);
+  context.mock.timers.tick(1_000);
+  assert.deepEqual(attempts, [1, 2]);
+
+  // A decoded retry unblocks native video so the room retires browser video.
+  const third = route('third', 2);
+  internal.outgoing.set('peer/screen', third);
+  await native.signal('peer', { id: 'third', mediaId: 'screen', kind: 'ready' });
+  assert.equal(native.isBlocked('peer', 'screen'), false);
+  assert.deepEqual(ready, ['screen']);
+});
+
+test('native retries stop for non-route failures and when the block is cleared', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const track = { id: 'stop-track', readyState: 'live', kind: 'video' } as MediaStreamTrack;
+  registerNativeSenderSource(track, { sessionId: 'capture', feedbackToken: 'token' });
+  const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
+  const descriptor = { id: 'screen', kind: 'screen' as const, label: 'Screen', videoTrackId: 'stop-track' };
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => {},
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+    media: () => ({ stream, descriptor: descriptor as any }),
+  });
+  context.after(() => native.close());
+  const internal = native as any;
+  const attempts: number[] = [];
+  internal.startRoute = (...args: unknown[]) => attempts.push(args[4] as number);
+  const route = (id: string) => ({
+    id,
+    peer: 'peer',
+    descriptor,
+    source: { sessionId: 'capture', feedbackToken: 'token' },
+    track,
+    attempt: 0,
+    offered: true,
+    answered: true,
+    delayedRelayTimers: [],
+    timer: setTimeout(() => {}, 60_000),
+  });
+
+  const decoderFailure = route('decoder');
+  internal.outgoing.set('peer/screen', decoderFailure);
+  internal.fail(decoderFailure, 'receiver_rejected', 'no_video_before_receiver_deadline');
+  context.mock.timers.tick(120_000);
+  assert.deepEqual(attempts, [], 'decoder failures are not retried');
+
+  native.clearBlocked('screen', 'peer');
+  const routeFailure = route('route');
+  internal.outgoing.set('peer/screen', routeFailure);
+  internal.fail(routeFailure, 'receiver_rejected', 'native_relay_when_main_direct');
+  native.clearBlocked('screen', 'peer');
+  context.mock.timers.tick(120_000);
+  assert.deepEqual(attempts, [], 'a restart that clears the block cancels the pending retry');
 });

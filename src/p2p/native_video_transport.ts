@@ -10,6 +10,17 @@ import { isIceRouteRelay, type IceStat } from '../core/network/ice_route.ts';
 const SETUP_TIMEOUT_MS = 10_000;
 const FIRST_VIDEO_TIMEOUT_MS = 6_000;
 const RELAY_CANDIDATE_HEADSTART_MS = 750;
+/**
+ * Delays before retrying a native route that failed for a network reason. Browser video keeps
+ * playing meanwhile; a later attempt can find the direct path the first one missed.
+ */
+const NATIVE_RETRY_DELAYS_MS = [8_000, 30_000, 90_000];
+/** Receiver rejections caused by the route, not by the peer or its decoder; worth retrying. */
+const TRANSIENT_ROUTE_REJECTIONS = new Set([
+  'native_relay_when_main_direct',
+  'connection_failed',
+  'receiver_setup_timeout',
+]);
 
 function isRelayIceCandidate(candidate?: RTCIceCandidateInit): boolean {
   return typeof candidate?.candidate === 'string' && /\btyp\s+relay\b/i.test(candidate.candidate);
@@ -43,6 +54,8 @@ interface Outgoing {
   answered: boolean;
   candidates: RTCIceCandidateInit[];
   localCandidates: RTCIceCandidateInit[];
+  /** 0 for the first route; retries run while browser video is already published. */
+  attempt: number;
 }
 interface Incoming {
   id: string;
@@ -73,6 +86,8 @@ interface TransportConfig {
   fallback: (peer: string, mediaId: string) => void;
   ready?: (peer: string, mediaId: string) => void;
   isMainRouteDirect?: (peer: string) => Promise<boolean> | boolean;
+  /** Current local transmission for a retry, or undefined once it stopped. */
+  media?: (mediaId: string) => { stream: MediaStream; descriptor: StreamDescriptor } | undefined;
 }
 export interface NativeSenderStats {
   frames: number;
@@ -93,6 +108,7 @@ export class NativeVideoTransport {
   private outgoing = new Map<string, Outgoing>();
   private incoming = new Map<string, Incoming>();
   private blocked = new Set<string>();
+  private retries = new Map<string, ReturnType<typeof setTimeout>>();
   private unlisten: UnlistenFn | undefined;
   private listening: Promise<void> | undefined;
   private closed = false;
@@ -160,6 +176,18 @@ export class NativeVideoTransport {
     const existing = this.outgoing.get(key);
     if (existing?.track === track && !forceRestart) return true;
     if (existing) this.closeOutgoing(existing, true);
+    this.cancelRetry(key);
+    this.startRoute(peer, descriptor, source, track, 0);
+    return true;
+  }
+  private startRoute(
+    peer: string,
+    descriptor: StreamDescriptor,
+    source: NativeSenderSource,
+    track: MediaStreamTrack,
+    attempt: number,
+  ): void {
+    const key = this.key(peer, descriptor.id);
     const route: Outgoing = {
       id: crypto.randomUUID(),
       peer,
@@ -172,6 +200,7 @@ export class NativeVideoTransport {
       delayedRelayTimers: [],
       candidates: [],
       localCandidates: [],
+      attempt,
       timer: setTimeout(() => this.fail(route, 'setup_timeout'), SETUP_TIMEOUT_MS),
     };
     this.outgoing.set(key, route);
@@ -179,7 +208,6 @@ export class NativeVideoTransport {
       if (this.outgoing.get(key) !== route) return;
       this.fail(route, 'create_offer_failed', error);
     });
-    return true;
   }
   private async open(route: Outgoing): Promise<void> {
     await this.ensureListener();
@@ -187,11 +215,17 @@ export class NativeVideoTransport {
     const rtc = await this.config.rtc(route.peer);
     if (!this.current(route)) return;
     route.relayOnly = rtc.iceTransportPolicy === 'relay';
+    const preferDirect =
+      !route.relayOnly &&
+      (await Promise.resolve(this.config.isMainRouteDirect?.(route.peer)).catch(() => false)) === true;
+    if (!this.current(route)) return;
     const nativeIceServers = buildNativeIceServers(rtc.iceServers);
     logDiagnostic('INFO', 'transmission.native.ice', 'Creating native sender offer', {
       routeId: route.id,
       mediaId: route.descriptor.id,
       relayOnly: rtc.iceTransportPolicy === 'relay',
+      preferDirect,
+      attempt: route.attempt,
       serverCount: nativeIceServers.length,
       elapsedMs: Math.round(performance.now() - route.started),
     });
@@ -204,6 +238,7 @@ export class NativeVideoTransport {
       bitrate: Math.round(route.descriptor.bitrate * 1000),
       iceServers: nativeIceServers,
       relayOnly: rtc.iceTransportPolicy === 'relay',
+      preferDirect,
     });
     if (!this.current(route)) {
       await this.closeNative(route);
@@ -245,6 +280,8 @@ export class NativeVideoTransport {
           outgoing.ready = true;
           outgoing.readyAt = performance.now();
           clearTimeout(outgoing.timer);
+          // A retry ran beside the browser fallback; native video takes over again.
+          if (outgoing.attempt > 0) this.blocked.delete(key);
           logDiagnostic(
             'INFO',
             'transmission.native',
@@ -252,6 +289,7 @@ export class NativeVideoTransport {
             {
               routeId: outgoing.id,
               mediaId: outgoing.descriptor.id,
+              attempt: outgoing.attempt,
               elapsedMs: Math.round(performance.now() - outgoing.started),
             },
           );
@@ -495,7 +533,8 @@ export class NativeVideoTransport {
   }
   private reject(r: Incoming, reason = 'receiver_failed', error?: unknown): void {
     if (this.incoming.get(this.key(r.peer, r.descriptor.id)) !== r) return;
-    this.blocked.add(this.key(r.peer, r.descriptor.id));
+    // The sender may retry a route failure with a new offer; other failures stay blocked.
+    if (!TRANSIENT_ROUTE_REJECTIONS.has(reason)) this.blocked.add(this.key(r.peer, r.descriptor.id));
     logDiagnostic('WARN', 'transmission.native', 'Rejecting native video; requesting browser WebRTC fallback', {
       routeId: r.id,
       mediaId: r.descriptor.id,
@@ -517,6 +556,8 @@ export class NativeVideoTransport {
   }
   private fail(r: Outgoing, reason = 'native_route_failed', error?: unknown): void {
     if (!this.current(r)) return;
+    const key = this.key(r.peer, r.descriptor.id);
+    const retryDelay = isTransientRouteFailure(r, reason, error) ? NATIVE_RETRY_DELAYS_MS[r.attempt] : undefined;
     logDiagnostic('WARN', 'transmission.native', 'Native sender failed; fallback=browser WebRTC', {
       routeId: r.id,
       mediaId: r.descriptor.id,
@@ -525,11 +566,45 @@ export class NativeVideoTransport {
       error,
       offered: r.offered,
       answered: r.answered,
+      attempt: r.attempt,
+      retryInMs: retryDelay ?? null,
       elapsedMs: Math.round(performance.now() - r.started),
     });
-    this.blocked.add(this.key(r.peer, r.descriptor.id));
+    this.blocked.add(key);
     this.closeOutgoing(r, true);
-    if (this.config.permitted(r.peer)) this.config.fallback(r.peer, r.descriptor.id);
+    // Retries run while the first failure's browser video keeps playing.
+    if (!r.attempt && this.config.permitted(r.peer)) this.config.fallback(r.peer, r.descriptor.id);
+    if (retryDelay === undefined) return;
+    this.cancelRetry(key);
+    this.retries.set(
+      key,
+      setTimeout(() => {
+        this.retries.delete(key);
+        this.retry(r, key);
+      }, retryDelay),
+    );
+  }
+  private retry(previous: Outgoing, key: string): void {
+    const media = this.config.media?.(previous.descriptor.id);
+    const track = media?.stream.getVideoTracks()[0];
+    // A restart, stop or peer change since the failure clears the block or replaces the track.
+    if (
+      this.closed ||
+      !media ||
+      track !== previous.track ||
+      track.readyState !== 'live' ||
+      !this.blocked.has(key) ||
+      this.outgoing.has(key) ||
+      !this.config.permitted(previous.peer)
+    )
+      return;
+    const source = nativeSenderSource(track);
+    if (!source) return;
+    this.startRoute(previous.peer, media.descriptor, source, track, previous.attempt + 1);
+  }
+  private cancelRetry(key: string): void {
+    clearTimeout(this.retries.get(key));
+    this.retries.delete(key);
   }
   private closeOutgoing(r: Outgoing, notify: boolean): void {
     this.outgoing.delete(this.key(r.peer, r.descriptor.id));
@@ -601,6 +676,7 @@ export class NativeVideoTransport {
     for (const key of this.blocked) {
       if ((!peer || key.startsWith(`${peer}/`)) && (!mediaId || key.endsWith(`/${mediaId}`))) {
         this.blocked.delete(key);
+        this.cancelRetry(key);
       }
     }
   }
@@ -616,6 +692,8 @@ export class NativeVideoTransport {
       }
   }
   public stop(mediaId?: string, peer?: string): void {
+    for (const key of [...this.retries.keys()])
+      if ((!peer || key.startsWith(`${peer}/`)) && (!mediaId || key.endsWith(`/${mediaId}`))) this.cancelRetry(key);
     for (const r of this.outgoing.values())
       if ((!mediaId || r.descriptor.id === mediaId) && (!peer || r.peer === peer)) this.closeOutgoing(r, true);
     for (const r of this.incoming.values())
@@ -663,6 +741,12 @@ export class NativeVideoTransport {
     );
     return samples.filter((stats): stats is NativeSenderStats => stats !== undefined);
   }
+}
+
+function isTransientRouteFailure(route: Outgoing, reason: string, error: unknown): boolean {
+  if (reason === 'receiver_rejected') return typeof error === 'string' && TRANSIENT_ROUTE_REJECTIONS.has(error);
+  // An answered route that never connected; unanswered offers usually mean an older peer.
+  return reason === 'setup_timeout' && route.answered;
 }
 
 export function validNativeSignal(value: unknown): value is Signal {

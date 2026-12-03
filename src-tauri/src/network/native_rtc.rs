@@ -382,6 +382,9 @@ async fn attach_rc_channel(
     Ok(())
 }
 
+/// How long a relay pair waits before it can be nominated when a direct route is expected.
+const PREFER_DIRECT_RELAY_WAIT: Duration = Duration::from_secs(5);
+
 #[tauri::command]
 pub async fn create_native_video_offer(
     app: tauri::AppHandle,
@@ -394,6 +397,7 @@ pub async fn create_native_video_offer(
     bitrate: u32,
     ice_servers: Vec<IceServer>,
     relay_only: bool,
+    prefer_direct: Option<bool>,
 ) -> Result<String, String> {
     if !valid_id(&id)
         || !valid_id(&stream_id)
@@ -558,6 +562,12 @@ pub async fn create_native_video_offer(
         Some(Duration::from_secs(18)),
         Some(Duration::from_secs(2)),
     );
+    if prefer_direct == Some(true) && !relay_only {
+        // The room connection already reached this peer directly, and the receiver
+        // rejects a relayed native route in that case. Give hole-punched pairs time
+        // to succeed before a TURN pair (which answers sooner) can be nominated.
+        setting.set_relay_acceptance_min_wait(Some(PREFER_DIRECT_RELAY_WAIT));
+    }
     let api = APIBuilder::new()
         .with_media_engine(engine)
         .with_interceptor_registry(registry)

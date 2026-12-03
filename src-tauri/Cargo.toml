@@ -99,3 +99,7 @@ windows = { version = "0.58", features = [
     "Win32_System_Diagnostics_ToolHelp"
 ] }
 windows-core = "0.58"
+
+# Native video ICE fixes; see vendor/webrtc-ice/P2SHARER_PATCH.md.
+[patch.crates-io]
+webrtc-ice = { path = "vendor/webrtc-ice" }

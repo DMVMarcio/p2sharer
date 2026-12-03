@@ -119,6 +119,32 @@ their direction; matching media IDs from different owners do not cross-stop. Suc
 failed connection events retain recovery. Native byte counters feed the existing
 per-transmission bitrate/FPS UI (transmitted frames, not preview repeats); receivers retain ordinary browser RTP statistics.
 
+### Direct routes and background retry
+
+The receiver rejects a TURN-relayed native route while the room connection to that
+peer is direct (`native_relay_when_main_direct`). Two measures keep the native route
+on the direct path the browser already found:
+
+- `src-tauri/vendor/webrtc-ice` patches webrtc-ice 0.17.2 through `[patch.crates-io]`
+  (see its `P2SHARER_PATCH.md`). Upstream fails each candidate pair after 8 checks
+  (about 1.6 s) and the controlling agent ignores later requests on a failed pair, so
+  a hole-punched pair died before a browser peer that trickles candidates late began
+  its own checks. The patch keeps pairs alive for about 5 s and runs an RFC 8445
+  triggered check when the peer's request arrives on a failed pair.
+- With `preferDirect` (the room route is direct), the sender raises the relay
+  acceptance wait to 5 s, so a TURN pair that answers first cannot be nominated before
+  direct pairs had their chance. Relayed room routes keep the 2 s default, so this
+  adds no delay where the relay is accepted.
+
+Route failures (`native_relay_when_main_direct`, `connection_failed`,
+`receiver_setup_timeout`, or an answered route that timed out) still publish browser
+video at once, then retry native after 8, 30 and 90 s while that video keeps
+playing. Retries reuse the receiver probe handoff: only a decoded `ready` unblocks
+the route and retires browser video. Receivers do not block these route rejections,
+so the new offer is accepted; older receivers answer `already_blocked`, which ends
+retries. Decoder and setup failures of other kinds stay blocked without retry. A
+source restart or `clearBlocked` cancels a pending retry.
+
 ## Driver boundary and fallback
 
 ### Windows hardware backend

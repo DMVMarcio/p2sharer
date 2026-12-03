@@ -96,10 +96,20 @@ pub(crate) async fn serve_connection(
     };
     let task_id = offer.id.clone();
     let task = tokio::spawn(async move {
-        send_file(&mut send, offer.source, offer.size).await?;
+        let started = Instant::now();
+        let sent = send_file(&mut send, offer.source, offer.size).await;
         // Keep the connection until the receiver has read everything and closes it.
-        let _ = timeout(IO_TIMEOUT, connection.closed()).await;
-        Ok(())
+        if sent.is_ok() {
+            let _ = timeout(IO_TIMEOUT, connection.closed()).await;
+        }
+        iroh_node::log_transfer_summary(
+            "send",
+            &connection,
+            if sent.is_ok() { offer.size } else { 0 },
+            started.elapsed(),
+            sent.as_ref().err().map(String::as_str),
+        );
+        sent
     });
     if let Ok(mut tasks) = app.state::<IrohFileState>().tasks.lock() {
         tasks.insert(task_id.clone(), task.abort_handle());
@@ -223,14 +233,23 @@ async fn receive(
         .map_err(|e| e.to_string())?;
     send.finish().map_err(|e| e.to_string())?;
     let files = app.state::<ChatFileState>();
-    read_file(
+    let started = Instant::now();
+    let result = read_file(
         &mut recv,
         size,
         bytes,
         |offset, block| chat_files::write_download_bytes(&files, id, offset, block),
         |sent| progress.send(sent).map_err(|e| e.to_string()),
     )
-    .await?;
+    .await;
+    iroh_node::log_transfer_summary(
+        "receive",
+        &connection,
+        *bytes,
+        started.elapsed(),
+        result.as_ref().err().map(String::as_str),
+    );
+    result?;
     connection.close(0u32.into(), b"done");
     Ok(())
 }

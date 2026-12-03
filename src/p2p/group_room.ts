@@ -2198,6 +2198,7 @@ export class GroupRoomManager {
         const stats = await pc.getStats().catch(() => undefined);
         return stats ? isIceRouteRelay(stats.values() as Iterable<IceStat>) === false : false;
       },
+      media: (mediaId) => (this.room === boundRoom ? this.outgoing.entries.get(mediaId) : undefined),
       fallback: (peerId, mediaId) => {
         const entry = this.outgoing.entries.get(mediaId);
         if (entry && this.room === boundRoom) {
