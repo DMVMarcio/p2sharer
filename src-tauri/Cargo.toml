@@ -53,6 +53,8 @@ tauri-plugin-updater = "2.13.1"
 tauri-plugin-process = "2.4.0"
 semver = "1"
 iroh = { version = "1.5", default-features = false, features = ["tls-ring", "portmapper"] }
+# Same version as iroh uses, so its congestion controllers fit iroh's transport config.
+noq-proto = { version = "1.5.0", default-features = false }
 
 
 [target.'cfg(windows)'.dependencies]

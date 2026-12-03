@@ -85,8 +85,11 @@ pub async fn endpoint(app: &tauri::AppHandle) -> Result<Endpoint, String> {
 }
 
 /// Iroh's transport defaults with larger flow-control windows for bulk file and tunnel streams.
+/// BBR3 replaces Cubic: a two-computer test lost ~0.3% of packets on a direct path, and Cubic
+/// cut its window on each loss, capping 500–600 Mbps links near 280 Mbps.
 fn transport_config() -> QuicTransportConfig {
     QuicTransportConfig::builder()
+        .congestion_controller_factory(Arc::new(noq_proto::congestion::Bbr3Config::default()))
         .stream_receive_window(VarInt::from_u32(STREAM_WINDOW))
         .receive_window(VarInt::from_u32(CONNECTION_WINDOW))
         .send_window(u64::from(CONNECTION_WINDOW))
