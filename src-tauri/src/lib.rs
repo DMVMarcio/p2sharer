@@ -82,6 +82,8 @@ mod window_chrome;
 mod window_placement;
 #[path = "app/localization.rs"]
 mod localization;
+#[path = "app/startup_conflict.rs"]
+mod startup_conflict;
 #[path = "app/app_data_migration.rs"]
 mod app_data_migration;
 #[path = "app/invitation_routing.rs"]

@@ -203,6 +203,7 @@ pub fn init_logger() {
 
         log_raw(&panic_msg);
         flush_log();
+        crate::startup_conflict::explain(&payload);
         default_hook(panic_info);
     }));
 

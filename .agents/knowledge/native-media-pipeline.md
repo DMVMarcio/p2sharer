@@ -123,6 +123,8 @@ At application startup, before WebView2 initialization, Rust configures `WEBVIEW
 
 These flags enable hardware acceleration where WebView2 and the GPU driver support it. They do not guarantee a hardware encoder for a particular codec/profile. Probe `navigator.mediaCapabilities.encodingInfo` with `type: "webrtc"` and verify real RTP encoding statistics rather than inferring hardware use from flags.
 
+All versions share one WebView2 user data folder, and WebView2 only shares it between processes started with the same arguments. Changing this list makes a new version fail to create its window (`0x8007139F`) while an older version is still open; `startup_conflict.rs` turns that startup panic into a localized "close the other version" message.
+
 ---
 
 ## 5. Windows Graphics Capture (WGC) & Fullscreen 3D Gaming Hardening

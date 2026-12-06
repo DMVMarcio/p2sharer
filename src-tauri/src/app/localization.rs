@@ -81,3 +81,53 @@ mod tests {
         assert_eq!(browser_dialog_copy(Some("en")).download_title, "Save shared browser download");
     }
 }
+
+/// Maps a Windows locale name to an app language, matching the frontend's `normalizeLanguage`.
+pub fn app_language(locale: &str) -> &'static str {
+    let lower = locale.to_ascii_lowercase().replace('_', "-");
+    let mut tags = lower.split('-');
+    let primary = tags.next().unwrap_or_default();
+    let subtags: Vec<&str> = tags.collect();
+    match primary {
+        "pt" => "pt-BR",
+        "zh" if subtags.contains(&"hant") => "zh-TW",
+        "zh" if subtags.contains(&"hans") => "zh-CN",
+        "zh" if subtags.iter().any(|tag| matches!(*tag, "tw" | "hk" | "mo")) => "zh-TW",
+        "zh" => "zh-CN",
+        "es" => "es",
+        "fr" => "fr",
+        "de" => "de",
+        "it" => "it",
+        "ja" => "ja",
+        "ko" => "ko",
+        "hi" => "hi",
+        "fi" => "fi",
+        "ru" => "ru",
+        _ => "en",
+    }
+}
+
+pub struct StartupConflictCopy {
+    pub title: &'static str,
+    pub body: &'static str,
+}
+
+/// Shown when another P2Sharer version holds the shared WebView2 data folder.
+pub fn startup_conflict_copy(language: &str) -> StartupConflictCopy {
+    let body = match language {
+        "pt-BR" => "Outra versão do P2Sharer está aberta. Feche-a (inclusive na bandeja do sistema) e abra o P2Sharer de novo.",
+        "es" => "Hay otra versión de P2Sharer abierta. Ciérrala (también en la bandeja del sistema) y vuelve a abrir P2Sharer.",
+        "fr" => "Une autre version de P2Sharer est ouverte. Ferme-la (y compris dans la zone de notification) puis relance P2Sharer.",
+        "de" => "Eine andere P2Sharer-Version ist geöffnet. Schließe sie (auch im Infobereich) und starte P2Sharer erneut.",
+        "it" => "È aperta un'altra versione di P2Sharer. Chiudila (anche dall'area di notifica) e riapri P2Sharer.",
+        "zh-CN" => "另一个版本的 P2Sharer 正在运行。请将其关闭（包括系统托盘中的），然后重新打开 P2Sharer。",
+        "zh-TW" => "另一個版本的 P2Sharer 正在執行。請將其關閉（包括系統匣中的），然後重新開啟 P2Sharer。",
+        "ja" => "別のバージョンの P2Sharer が開いています。（システムトレイも含めて）閉じてから、P2Sharer を開き直してください。",
+        "ko" => "다른 버전의 P2Sharer가 열려 있습니다. (시스템 트레이 포함) 닫은 뒤 P2Sharer를 다시 여세요.",
+        "hi" => "P2Sharer का दूसरा संस्करण खुला है। उसे (सिस्टम ट्रे सहित) बंद करें और P2Sharer फिर से खोलें।",
+        "fi" => "Toinen P2Sharer-versio on auki. Sulje se (myös ilmoitusalueelta) ja avaa P2Sharer uudelleen.",
+        "ru" => "Открыта другая версия P2Sharer. Закройте её (в том числе в области уведомлений) и снова запустите P2Sharer.",
+        _ => "Another version of P2Sharer is open. Close it (including from the system tray) and open P2Sharer again.",
+    };
+    StartupConflictCopy { title: "P2Sharer", body }
+}
