@@ -13,7 +13,7 @@ export type RendezvousPreferences = Record<RendezvousTransport, RendezvousServer
 const STORAGE_KEY = 'p2sharer_rendezvous_servers_v1';
 
 const ownedBrokerUrl = signalingBrokerUrl;
-const retiredHosts = new Set(['broker-cn.emqx.io', 'rapi.acrop.net', 'public.cloud.shiftr.io']);
+const retiredHosts = new Set(['broker-cn.emqx.io', 'rapi.acrop.net', 'public.cloud.shiftr.io', 'relay.damus.io']);
 function retired(url: string): boolean {
   try { return retiredHosts.has(new URL(url).hostname); } catch { return true; }
 }
@@ -26,7 +26,6 @@ export const DEFAULT_NOSTR_RELAY_URLS = [
   'wss://purplerelay.com',
   'wss://nos.lol',
   'wss://nostr-01.uid.ovh',
-  'wss://relay.damus.io',
 ];
 
 export const DEFAULT_TORRENT_TRACKER_URLS = [

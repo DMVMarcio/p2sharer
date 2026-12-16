@@ -35,6 +35,25 @@ describe('Rendezvous server preferences', () => {
     }
   });
 
+  it('drops the retired Damus relay from defaults and from saved lists', () => {
+    const values = new Map<string, string>();
+    const prior = globalThis.localStorage;
+    globalThis.localStorage = { getItem: (key: string) => values.get(key) ?? null } as Storage;
+    const load = (nostr: string[]) => {
+      const entries = nostr.map(url => ({ url, enabled: true }));
+      values.set('p2sharer_rendezvous_servers_v1', JSON.stringify({ ...defaultRendezvousPreferences(), nostr: entries }));
+      return enabledRendezvousUrls(loadRendezvousPreferences(), 'nostr');
+    };
+    try {
+      const defaults = enabledRendezvousUrls(defaultRendezvousPreferences(), 'nostr');
+      assert.equal(defaults.some(url => url.includes('damus')), false);
+      assert.deepEqual(load([...defaults, 'wss://relay.damus.io']), defaults);
+      assert.deepEqual(load(['wss://relay.damus.io/', 'wss://mine.example']), ['wss://mine.example']);
+    } finally {
+      globalThis.localStorage = prior;
+    }
+  });
+
   it('rejects malformed, duplicated, and fully disabled configurations', () => {
     const preferences = defaultRendezvousPreferences();
     preferences.mqtt.push({ url: 'ws://insecure.example', enabled: true });
