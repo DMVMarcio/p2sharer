@@ -84,6 +84,12 @@ mod window_placement;
 mod localization;
 #[path = "app/startup_conflict.rs"]
 mod startup_conflict;
+#[path = "app/ui_watchdog.rs"]
+mod ui_watchdog;
+#[path = "app/ui_watchdog_profile.rs"]
+mod ui_watchdog_profile;
+#[path = "app/ui_watchdog_prompt.rs"]
+mod ui_watchdog_prompt;
 #[path = "app/app_data_migration.rs"]
 mod app_data_migration;
 #[path = "app/invitation_routing.rs"]
@@ -259,6 +265,7 @@ pub fn run() {
             invitation_routing::install(app.handle())?;
             camera_permission::install(app)?;
             browser_shortcuts::disable_browser_shortcuts(app.get_webview_window("main").ok_or("main webview missing")?)?;
+            ui_watchdog::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -268,6 +275,7 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 let label = window.label();
                 if label == "main" {
+                    ui_watchdog::expect_close_confirmation();
                     std::thread::spawn(|| {
                         remote_control::shutdown_remote_control();
                         let _ = stop_native_screen_capture();
@@ -353,6 +361,8 @@ pub fn run() {
             prepare_app_update,
             cancel_app_update,
             arm_exit_watchdog,
+            ui_watchdog::ui_heartbeat,
+            ui_watchdog::confirm_close_request,
             exit_application,
             browser_shortcuts::disable_browser_shortcuts,
             browser_shortcuts::set_webview_memory_usage,

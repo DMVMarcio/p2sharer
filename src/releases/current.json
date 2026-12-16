@@ -15,11 +15,11 @@
       "**Hosts can come right back.** If the room owner's app closes unexpectedly and they reopen the room, everyone reconnects in seconds instead of staying split.",
       "**Snappier chat in long conversations.** Typing and new messages no longer redraw the whole history, so the chat stays quick however long it gets.",
       "**See which codecs carry a stream.** Hover the quality badge or open the remote control menu to see the streamer's encoder and your decoder, on GPU or CPU.",
-      "**Faster big files.** Chat files over long-distance routes no longer stall around 20 MB/s; transfers now climb to what your connection can actually carry.",
+      "**Faster big files.** Chat files no longer stall around 20 MB/s on long routes or brake at every small packet loss, so they can use far more of your connection.",
       "**Admins keep their badge.** In busy rooms with lots of comings and goings, removing someone could quietly cost an administrator their role. Not anymore.",
       "**Sharp streams on tricky networks.** If GPU video can't connect directly, the stream shows up right away and switches to full quality once a direct path appears.",
       "**Room codes work for saved rooms.** Typing a short room code for a room you already saved now enters it instead of failing with an invite error.",
-      "**Faster file transfers.** Big files no longer slow down on small packet losses, so they can use much more of your internet speed.",
+      "**A way out when the app freezes.** If P2Sharer stops responding, it now offers to restart or close, and saves what went wrong so we can hunt it down.",
       "**Clear message on a version clash.** If an older P2Sharer is still open, the new one tells you to close it instead of closing without a word."
     ],
     "pt-BR": [
@@ -36,11 +36,11 @@
       "**O dono da sala volta na hora.** Se o app de quem criou a sala fechar de repente e ele reabrir a sala, todos se reconectam em segundos em vez de ficarem separados.",
       "**Chat mais ágil em conversas longas.** Digitar ou receber mensagens não redesenha mais todo o histórico, então o chat continua rápido por maior que fique.",
       "**Veja os codecs da transmissão.** Passe o mouse no selo de qualidade ou abra o menu do controle remoto para ver o encoder de quem transmite e o seu decoder, GPU ou CPU.",
-      "**Arquivos grandes mais rápidos.** Arquivos do chat em rotas longas não travam mais perto de 20 MB/s; agora sobem até o que sua conexão aguenta.",
+      "**Arquivos grandes mais rápidos.** Eles não travam mais perto de 20 MB/s em rotas longas nem freiam a cada pequena perda de pacote: sobra internet, sobra velocidade.",
       "**Admins continuam admins.** Em salas movimentadas, expulsar alguém podia tirar o cargo de um administrador sem aviso. Não mais.",
       "**Transmissões nítidas em redes difíceis.** Se o vídeo pela GPU não conecta direto, a tela aparece na hora e volta à qualidade máxima quando surge um caminho direto.",
       "**Código de sala salva funciona.** Digitar o código curto de uma sala que você já salvou agora entra nela, sem erro de convite.",
-      "**Arquivos mais rápidos.** Arquivos grandes não freiam mais a cada pequena perda de pacote e aproveitam bem mais a sua internet.",
+      "**Uma saída quando o app trava.** Se o P2Sharer parar de responder, ele oferece reiniciar ou fechar e salva o que aconteceu, para a gente caçar o culpado.",
       "**Aviso claro entre versões.** Se uma versão antiga do P2Sharer estiver aberta, a nova pede para fechá-la em vez de sumir sem explicação."
     ],
     "es": [
@@ -57,11 +57,11 @@
       "**El anfitrión vuelve al instante.** Si la app del dueño de la sala se cierra de golpe y vuelve a abrirla, todos se reconectan en segundos en lugar de quedar separados.",
       "**Chat más ágil en conversaciones largas.** Escribir o recibir mensajes ya no redibuja todo el historial, así el chat sigue rápido por largo que sea.",
       "**Mira qué códecs llevan la transmisión.** Pasa el ratón por la insignia de calidad o abre el menú del control remoto: codificador del emisor y tu decodificador.",
-      "**Archivos grandes más rápidos.** Los archivos del chat en rutas largas ya no se estancan cerca de 20 MB/s; ahora suben hasta lo que tu conexión aguanta.",
+      "**Archivos grandes más rápidos.** Ya no se atascan cerca de 20 MB/s en rutas largas ni frenan con cada pequeña pérdida de paquetes: aprovechan mucho mejor tu conexión.",
       "**Los admins siguen siéndolo.** En salas con mucho movimiento, expulsar a alguien podía quitarle el rol a un administrador sin avisar. Ya no.",
       "**Transmisiones nítidas en redes difíciles.** Si el vídeo por GPU no conecta directo, se ve al instante y vuelve a máxima calidad en cuanto hay una ruta directa.",
       "**Códigos de salas guardadas.** Escribir el código corto de una sala que ya guardaste ahora entra en ella, sin error de invitación.",
-      "**Archivos más rápidos.** Los archivos grandes ya no frenan con cada pequeña pérdida de paquetes y aprovechan mucho más tu internet.",
+      "**Una salida cuando la app se congela.** Si P2Sharer deja de responder, te ofrece reiniciar o cerrar y guarda lo ocurrido para que podamos cazar al culpable.",
       "**Aviso claro entre versiones.** Si hay una versión antigua de P2Sharer abierta, la nueva te pide cerrarla en vez de cerrarse sin avisar."
     ],
     "fr": [
@@ -78,11 +78,11 @@
       "**L'hôte revient tout de suite.** Si l'app du propriétaire du salon se ferme soudainement et qu'il le rouvre, tout le monde se reconnecte en quelques secondes.",
       "**Un chat plus vif dans les longues discussions.** Écrire ou recevoir un message ne redessine plus tout l'historique : le chat reste rapide.",
       "**Voyez les codecs du stream.** Survolez le badge de qualité ou ouvrez le menu du contrôle à distance : encodeur du diffuseur et votre décodeur, GPU ou CPU.",
-      "**Gros fichiers plus rapides.** Les fichiers du chat sur de longues routes ne plafonnent plus vers 20 Mo/s ; ils montent jusqu’au vrai débit de votre connexion.",
+      "**Gros fichiers plus rapides.** Ils ne plafonnent plus vers 20 Mo/s sur les longues routes et ne freinent plus à chaque petite perte de paquets.",
       "**Les admins restent admins.** Dans les salons très animés, exclure quelqu’un pouvait retirer discrètement son rôle à un administrateur. Plus maintenant.",
       "**Des streams nets sur les réseaux capricieux.** Sans connexion directe pour la vidéo GPU, l'image s'affiche quand même et repasse en pleine qualité dès que possible.",
       "**Codes des salons enregistrés.** Saisir le code court d'un salon déjà enregistré y entre désormais, sans erreur d'invitation.",
-      "**Fichiers plus rapides.** Les gros fichiers ne ralentissent plus à chaque petite perte de paquets et profitent bien mieux de ta connexion.",
+      "**Une issue quand l'app se fige.** Si P2Sharer ne répond plus, il propose de redémarrer ou de fermer, et garde la trace du problème pour nous aider à le coincer.",
       "**Message clair entre versions.** Si une ancienne version de P2Sharer est ouverte, la nouvelle te demande de la fermer au lieu de quitter sans rien dire."
     ],
     "de": [
@@ -99,11 +99,11 @@
       "**Gastgeber sind sofort zurück.** Schließt sich die App des Raumbesitzers unerwartet und er öffnet den Raum erneut, verbinden sich alle in Sekunden wieder.",
       "**Flotterer Chat in langen Unterhaltungen.** Tippen und neue Nachrichten zeichnen nicht mehr den ganzen Verlauf neu – der Chat bleibt schnell.",
       "**Sieh die Codecs des Streams.** Fahre über das Qualitätsabzeichen oder öffne das Fernsteuerungsmenü: Encoder des Streamers und dein Decoder, GPU oder CPU.",
-      "**Große Dateien schneller.** Chat-Dateien auf langen Routen hängen nicht mehr bei etwa 20 MB/s fest, sondern nutzen, was deine Verbindung schafft.",
+      "**Große Dateien schneller.** Sie bleiben auf langen Strecken nicht mehr bei rund 20 MB/s hängen und bremsen nicht mehr bei jedem kleinen Paketverlust.",
       "**Admins bleiben Admins.** In belebten Räumen konnte das Entfernen einer Person einem Administrator still die Rolle kosten. Jetzt nicht mehr.",
       "**Scharfe Streams in kniffligen Netzen.** Ohne direkte GPU-Videoverbindung siehst du den Stream trotzdem sofort, und er wechselt später zur vollen Qualität.",
       "**Codes gespeicherter Räume.** Der kurze Code eines bereits gespeicherten Raums führt jetzt hinein, ohne Einladungsfehler.",
-      "**Schnellere Dateien.** Große Dateien bremsen nicht mehr bei jedem kleinen Paketverlust und nutzen deine Leitung viel besser aus.",
+      "**Ein Ausweg, wenn die App einfriert.** Reagiert P2Sharer nicht mehr, kannst du neu starten oder schließen. Die Ursache wird gespeichert, damit wir sie finden.",
       "**Klarer Hinweis bei Versionskonflikt.** Ist eine ältere P2Sharer-Version offen, bittet die neue dich, sie zu schließen, statt wortlos zu beenden."
     ],
     "it": [
@@ -120,11 +120,11 @@
       "**L'host torna subito.** Se l'app del proprietario della stanza si chiude all'improvviso e la riapre, tutti si ricollegano in pochi secondi invece di restare divisi.",
       "**Chat più scattante nelle conversazioni lunghe.** Scrivere o ricevere messaggi non ridisegna più tutta la cronologia, così la chat resta veloce.",
       "**Scopri i codec della trasmissione.** Passa sul badge della qualità o apri il menu del controllo remoto: encoder di chi trasmette e il tuo decoder, GPU o CPU.",
-      "**File grandi più veloci.** I file della chat su percorsi lunghi non si fermano più intorno ai 20 MB/s: ora salgono fin dove regge la tua connessione.",
+      "**File grandi più veloci.** Non si bloccano più intorno ai 20 MB/s sulle rotte lunghe e non frenano a ogni piccola perdita di pacchetti.",
       "**Gli admin restano admin.** Nelle stanze affollate, espellere qualcuno poteva togliere in silenzio il ruolo a un amministratore. Non più.",
       "**Stream nitidi anche sulle reti difficili.** Se il video via GPU non si collega in diretta, lo vedi subito e passa alla qualità piena appena compare un percorso diretto.",
       "**Codici delle stanze salvate.** Inserire il codice breve di una stanza già salvata ora ti fa entrare, senza errori di invito.",
-      "**File più veloci.** I file grandi non rallentano più a ogni piccola perdita di pacchetti e sfruttano molto meglio la tua connessione.",
+      "**Una via d'uscita se l'app si blocca.** Se P2Sharer non risponde, ti propone di riavviare o chiudere e salva cosa è successo, così troviamo il colpevole.",
       "**Avviso chiaro tra versioni.** Se è aperta una versione vecchia di P2Sharer, la nuova ti chiede di chiuderla invece di chiudersi senza dire nulla."
     ],
     "zh-CN": [
@@ -141,11 +141,11 @@
       "**房主可以立刻回来。** 房主的应用意外关闭后重新打开房间，大家会在几秒内重新连接，而不是一直分开。",
       "**长对话中的聊天更流畅。** 输入或收到消息时不再重绘全部历史，聊天再长也依然迅速。",
       "**查看直播使用的编解码器。** 将鼠标悬停在画质标签上或打开远程控制菜单，即可看到直播者的编码器和你的解码器，以及它们运行在 GPU 还是 CPU 上。",
-      "**大文件更快。** 远距离线路上的聊天文件不再卡在 20 MB/s 左右，现在能跑满你的网络带宽。",
+      "**大文件传输更快。** 远距离传输不再卡在 20 MB/s 左右，也不会因为一点点丢包就减速，能更充分地利用你的网络。",
       "**管理员身份不再丢失。** 在人来人往的房间里，移除某人可能会悄悄让管理员失去身份。现在不会了。",
       "**复杂网络下也能清晰串流。** 当 GPU 视频无法直连时，画面会立即显示，一旦出现直连路径就会自动切回最高画质。",
       "**已保存房间的代码。** 输入已保存房间的短代码，现在会直接进入，不再出现邀请错误。",
-      "**文件传输更快。** 大文件不再因少量丢包而降速，能更充分地利用你的网速。",
+      "**应用卡死时有了出路。** 如果 P2Sharer 停止响应，它会让你选择重启或关闭，并保存当时的情况，方便我们揪出原因。",
       "**版本冲突时给出提示。** 如果旧版 P2Sharer 仍在运行，新版会提示你关闭它，而不是直接无声退出。"
     ],
     "zh-TW": [
@@ -162,11 +162,11 @@
       "**房主可以馬上回來。** 房主的應用程式意外關閉後重新開啟房間，大家會在幾秒內重新連線，而不是一直分開。",
       "**長對話中的聊天更流暢。** 輸入或收到訊息時不再重繪全部歷史，聊天再長也依然迅速。",
       "**查看直播使用的編解碼器。** 將滑鼠停在畫質標籤上或開啟遠端控制選單，即可看到直播者的編碼器與你的解碼器，以及它們跑在 GPU 還是 CPU 上。",
-      "**大檔案更快。** 長距離線路上的聊天檔案不再卡在 20 MB/s 左右，現在能跑滿你的網路頻寬。",
+      "**大檔案傳輸更快。** 遠距離傳輸不再卡在 20 MB/s 左右，也不會因為一點點封包遺失就減速，能更充分利用你的網路。",
       "**管理員身分不再遺失。** 在人來人往的房間裡，移除某人可能會悄悄讓管理員失去身分。現在不會了。",
       "**複雜網路下也能清晰串流。** 當 GPU 視訊無法直連時，畫面會立即顯示，一旦出現直連路徑就會自動切回最高畫質。",
       "**已儲存房間的代碼。** 輸入已儲存房間的短代碼，現在會直接進入，不再出現邀請錯誤。",
-      "**檔案傳輸更快。** 大型檔案不再因少量掉包而降速，能更充分地利用你的網速。",
+      "**應用程式當掉時有了出路。** 如果 P2Sharer 停止回應，它會讓你選擇重新啟動或關閉，並儲存當時的狀況，方便我們揪出原因。",
       "**版本衝突時給出提示。** 如果舊版 P2Sharer 仍在執行，新版會提示你關閉它，而不是直接無聲退出。"
     ],
     "ja": [
@@ -183,11 +183,11 @@
       "**ホストがすぐ戻れるように。** ルームのオーナーのアプリが突然閉じても、ルームを開き直せば数秒で全員が再接続し、離れ離れのままになりません。",
       "**長い会話でもチャットがきびきび。** 入力やメッセージ受信のたびに履歴全体を描き直さなくなり、どれだけ長くなっても軽快です。",
       "**配信に使われるコーデックを確認。** 画質バッジにカーソルを合わせるか遠隔操作メニューを開くと、配信者のエンコーダーと自分のデコーダー、GPU か CPU かが分かります。",
-      "**大きなファイルがより速く。** 遠い経路でもチャットのファイルが 20 MB/s 前後で頭打ちにならず、回線の実力まで速度が出ます。",
+      "**大きなファイルがもっと速く。** 長距離の経路でも 20 MB/s 前後で頭打ちにならず、わずかなパケットロスで減速することもなくなりました。",
       "**管理者は管理者のまま。** 出入りの多いルームで誰かを退出させると、管理者の権限が知らないうちに外れることがありました。もう起きません。",
       "**難しいネットワークでもくっきり配信。** GPU 映像が直接つながらないときもすぐに画面が表示され、直接の経路が見つかり次第、最高画質に切り替わります。",
       "**保存済みルームのコード。** 保存済みルームの短いコードを入力すると、招待エラーにならずに入室できるようになりました。",
-      "**ファイル転送が高速に。** 大きなファイルがわずかなパケットロスで減速しなくなり、回線速度をずっと活かせます。",
+      "**アプリが固まっても大丈夫。** P2Sharer が応答しなくなると、再起動か終了を選べるようになり、原因を突き止めるための記録も残します。",
       "**バージョン競合をお知らせ。** 古い P2Sharer が開いたままだと、新しい版は黙って終了せず、閉じるよう案内します。"
     ],
     "ko": [
@@ -204,11 +204,11 @@
       "**방장이 바로 돌아올 수 있어요.** 방장의 앱이 갑자기 꺼져도 방을 다시 열면 몇 초 만에 모두 다시 연결돼요.",
       "**긴 대화에서도 빠른 채팅.** 입력하거나 메시지를 받을 때 전체 기록을 다시 그리지 않아, 대화가 길어져도 채팅이 빨라요.",
       "**방송에 쓰이는 코덱 확인.** 화질 배지에 마우스를 올리거나 원격 제어 메뉴를 열면 방송자의 인코더와 내 디코더, GPU인지 CPU인지 볼 수 있어요.",
-      "**큰 파일이 더 빨라졌어요.** 먼 경로에서도 채팅 파일이 20 MB/s 근처에서 멈추지 않고, 이제 연결이 버티는 만큼 속도가 나요.",
+      "**큰 파일이 더 빨라졌어요.** 먼 경로에서도 20 MB/s 근처에서 막히지 않고, 작은 패킷 손실마다 느려지지 않아 인터넷을 훨씬 더 잘 활용합니다.",
       "**관리자는 계속 관리자예요.** 사람이 많이 드나드는 방에서 누군가를 내보내면 관리자 권한이 조용히 사라질 수 있었어요. 이제 그렇지 않아요.",
       "**까다로운 네트워크에서도 선명한 방송.** GPU 영상이 직접 연결되지 않아도 화면이 바로 보이고, 직접 경로가 생기면 최고 화질로 전환됩니다.",
       "**저장된 방 코드.** 이미 저장한 방의 짧은 코드를 입력하면 이제 초대 오류 없이 바로 들어갑니다.",
-      "**더 빠른 파일 전송.** 큰 파일이 작은 패킷 손실에도 느려지지 않아 인터넷 속도를 훨씬 더 활용합니다.",
+      "**앱이 멈춰도 빠져나올 수 있어요.** P2Sharer가 응답하지 않으면 다시 시작하거나 닫을 수 있고, 원인을 찾을 수 있도록 상황을 저장합니다.",
       "**버전 충돌 안내.** 이전 버전의 P2Sharer가 열려 있으면 새 버전이 말없이 종료되지 않고 닫으라고 알려 줍니다."
     ],
     "hi": [
@@ -225,11 +225,11 @@
       "**होस्ट तुरंत लौट सकते हैं।** रूम के मालिक का ऐप अचानक बंद हो जाए और वे रूम फिर खोलें, तो सब कुछ ही सेकंड में दोबारा जुड़ जाते हैं।",
       "**लंबी बातचीत में तेज़ चैट।** टाइप करने या मैसेज आने पर अब पूरा इतिहास दोबारा नहीं बनता, इसलिए चैट कितनी भी लंबी हो, तेज़ रहती है।",
       "**देखें स्ट्रीम कौन से कोडेक से चल रही है।** क्वालिटी बैज पर माउस रखें या रिमोट कंट्रोल मेन्यू खोलें: स्ट्रीमर का एनकोडर, आपका डिकोडर और GPU या CPU।",
-      "**बड़ी फ़ाइलें अब तेज़।** लंबे रास्तों पर चैट फ़ाइलें अब 20 MB/s के आसपास नहीं अटकतीं; अब वे आपके कनेक्शन की पूरी क्षमता तक जाती हैं।",
+      "**बड़ी फ़ाइलें और तेज़।** लंबे रास्तों पर वे अब 20 MB/s के आसपास नहीं अटकतीं और हर छोटे पैकेट नुकसान पर धीमी नहीं पड़तीं।",
       "**एडमिन अब एडमिन ही रहेंगे।** भीड़भाड़ वाले रूम में किसी को हटाने पर एडमिन की भूमिका चुपचाप हट सकती थी। अब नहीं।",
       "**मुश्किल नेटवर्क पर भी साफ़ स्ट्रीम।** GPU वीडियो सीधे न जुड़े तो भी स्ट्रीम तुरंत दिखती है, और सीधा रास्ता मिलते ही पूरी क्वालिटी पर आ जाती है।",
       "**सेव किए गए रूम के कोड।** पहले से सेव किए गए रूम का छोटा कोड डालने पर अब आमंत्रण त्रुटि के बिना सीधे उसमें प्रवेश होता है।",
-      "**तेज़ फ़ाइल ट्रांसफ़र।** बड़ी फ़ाइलें अब छोटे पैकेट लॉस पर धीमी नहीं होतीं और आपकी इंटरनेट स्पीड का कहीं ज़्यादा इस्तेमाल करती हैं।",
+      "**ऐप अटके तो निकलने का रास्ता।** P2Sharer जवाब देना बंद करे तो अब वह फिर से शुरू या बंद करने का विकल्प देता है और वजह सहेज लेता है।",
       "**वर्ज़न टकराव पर साफ़ संदेश।** पुराना P2Sharer खुला हो तो नया बिना बताए बंद होने के बजाय उसे बंद करने को कहता है।"
     ],
     "fi": [
@@ -246,11 +246,11 @@
       "**Isäntä palaa heti.** Jos huoneen omistajan sovellus sulkeutuu yllättäen ja hän avaa huoneen uudelleen, kaikki yhdistyvät sekunneissa.",
       "**Sujuvampi chat pitkissä keskusteluissa.** Kirjoittaminen ja uudet viestit eivät enää piirrä koko historiaa uudelleen, joten chat pysyy nopeana.",
       "**Näe lähetyksen koodekit.** Vie hiiri laatumerkin päälle tai avaa etäohjausvalikko: lähettäjän enkooderi ja oma dekooderisi, GPU:lla tai CPU:lla.",
-      "**Isot tiedostot nopeammin.** Chat-tiedostot pitkillä reiteillä eivät enää jumitu noin 20 Mt/s:iin, vaan kulkevat niin nopeasti kuin yhteys sallii.",
+      "**Suuret tiedostot nopeammin.** Ne eivät enää jumitu noin 20 Mt/s nopeuteen pitkillä reiteillä eivätkä hidastu jokaisesta pienestä pakettihävikistä.",
       "**Ylläpitäjät pysyvät ylläpitäjinä.** Vilkkaissa huoneissa jonkun poistaminen saattoi viedä ylläpitäjältä roolin huomaamatta. Ei enää.",
       "**Terävät striimit hankalissakin verkoissa.** Jos GPU-video ei yhdistä suoraan, kuva näkyy heti ja vaihtuu täyteen laatuun, kun suora reitti löytyy.",
       "**Tallennettujen huoneiden koodit.** Jo tallennetun huoneen lyhyen koodin syöttäminen vie nyt sisään ilman kutsuvirhettä.",
-      "**Nopeammat tiedostonsiirrot.** Isot tiedostot eivät enää hidastu pienistä pakettihäviöistä ja käyttävät nettiyhteyttä paljon paremmin.",
+      "**Ulospääsy, kun sovellus jumittuu.** Jos P2Sharer lakkaa vastaamasta, voit käynnistää sen uudelleen tai sulkea sen. Syy tallentuu, jotta löydämme sen.",
       "**Selkeä ilmoitus versioristiriidasta.** Jos vanha P2Sharer on auki, uusi pyytää sulkemaan sen eikä vain sulkeudu sanomatta mitään."
     ],
     "ru": [
@@ -267,11 +267,11 @@
       "**Хозяин комнаты возвращается сразу.** Если приложение владельца внезапно закрылось и он снова открыл комнату, все переподключатся за секунды.",
       "**Быстрый чат в длинных переписках.** Набор текста и новые сообщения больше не перерисовывают всю историю — чат остаётся быстрым.",
       "**Смотрите кодеки трансляции.** Наведите на значок качества или откройте меню удалённого управления: кодировщик стримера и ваш декодер, GPU или CPU.",
-      "**Большие файлы быстрее.** Файлы из чата на дальних маршрутах больше не упираются в ~20 МБ/с и теперь идут со скоростью вашего канала.",
+      "**Большие файлы быстрее.** На дальних маршрутах они больше не застревают около 20 МБ/с и не тормозят из-за каждой мелкой потери пакетов.",
       "**Админы остаются админами.** В оживлённых комнатах удаление участника могло незаметно лишить администратора его роли. Больше нет.",
       "**Чёткие трансляции в сложных сетях.** Если видео через видеокарту не идёт напрямую, картинка появится сразу, а полное качество вернётся с прямым путём.",
       "**Коды сохранённых комнат.** Короткий код уже сохранённой комнаты теперь открывает её без ошибки приглашения.",
-      "**Файлы передаются быстрее.** Большие файлы больше не тормозят из-за мелких потерь пакетов и лучше используют скорость интернета.",
+      "**Выход, если приложение зависло.** Если P2Sharer не отвечает, он предложит перезапуск или закрытие и сохранит причину, чтобы мы её нашли.",
       "**Понятное сообщение о конфликте версий.** Если открыта старая версия P2Sharer, новая попросит её закрыть, а не молча завершится."
     ]
   }

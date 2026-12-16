@@ -131,3 +131,109 @@ pub fn startup_conflict_copy(language: &str) -> StartupConflictCopy {
     };
     StartupConflictCopy { title: "P2Sharer", body }
 }
+
+pub struct UiStallCopy {
+    pub title: &'static str,
+    pub body: &'static str,
+    pub restart: &'static str,
+    pub close: &'static str,
+    pub wait: &'static str,
+}
+
+/// Shown natively while the interface is stuck and cannot draw its own dialog.
+pub fn ui_stall_copy(language: &str) -> UiStallCopy {
+    let [title, body, restart, close, wait] = match language {
+        "pt-BR" => [
+            "O P2Sharer parou de responder",
+            "Você pode esperar ou reiniciar o app. Ao reiniciar, você sai da sala e pode entrar de novo. O motivo foi salvo nos logs.",
+            "Reiniciar",
+            "Fechar",
+            "Esperar",
+        ],
+        "es" => [
+            "P2Sharer dejó de responder",
+            "Puedes esperar o reiniciar la app. Al reiniciar, sales de la sala y puedes volver a entrar. El motivo quedó guardado en los registros.",
+            "Reiniciar",
+            "Cerrar",
+            "Esperar",
+        ],
+        "fr" => [
+            "P2Sharer ne répond plus",
+            "Tu peux attendre ou redémarrer l'app. En redémarrant, tu quittes le salon et tu peux y revenir. La cause est enregistrée dans les journaux.",
+            "Redémarrer",
+            "Fermer",
+            "Attendre",
+        ],
+        "de" => [
+            "P2Sharer reagiert nicht mehr",
+            "Du kannst warten oder die App neu starten. Beim Neustart verlässt du den Raum und kannst wieder beitreten. Die Ursache steht in den Protokollen.",
+            "Neu starten",
+            "Schließen",
+            "Warten",
+        ],
+        "it" => [
+            "P2Sharer non risponde più",
+            "Puoi aspettare o riavviare l'app. Riavviando esci dalla stanza e puoi rientrare. Il motivo è stato salvato nei log.",
+            "Riavvia",
+            "Chiudi",
+            "Aspetta",
+        ],
+        "zh-CN" => [
+            "P2Sharer 已停止响应",
+            "你可以等待或重启应用。重启后会离开房间，之后可以重新加入。原因已保存到日志中。",
+            "重启",
+            "关闭",
+            "等待",
+        ],
+        "zh-TW" => [
+            "P2Sharer 已停止回應",
+            "你可以等待或重新啟動應用程式。重新啟動後會離開房間，之後可以再次加入。原因已儲存到記錄中。",
+            "重新啟動",
+            "關閉",
+            "等待",
+        ],
+        "ja" => [
+            "P2Sharer が応答していません",
+            "このまま待つか、アプリを再起動できます。再起動するとルームから退出しますが、入り直せます。原因はログに保存しました。",
+            "再起動",
+            "閉じる",
+            "待つ",
+        ],
+        "ko" => [
+            "P2Sharer가 응답하지 않습니다",
+            "기다리거나 앱을 다시 시작할 수 있습니다. 다시 시작하면 방에서 나가지만 다시 들어올 수 있습니다. 원인은 로그에 저장했습니다.",
+            "다시 시작",
+            "닫기",
+            "기다리기",
+        ],
+        "hi" => [
+            "P2Sharer जवाब नहीं दे रहा है",
+            "आप इंतज़ार कर सकते हैं या ऐप फिर से शुरू कर सकते हैं। ऐसा करने पर आप रूम से बाहर हो जाएंगे और फिर से जुड़ सकते हैं। कारण लॉग में सहेजा गया है।",
+            "फिर से शुरू करें",
+            "बंद करें",
+            "इंतज़ार करें",
+        ],
+        "fi" => [
+            "P2Sharer ei vastaa",
+            "Voit odottaa tai käynnistää sovelluksen uudelleen. Uudelleenkäynnistys poistaa sinut huoneesta, mutta voit liittyä takaisin. Syy tallennettiin lokiin.",
+            "Käynnistä uudelleen",
+            "Sulje",
+            "Odota",
+        ],
+        "ru" => [
+            "P2Sharer не отвечает",
+            "Можно подождать или перезапустить приложение. При перезапуске вы выйдете из комнаты, но сможете войти снова. Причина сохранена в журнале.",
+            "Перезапустить",
+            "Закрыть",
+            "Подождать",
+        ],
+        _ => [
+            "P2Sharer stopped responding",
+            "You can wait or restart the app. Restarting leaves the room, and you can join again. The cause was saved to the logs.",
+            "Restart",
+            "Close",
+            "Wait",
+        ],
+    };
+    UiStallCopy { title, body, restart, close, wait }
+}

@@ -187,7 +187,7 @@ async fn on_view<T: Send + 'static>(
 }
 
 #[cfg(windows)]
-async fn cdp(view: &WebviewWindow, method: &str, params: Value) -> Result<Value, String> {
+pub(crate) async fn cdp(view: &WebviewWindow, method: &str, params: Value) -> Result<Value, String> {
     use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
     use windows_capture_api::core::{HSTRING, PCWSTR};
     let method = method.to_string();
