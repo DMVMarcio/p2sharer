@@ -5,72 +5,19 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
+#[path = "remote_control_cursor.rs"]
+mod cursor;
+#[path = "remote_control_wire.rs"]
+mod wire;
+
+pub use cursor::CursorImagePayload;
+use cursor::*;
+pub use wire::{decode_binary_input_frame, NativeInputSeqState, RemoteInputEvent};
+
 const HOST_PRIORITY_MS: u64 = 1500;
 const MONITOR_INTERVAL_MS: u64 = 16;
 pub(crate) const P2SHARER_INPUT_TAG: usize = 0x5032_5348;
 const HOST_MOUSE_JITTER_PX: i32 = 5;
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum RemoteInputEvent {
-    MouseMove {
-        x: f64,
-        y: f64,
-    },
-    MouseDelta {
-        dx: i32,
-        dy: i32,
-    },
-    MouseButton {
-        button: String,
-        down: bool,
-        x: Option<f64>,
-        y: Option<f64>,
-    },
-    MouseWheel {
-        #[serde(rename = "deltaX")]
-        delta_x: f64,
-        #[serde(rename = "deltaY")]
-        delta_y: f64,
-        x: Option<f64>,
-        y: Option<f64>,
-    },
-    Key {
-        code: String,
-        key: String,
-        down: bool,
-        repeat: Option<bool>,
-        vk: Option<u16>,
-        #[serde(rename = "ctrlKey")]
-        ctrl_key: Option<bool>,
-        #[serde(rename = "altKey")]
-        alt_key: Option<bool>,
-        #[serde(rename = "metaKey")]
-        meta_key: Option<bool>,
-    },
-    ReleaseAll,
-    GamepadState {
-        #[serde(rename = "padIndex")]
-        pad_index: u8,
-        buttons: u16,
-        #[serde(rename = "leftTrigger")]
-        left_trigger: u8,
-        #[serde(rename = "rightTrigger")]
-        right_trigger: u8,
-        #[serde(rename = "thumbLx")]
-        thumb_lx: i16,
-        #[serde(rename = "thumbLy")]
-        thumb_ly: i16,
-        #[serde(rename = "thumbRx")]
-        thumb_rx: i16,
-        #[serde(rename = "thumbRy")]
-        thumb_ry: i16,
-    },
-    GamepadDisconnect {
-        #[serde(rename = "padIndex")]
-        pad_index: u8,
-    },
-}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,17 +55,6 @@ struct CursorSyncPayload {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CursorImagePayload {
-    pub image_id: String,
-    pub width: u32,
-    pub height: u32,
-    pub hot_x: u32,
-    pub hot_y: u32,
-    pub png_base64: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 struct ImmersiveKeyPayload {
     vk: u16,
     code: String,
@@ -149,75 +85,6 @@ struct NativePeerPermission {
     mouse_enabled: bool,
     keyboard_enabled: bool,
     gamepad_enabled: bool,
-}
-
-#[derive(Default)]
-pub struct NativeInputSeqState {
-    last_move_seq: u32,
-    key_seqs: HashMap<String, u32>,
-    button_seqs: HashMap<String, u32>,
-    gamepad_seqs: HashMap<u8, u32>,
-}
-
-impl NativeInputSeqState {
-    fn is_newer(prev: u32, next: u32) -> bool {
-        (next.wrapping_sub(prev) as i32) > 0
-    }
-
-    pub fn accept(&mut self, lane_is_datagram: bool, seq: u32, event: &RemoteInputEvent) -> bool {
-        if seq == 0 {
-            return true;
-        }
-        if lane_is_datagram {
-            match event {
-                RemoteInputEvent::MouseMove { .. } => {
-                    if self.last_move_seq != 0 && !Self::is_newer(self.last_move_seq, seq) {
-                        return false;
-                    }
-                    self.last_move_seq = seq;
-                }
-                RemoteInputEvent::GamepadState { pad_index, .. } => {
-                    if let Some(&prev) = self.gamepad_seqs.get(pad_index) {
-                        if !Self::is_newer(prev, seq) {
-                            return false;
-                        }
-                    }
-                    self.gamepad_seqs.insert(*pad_index, seq);
-                }
-                _ => {}
-            }
-            return true;
-        }
-        match event {
-            RemoteInputEvent::Key { code, .. } => {
-                if let Some(&prev) = self.key_seqs.get(code) {
-                    if !Self::is_newer(prev, seq) {
-                        return false;
-                    }
-                }
-                self.key_seqs.insert(code.clone(), seq);
-            }
-            RemoteInputEvent::MouseButton { button, .. } => {
-                if let Some(&prev) = self.button_seqs.get(button) {
-                    if !Self::is_newer(prev, seq) {
-                        return false;
-                    }
-                }
-                self.button_seqs.insert(button.clone(), seq);
-            }
-            RemoteInputEvent::GamepadState { pad_index, .. }
-            | RemoteInputEvent::GamepadDisconnect { pad_index } => {
-                if let Some(&prev) = self.gamepad_seqs.get(pad_index) {
-                    if !Self::is_newer(prev, seq) {
-                        return false;
-                    }
-                }
-                self.gamepad_seqs.insert(*pad_index, seq);
-            }
-            _ => {}
-        }
-        true
-    }
 }
 
 struct HostControlState {
@@ -349,8 +216,9 @@ static IMMERSIVE_HELD_MASK: AtomicU32 = AtomicU32::new(0);
 static IMMERSIVE_HOOK_GEN: AtomicU64 = AtomicU64::new(0);
 static IMMERSIVE_TARGET_LABEL: LazyLock<Mutex<String>> =
     LazyLock::new(|| Mutex::new("main".to_string()));
-static IMMERSIVE_TX: LazyLock<Mutex<Option<(u64, std::sync::mpsc::SyncSender<ImmersiveKeyPayload>)>>> =
-    LazyLock::new(|| Mutex::new(None));
+static IMMERSIVE_TX: LazyLock<
+    Mutex<Option<(u64, std::sync::mpsc::SyncSender<ImmersiveKeyPayload>)>>,
+> = LazyLock::new(|| Mutex::new(None));
 static IMMERSIVE_HOOK_JOIN: LazyLock<Mutex<Option<HookThreadHandle>>> =
     LazyLock::new(|| Mutex::new(None));
 static CURSOR_CLIP_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -360,8 +228,7 @@ static RAW_LOCK_DX: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32:
 static RAW_LOCK_DY: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static RAW_LOCK_TRAP_RECT: LazyLock<Mutex<Option<(i32, i32, i32, i32)>>> =
     LazyLock::new(|| Mutex::new(None));
-static RAW_LOCK_PREV_ABS: LazyLock<Mutex<Option<(i32, i32)>>> =
-    LazyLock::new(|| Mutex::new(None));
+static RAW_LOCK_PREV_ABS: LazyLock<Mutex<Option<(i32, i32)>>> = LazyLock::new(|| Mutex::new(None));
 static RAW_LOCK_JOIN: LazyLock<Mutex<Option<HookThreadHandle>>> =
     LazyLock::new(|| Mutex::new(None));
 
@@ -410,592 +277,10 @@ fn read_cursor_pos() -> Option<(i32, i32)> {
     }
 }
 
-const MAX_CURSOR_IMAGE_DIM: u32 = 128;
 const CURSOR_IMAGE_CACHE_LIMIT: usize = 128;
 const CURSOR_RESAMPLE_MS: u64 = 1000;
 const CURSOR_ANIM_FRAME_MS: u64 = 75;
-const MAX_CURSOR_ANIM_FRAMES: u32 = 48;
 const LOCKED_CURSOR_HIDDEN_MS: u64 = 350;
-
-fn rgba_from_color_and_mask(
-    width: u32,
-    height: u32,
-    color_bgra: &[u8],
-    mask_bgra: Option<&[u8]>,
-) -> Vec<u8> {
-    let pixel_count = (width as usize).saturating_mul(height as usize);
-    let mut rgba = vec![0u8; pixel_count * 4];
-    if color_bgra.len() < pixel_count * 4 {
-        return rgba;
-    }
-    let has_alpha = color_bgra[..pixel_count * 4]
-        .chunks_exact(4)
-        .any(|px| px[3] != 0);
-    for idx in 0..pixel_count {
-        let base = idx * 4;
-        let b = color_bgra[base];
-        let g = color_bgra[base + 1];
-        let r = color_bgra[base + 2];
-        let mut a = color_bgra[base + 3];
-        if !has_alpha {
-            let opaque = mask_bgra
-                .and_then(|mask| mask.get(base..base + 3))
-                .map(|m| m[0] == 0 && m[1] == 0 && m[2] == 0)
-                .unwrap_or_else(|| r != 0 || g != 0 || b != 0);
-            a = if opaque { 255 } else { 0 };
-        }
-        rgba[base] = r;
-        rgba[base + 1] = g;
-        rgba[base + 2] = b;
-        rgba[base + 3] = a;
-    }
-    rgba
-}
-
-fn rgba_from_monochrome_mask(width: u32, height: u32, mask_bgra: &[u8]) -> Vec<u8> {
-    let w = width as usize;
-    let h = height as usize;
-    let pixel_count = w.saturating_mul(h);
-    let mut rgba = vec![0u8; pixel_count * 4];
-    let needed = pixel_count.saturating_mul(2).saturating_mul(4);
-    if mask_bgra.len() < needed {
-        return rgba;
-    }
-    let mut xor_mask = vec![false; pixel_count];
-    for y in 0..h {
-        for x in 0..w {
-            let idx = y * w + x;
-            let and_off = idx * 4;
-            let xor_off = (pixel_count + idx) * 4;
-            let and_white = mask_bgra[and_off] > 127;
-            let xor_white = mask_bgra[xor_off] > 127;
-            let out_off = idx * 4;
-            match (and_white, xor_white) {
-                (false, false) => {
-                    rgba[out_off..out_off + 4].copy_from_slice(&[0, 0, 0, 255]);
-                }
-                (false, true) => {
-                    rgba[out_off..out_off + 4].copy_from_slice(&[255, 255, 255, 255]);
-                }
-                (true, false) => {
-                    rgba[out_off..out_off + 4].copy_from_slice(&[0, 0, 0, 0]);
-                }
-                (true, true) => {
-                    // Inverted XOR pixels (e.g. monochrome I-beam): crisp dark core + halo added below.
-                    rgba[out_off..out_off + 4].copy_from_slice(&[17, 24, 39, 255]);
-                    xor_mask[idx] = true;
-                }
-            }
-        }
-    }
-    for y in 0..h {
-        for x in 0..w {
-            let idx = y * w + x;
-            if rgba[idx * 4 + 3] != 0 {
-                continue;
-            }
-            let touches_xor = [
-                (x > 0).then(|| idx - 1),
-                (x + 1 < w).then(|| idx + 1),
-                (y > 0).then(|| idx - w),
-                (y + 1 < h).then(|| idx + w),
-            ]
-            .into_iter()
-            .flatten()
-            .any(|n| xor_mask[n]);
-            if touches_xor {
-                rgba[idx * 4..idx * 4 + 4].copy_from_slice(&[255, 255, 255, 215]);
-            }
-        }
-    }
-    rgba
-}
-
-fn clamp_cursor_bitmap(
-    width: u32,
-    height: u32,
-    hot_x: u32,
-    hot_y: u32,
-    rgba: Vec<u8>,
-) -> (u32, u32, u32, u32, Vec<u8>) {
-    if width <= MAX_CURSOR_IMAGE_DIM && height <= MAX_CURSOR_IMAGE_DIM {
-        return (
-            width,
-            height,
-            hot_x.min(width.saturating_sub(1)),
-            hot_y.min(height.saturating_sub(1)),
-            rgba,
-        );
-    }
-    let scale = (MAX_CURSOR_IMAGE_DIM as f64 / width.max(height) as f64).min(1.0);
-    let dst_w = ((width as f64 * scale).round() as u32).clamp(1, MAX_CURSOR_IMAGE_DIM);
-    let dst_h = ((height as f64 * scale).round() as u32).clamp(1, MAX_CURSOR_IMAGE_DIM);
-    let mut scaled = vec![0u8; (dst_w * dst_h * 4) as usize];
-    for dy in 0..dst_h {
-        let sy = ((dy as u64 * height as u64) / dst_h as u64).min(height.saturating_sub(1) as u64)
-            as u32;
-        for dx in 0..dst_w {
-            let sx = ((dx as u64 * width as u64) / dst_w as u64)
-                .min(width.saturating_sub(1) as u64) as u32;
-            let src_idx = ((sy * width + sx) * 4) as usize;
-            let dst_idx = ((dy * dst_w + dx) * 4) as usize;
-            scaled[dst_idx..dst_idx + 4].copy_from_slice(&rgba[src_idx..src_idx + 4]);
-        }
-    }
-    let scaled_hx = ((hot_x as f64 * scale).round() as u32).min(dst_w.saturating_sub(1));
-    let scaled_hy = ((hot_y as f64 * scale).round() as u32).min(dst_h.saturating_sub(1));
-    (dst_w, dst_h, scaled_hx, scaled_hy, scaled)
-}
-
-fn encode_cursor_png_with_hash(
-    width: u32,
-    height: u32,
-    hot_x: u32,
-    hot_y: u32,
-    rgba: &[u8],
-) -> Result<CursorImagePayload, String> {
-    use base64::Engine as _;
-    use sha2::{Digest, Sha256};
-
-    if width == 0 || height == 0 || rgba.len() != (width as usize * height as usize * 4) {
-        return Err("Invalid cursor RGBA dimensions".to_string());
-    }
-    let mut png_bytes = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut png_bytes, width, height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::Fast);
-        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-        writer
-            .write_image_data(rgba)
-            .map_err(|e| e.to_string())?;
-    }
-    let mut hasher = Sha256::new();
-    hasher.update(format!("{width}:{height}:{hot_x}:{hot_y}:").as_bytes());
-    hasher.update(&png_bytes);
-    let digest = hasher.finalize();
-    let image_id = digest[..8]
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
-    let png_base64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
-    Ok(CursorImagePayload {
-        image_id,
-        width,
-        height,
-        hot_x,
-        hot_y,
-        png_base64,
-    })
-}
-
-#[cfg(windows)]
-fn map_hcursor_to_shape(h: windows::Win32::UI::WindowsAndMessaging::HCURSOR) -> String {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        LoadCursorW, IDC_APPSTARTING, IDC_ARROW, IDC_CROSS, IDC_HAND, IDC_IBEAM, IDC_NO,
-        IDC_SIZEALL, IDC_SIZENESW, IDC_SIZENS, IDC_SIZENWSE, IDC_SIZEWE, IDC_WAIT,
-    };
-    let matches = |id| unsafe { LoadCursorW(None, id).map(|c| c == h).unwrap_or(false) };
-    if matches(IDC_IBEAM) {
-        "text".to_string()
-    } else if matches(IDC_HAND) {
-        "pointer".to_string()
-    } else if matches(IDC_WAIT) {
-        "wait".to_string()
-    } else if matches(IDC_APPSTARTING) {
-        "progress".to_string()
-    } else if matches(IDC_CROSS) {
-        "crosshair".to_string()
-    } else if matches(IDC_SIZEWE) {
-        "ew-resize".to_string()
-    } else if matches(IDC_SIZENS) {
-        "ns-resize".to_string()
-    } else if matches(IDC_SIZENWSE) {
-        "nwse-resize".to_string()
-    } else if matches(IDC_SIZENESW) {
-        "nesw-resize".to_string()
-    } else if matches(IDC_SIZEALL) {
-        "move".to_string()
-    } else if matches(IDC_NO) {
-        "not-allowed".to_string()
-    } else if matches(IDC_ARROW) {
-        "default".to_string()
-    } else {
-        "default".to_string()
-    }
-}
-
-#[cfg(windows)]
-fn read_cursor_info_win32() -> Option<(bool, isize, String)> {
-    use windows::Win32::UI::WindowsAndMessaging::{GetCursorInfo, CURSORINFO, CURSOR_SHOWING};
-    let mut ci = CURSORINFO {
-        cbSize: std::mem::size_of::<CURSORINFO>() as u32,
-        ..Default::default()
-    };
-    unsafe {
-        if GetCursorInfo(&mut ci).is_err() {
-            return None;
-        }
-        let showing = (ci.flags.0 & CURSOR_SHOWING.0) != 0;
-        let shape = if showing {
-            map_hcursor_to_shape(ci.hCursor)
-        } else {
-            "default".to_string()
-        };
-        Some((showing, ci.hCursor.0 as isize, shape))
-    }
-}
-
-#[cfg(windows)]
-fn read_cursor_shape() -> String {
-    read_cursor_info_win32()
-        .map(|(_, _, shape)| shape)
-        .unwrap_or_else(|| "default".to_string())
-}
-
-/// Reconstructs straight RGBA from two 32bpp DIBs where `DrawIconEx` drew onto
-/// all-black `(0,0,0)` vs all-white `(255,255,255)` backgrounds, recovering
-/// exact partial alpha, opaque black mask pixels (where GDI leaves alpha=0),
-/// and monochrome XOR inversion.
-fn rgba_from_dual_dib_bgra(width: u32, height: u32, black_bgra: &[u8], white_bgra: &[u8]) -> Vec<u8> {
-    let pixel_count = (width as usize).saturating_mul(height as usize);
-    let mut rgba = vec![0u8; pixel_count * 4];
-    if black_bgra.len() < pixel_count * 4 || white_bgra.len() < pixel_count * 4 {
-        return rgba;
-    }
-    for i in 0..pixel_count {
-        let idx = i * 4;
-        let bb = black_bgra[idx];
-        let bg = black_bgra[idx + 1];
-        let br = black_bgra[idx + 2];
-        let wb = white_bgra[idx];
-        let wg = white_bgra[idx + 1];
-        let wr = white_bgra[idx + 2];
-
-        // On an inverted XOR pixel, white-bg output is darker than black-bg output.
-        if wr < br && wg < bg && wb < bb && (br - wr) > 128 {
-            rgba[idx] = 28;
-            rgba[idx + 1] = 28;
-            rgba[idx + 2] = 28;
-            rgba[idx + 3] = 220;
-            continue;
-        }
-
-        let diff_r = i32::from(wr) - i32::from(br);
-        let diff_g = i32::from(wg) - i32::from(bg);
-        let diff_b = i32::from(wb) - i32::from(bb);
-        let alpha_i = (255 - ((diff_r + diff_g + diff_b) / 3)).clamp(0, 255);
-        let a = alpha_i as u8;
-        if a == 0 {
-            continue;
-        }
-        let unpremul = |c: u8| -> u8 {
-            if a == 255 {
-                c
-            } else {
-                ((u16::from(c) * 255 + u16::from(a) / 2) / u16::from(a)).min(255) as u8
-            }
-        };
-        rgba[idx] = unpremul(br);
-        rgba[idx + 1] = unpremul(bg);
-        rgba[idx + 2] = unpremul(bb);
-        rgba[idx + 3] = a;
-    }
-    rgba
-}
-
-#[cfg(windows)]
-fn capture_hcursor_frames_win32(hcursor_raw: isize) -> Option<Vec<CursorImagePayload>> {
-    use std::ffi::c_void;
-    use windows::Win32::Graphics::Gdi::{
-        CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, GetDIBits,
-        GetObjectW, ReleaseDC, SelectObject, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-        DIB_RGB_COLORS, HBITMAP, HBRUSH, HDC, HGDIOBJ,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CopyIcon, DestroyIcon, DrawIconEx, GetIconInfo, GetSystemMetrics, DI_NORMAL, HICON,
-        ICONINFO, SM_CXCURSOR, SM_CYCURSOR,
-    };
-
-    if hcursor_raw == 0 {
-        return None;
-    }
-
-    struct OwnedIcon(HICON);
-    impl Drop for OwnedIcon {
-        fn drop(&mut self) {
-            if !self.0.is_invalid() {
-                unsafe {
-                    let _ = DestroyIcon(self.0);
-                }
-            }
-        }
-    }
-    struct IconBitmaps(ICONINFO);
-    impl Drop for IconBitmaps {
-        fn drop(&mut self) {
-            unsafe {
-                if !self.0.hbmColor.is_invalid() {
-                    let _ = DeleteObject(HGDIOBJ(self.0.hbmColor.0));
-                }
-                if !self.0.hbmMask.is_invalid() {
-                    let _ = DeleteObject(HGDIOBJ(self.0.hbmMask.0));
-                }
-            }
-        }
-    }
-    struct ScreenDc(HDC);
-    impl Drop for ScreenDc {
-        fn drop(&mut self) {
-            if !self.0.is_invalid() {
-                unsafe {
-                    let _ = ReleaseDC(None, self.0);
-                }
-            }
-        }
-    }
-    struct OwnedDc(HDC);
-    impl Drop for OwnedDc {
-        fn drop(&mut self) {
-            if !self.0.is_invalid() {
-                unsafe {
-                    let _ = DeleteDC(self.0);
-                }
-            }
-        }
-    }
-    struct OwnedBitmap(HBITMAP);
-    impl Drop for OwnedBitmap {
-        fn drop(&mut self) {
-            if !self.0.is_invalid() {
-                unsafe {
-                    let _ = DeleteObject(HGDIOBJ(self.0.0));
-                }
-            }
-        }
-    }
-
-    unsafe {
-        let orig = HICON(hcursor_raw as *mut c_void);
-        let mut raw_info = ICONINFO::default();
-        let copied = CopyIcon(orig).ok().map(OwnedIcon);
-        let info_handle = if GetIconInfo(orig, &mut raw_info).is_ok() {
-            Some(orig)
-        } else if let Some(ref copy) = copied {
-            if GetIconInfo(copy.0, &mut raw_info).is_ok() {
-                Some(copy.0)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        let _ = info_handle?;
-        let guard = IconBitmaps(raw_info);
-        let has_color = !guard.0.hbmColor.is_invalid();
-        let target_bm: HBITMAP = if has_color {
-            guard.0.hbmColor
-        } else {
-            guard.0.hbmMask
-        };
-        let (raw_w, height) = if !target_bm.is_invalid() {
-            let mut bm = BITMAP::default();
-            if GetObjectW(
-                HGDIOBJ(target_bm.0),
-                std::mem::size_of::<BITMAP>() as i32,
-                Some(&mut bm as *mut BITMAP as *mut c_void),
-            ) != 0
-            {
-                let w = bm.bmWidth.max(0) as u32;
-                let h = bm.bmHeight.unsigned_abs();
-                let logical_h = if has_color { h } else { h / 2 };
-                (w, logical_h)
-            } else {
-                (0, 0)
-            }
-        } else {
-            (0, 0)
-        };
-        let (raw_w, height) = if raw_w == 0 || height == 0 || raw_w > 512 || height > 512 {
-            let cw = GetSystemMetrics(SM_CXCURSOR).clamp(16, 128) as u32;
-            let ch = GetSystemMetrics(SM_CYCURSOR).clamp(16, 128) as u32;
-            (cw, ch)
-        } else {
-            (raw_w, height)
-        };
-
-        let screen_dc = ScreenDc(GetDC(None));
-        if screen_dc.0.is_invalid() {
-            return None;
-        }
-        let mem_dc = OwnedDc(CreateCompatibleDC(screen_dc.0));
-        if mem_dc.0.is_invalid() {
-            return None;
-        }
-
-        let create_dib = |bits_ptr: *mut *mut c_void| -> Option<OwnedBitmap> {
-            let mut bmi = BITMAPINFO::default();
-            bmi.bmiHeader = BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: raw_w as i32,
-                biHeight: -(height as i32),
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            };
-            let hbm = CreateDIBSection(screen_dc.0, &bmi, DIB_RGB_COLORS, bits_ptr, None, 0).ok()?;
-            if hbm.is_invalid() || (*bits_ptr).is_null() {
-                if !hbm.is_invalid() {
-                    let _ = DeleteObject(HGDIOBJ(hbm.0));
-                }
-                return None;
-            }
-            Some(OwnedBitmap(hbm))
-        };
-
-        let byte_len = (raw_w as usize) * (height as usize) * 4;
-        let mut black_ptr: *mut c_void = std::ptr::null_mut();
-        let mut white_ptr: *mut c_void = std::ptr::null_mut();
-        let dib_pair = create_dib(&mut black_ptr).zip(create_dib(&mut white_ptr));
-
-        if let Some((black_bm, white_bm)) = dib_pair {
-            let mut frames = Vec::new();
-            let draw_step = |step: u32| -> Option<CursorImagePayload> {
-                std::ptr::write_bytes(black_ptr.cast::<u8>(), 0x00, byte_len);
-                let old_black = SelectObject(mem_dc.0, HGDIOBJ(black_bm.0 .0));
-                let ok_black = DrawIconEx(
-                    mem_dc.0,
-                    0,
-                    0,
-                    orig,
-                    raw_w as i32,
-                    height as i32,
-                    step,
-                    HBRUSH::default(),
-                    DI_NORMAL,
-                )
-                .is_ok();
-                SelectObject(mem_dc.0, old_black);
-                if !ok_black {
-                    return None;
-                }
-
-                std::ptr::write_bytes(white_ptr.cast::<u8>(), 0xFF, byte_len);
-                let old_white = SelectObject(mem_dc.0, HGDIOBJ(white_bm.0 .0));
-                let ok_white = DrawIconEx(
-                    mem_dc.0,
-                    0,
-                    0,
-                    orig,
-                    raw_w as i32,
-                    height as i32,
-                    step,
-                    HBRUSH::default(),
-                    DI_NORMAL,
-                )
-                .is_ok();
-                SelectObject(mem_dc.0, old_white);
-                if !ok_white {
-                    return None;
-                }
-
-                let black_slice = std::slice::from_raw_parts(black_ptr.cast::<u8>(), byte_len);
-                let white_slice = std::slice::from_raw_parts(white_ptr.cast::<u8>(), byte_len);
-                let rgba = rgba_from_dual_dib_bgra(raw_w, height, black_slice, white_slice);
-                let (final_w, final_h, hot_x, hot_y, final_rgba) = clamp_cursor_bitmap(
-                    raw_w,
-                    height,
-                    guard.0.xHotspot,
-                    guard.0.yHotspot,
-                    rgba,
-                );
-                encode_cursor_png_with_hash(final_w, final_h, hot_x, hot_y, &final_rgba).ok()
-            };
-
-            if let Some(frame0) = draw_step(0) {
-                let first_id = frame0.image_id.clone();
-                frames.push(frame0);
-                let mut distinct_seen = false;
-                for step in 1..MAX_CURSOR_ANIM_FRAMES {
-                    let Some(frame) = draw_step(step) else {
-                        break;
-                    };
-                    if frame.image_id != first_id {
-                        distinct_seen = true;
-                    } else if !distinct_seen && step >= 3 {
-                        // Static cursors ignore `istepIfAniCur` in DrawIconEx and repeat frame 0 identically.
-                        break;
-                    }
-                    frames.push(frame);
-                }
-                if !distinct_seen {
-                    frames.truncate(1);
-                }
-                if !frames.is_empty() {
-                    return Some(frames);
-                }
-            }
-        }
-
-        // Fallback to single static GetIconInfo DIB extraction if DrawIconEx fails.
-        if target_bm.is_invalid() {
-            return None;
-        }
-        let read_bgra = |hbm: HBITMAP, w: u32, h: u32| -> Option<Vec<u8>> {
-            let mut bmi = BITMAPINFO::default();
-            bmi.bmiHeader = BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w as i32,
-                biHeight: -(h as i32),
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            };
-            let mut buf = vec![0u8; (w as usize) * (h as usize) * 4];
-            let lines = GetDIBits(
-                screen_dc.0,
-                hbm,
-                0,
-                h,
-                Some(buf.as_mut_ptr() as *mut c_void),
-                &mut bmi,
-                DIB_RGB_COLORS,
-            );
-            if lines <= 0 {
-                None
-            } else {
-                Some(buf)
-            }
-        };
-
-        let rgba = if has_color {
-            let color = read_bgra(guard.0.hbmColor, raw_w, height)?;
-            let mask = if !guard.0.hbmMask.is_invalid() {
-                read_bgra(guard.0.hbmMask, raw_w, height)
-            } else {
-                None
-            };
-            rgba_from_color_and_mask(raw_w, height, &color, mask.as_deref())
-        } else {
-            let mask = read_bgra(guard.0.hbmMask, raw_w, height * 2)?;
-            rgba_from_monochrome_mask(raw_w, height, &mask)
-        };
-
-        let (final_w, final_h, hot_x, hot_y, final_rgba) = clamp_cursor_bitmap(
-            raw_w,
-            height,
-            guard.0.xHotspot,
-            guard.0.yHotspot,
-            rgba,
-        );
-        encode_cursor_png_with_hash(final_w, final_h, hot_x, hot_y, &final_rgba)
-            .ok()
-            .map(|frame| vec![frame])
-    }
-}
 
 #[cfg(windows)]
 fn is_foreground_elevated_win32() -> bool {
@@ -1207,8 +492,7 @@ fn make_unicode_inputs(
     down: bool,
 ) -> Vec<windows::Win32::UI::Input::KeyboardAndMouse::INPUT> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
-        VIRTUAL_KEY,
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY,
     };
     let flags = if down {
         KEYEVENTF_UNICODE
@@ -1237,8 +521,7 @@ fn make_unicode_units_inputs(
     down: bool,
 ) -> Vec<windows::Win32::UI::Input::KeyboardAndMouse::INPUT> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
-        VIRTUAL_KEY,
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY,
     };
     let flags = if down {
         KEYEVENTF_UNICODE
@@ -1385,8 +668,7 @@ fn normalized_to_virtual_desktop_cached(
         GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
         SM_YVIRTUALSCREEN,
     };
-    if !x.is_finite() || !y.is_finite() || !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y)
-    {
+    if !x.is_finite() || !y.is_finite() || !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
         return None;
     }
     let sid = session_id?;
@@ -1651,8 +933,7 @@ unsafe extern "system" fn host_priority_keyboard_proc(
         let msg = wparam.0 as u32;
         if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
             let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-            if (kb.flags.0 & (LLKHF_INJECTED.0 | 0x02)) == 0
-                && kb.dwExtraInfo != P2SHARER_INPUT_TAG
+            if (kb.flags.0 & (LLKHF_INJECTED.0 | 0x02)) == 0 && kb.dwExtraInfo != P2SHARER_INPUT_TAG
             {
                 HOST_HARDWARE_INPUT_MS.store(now_ms(), Ordering::Release);
             }
@@ -1692,7 +973,8 @@ fn start_host_priority_hooks() {
         HOST_PRIORITY_HOOK_ACTIVE.store(stay_alive, Ordering::Release);
         let _ = ready_tx.send((tid, stay_alive));
         if stay_alive {
-            while !thread_stop.load(Ordering::Acquire) && GetMessageW(&mut msg, None, 0, 0).as_bool()
+            while !thread_stop.load(Ordering::Acquire)
+                && GetMessageW(&mut msg, None, 0, 0).as_bool()
             {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -1859,7 +1141,10 @@ fn is_mouse_locked_win32(
         if cw > 0 && ch > 0 && cw <= 32 && ch <= 32 {
             return true;
         }
-        if !cursor_showing && cw > 0 && ch > 0 && (cw + 4 < virt_w.min(src_w) || ch + 4 < virt_h.min(src_h))
+        if !cursor_showing
+            && cw > 0
+            && ch > 0
+            && (cw + 4 < virt_w.min(src_w) || ch + 4 < virt_h.min(src_h))
         {
             return true;
         }
@@ -1916,10 +1201,13 @@ fn sample_cursor_and_image_locked(
             state.cached_cursor_frame_idx = 0;
             state.last_cursor_capture_ms = now;
             capture_handle = Some(cursor_handle);
-        } else if state.cached_cursor_handle == cursor_handle && state.cached_cursor_frames.len() > 1 {
+        } else if state.cached_cursor_handle == cursor_handle
+            && state.cached_cursor_frames.len() > 1
+        {
             if now.saturating_sub(state.last_cursor_anim_ms) >= CURSOR_ANIM_FRAME_MS {
                 state.last_cursor_anim_ms = now;
-                let next_idx = (state.cached_cursor_frame_idx + 1) % state.cached_cursor_frames.len();
+                let next_idx =
+                    (state.cached_cursor_frame_idx + 1) % state.cached_cursor_frames.len();
                 state.cached_cursor_frame_idx = next_idx;
                 let frame = state.cached_cursor_frames[next_idx].clone();
                 let id = frame.image_id.clone();
@@ -2049,7 +1337,9 @@ pub fn set_remote_control_host_priority_enabled(
     {
         if !enabled {
             let (shape, elevation_blocked) = {
-                let mut state = HOST_STATE.lock().map_err(|_| "Remote control lock poisoned")?;
+                let mut state = HOST_STATE
+                    .lock()
+                    .map_err(|_| "Remote control lock poisoned")?;
                 state.host_paused_until = 0;
                 state.was_host_paused = false;
                 state.last_hw_input_ms = HOST_HARDWARE_INPUT_MS.load(Ordering::Acquire);
@@ -2096,7 +1386,9 @@ pub fn set_remote_control_active(
         }
         let mut should_spawn = false;
         {
-            let mut state = HOST_STATE.lock().map_err(|_| "Remote control lock poisoned")?;
+            let mut state = HOST_STATE
+                .lock()
+                .map_err(|_| "Remote control lock poisoned")?;
             state.active = active;
             if active {
                 state.last_self_input_tick = read_last_input_tick();
@@ -2159,7 +1451,14 @@ pub fn set_remote_control_active(
                 let mut last_cursor_emit_ms: u64 = 0;
                 loop {
                     std::thread::sleep(std::time::Duration::from_millis(MONITOR_INTERVAL_MS));
-                    let (still_active, paused, elevation_blocked, priority_enabled, shape, sync_and_image) = {
+                    let (
+                        still_active,
+                        paused,
+                        elevation_blocked,
+                        priority_enabled,
+                        shape,
+                        sync_and_image,
+                    ) = {
                         let Ok(mut state) = HOST_STATE.lock() else {
                             break;
                         };
@@ -2197,7 +1496,9 @@ pub fn set_remote_control_active(
                             },
                         );
                     }
-                    if let Some((mut sync_payload, capture_handle, deferred_frame_emit)) = sync_and_image {
+                    if let Some((mut sync_payload, capture_handle, deferred_frame_emit)) =
+                        sync_and_image
+                    {
                         // Capture HCURSOR outside HOST_STATE lock so SendInput never blocks on GDI/PNG/SHA256.
                         let new_image = if let Some(handle) = capture_handle {
                             capture_hcursor_frames_win32(handle).and_then(|frames| {
@@ -2217,11 +1518,7 @@ pub fn set_remote_control_active(
                         if changed || now.saturating_sub(last_cursor_emit_ms) >= 450 {
                             prev_cursor_sync = Some(sync_payload.clone());
                             last_cursor_emit_ms = now;
-                            let _ = app.emit_to(
-                                "main",
-                                "remote-control-cursor-sync",
-                                sync_payload,
-                            );
+                            let _ = app.emit_to("main", "remote-control-cursor-sync", sync_payload);
                         }
                     }
                 }
@@ -2396,14 +1693,11 @@ fn apply_input_locked(
                 moved_cursor = input_sent;
             }
         }
-        RemoteInputEvent::MouseButton {
-            button,
-            down,
-            x,
-            y,
-        } => {
+        RemoteInputEvent::MouseButton { button, down, x, y } => {
             let abs = match (x, y) {
-                (Some(nx), Some(ny)) => normalized_to_virtual_desktop_cached(state, session_id, nx, ny),
+                (Some(nx), Some(ny)) => {
+                    normalized_to_virtual_desktop_cached(state, session_id, nx, ny)
+                }
                 _ => None,
             };
             if let Some(input) = make_mouse_button_input(&button, down, abs) {
@@ -2566,7 +1860,9 @@ fn apply_input_locked(
                         .held_unicode
                         .insert((controller_id.to_string(), code), units);
                 } else if !down {
-                    state.held_unicode.remove(&(controller_id.to_string(), code));
+                    state
+                        .held_unicode
+                        .remove(&(controller_id.to_string(), code));
                 }
             } else if let Some((resolved_vk, ext)) = vk
                 .filter(|&v| v > 0 && v <= 0xFE)
@@ -2654,169 +1950,6 @@ fn apply_input_locked(
     }
 }
 
-/// Decodes the `RC\x01` binary remote-control frame emitted by `encodeRemoteControlBinaryInput`.
-pub fn decode_binary_input_frame(frame: &[u8]) -> Option<(String, u32, RemoteInputEvent)> {
-    if frame.len() < 9 || frame[0] != 0x52 || frame[1] != 0x43 || frame[2] != 0x01 {
-        return None;
-    }
-    let op = frame[3];
-    let media_len = usize::from(frame[4]);
-    if media_len == 0 || media_len > 64 || 9 + media_len > frame.len() {
-        return None;
-    }
-    let media_id = std::str::from_utf8(&frame[5..5 + media_len]).ok()?;
-    if !media_id
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b':'))
-    {
-        return None;
-    }
-    let seq = u32::from_be_bytes(frame[5 + media_len..9 + media_len].try_into().ok()?);
-    let rest = &frame[9 + media_len..];
-    let read_f32 = |slice: &[u8]| -> Option<f64> {
-        let value = f64::from(f32::from_be_bytes(slice.try_into().ok()?));
-        value.is_finite().then_some(value)
-    };
-    let read_coord = |slice: &[u8]| -> Option<f64> {
-        read_f32(slice).map(|v| v.clamp(0.0, 1.0))
-    };
-
-    let event = match op {
-        1 => {
-            if rest.len() != 8 {
-                return None;
-            }
-            RemoteInputEvent::MouseMove {
-                x: read_coord(&rest[0..4])?,
-                y: read_coord(&rest[4..8])?,
-            }
-        }
-        7 => {
-            if rest.len() != 8 {
-                return None;
-            }
-            RemoteInputEvent::MouseDelta {
-                dx: i32::from_be_bytes(rest[0..4].try_into().ok()?),
-                dy: i32::from_be_bytes(rest[4..8].try_into().ok()?),
-            }
-        }
-        2 => {
-            if rest.len() < 2 {
-                return None;
-            }
-            let button = match rest[0] {
-                0 => "left",
-                1 => "right",
-                2 => "middle",
-                3 => "x1",
-                4 => "x2",
-                _ => return None,
-            }
-            .to_string();
-            let flags = rest[1];
-            let down = (flags & 1) != 0;
-            let has_coords = (flags & 2) != 0;
-            let (x, y) = if has_coords {
-                if rest.len() != 10 {
-                    return None;
-                }
-                (Some(read_coord(&rest[2..6])?), Some(read_coord(&rest[6..10])?))
-            } else {
-                if rest.len() != 2 {
-                    return None;
-                }
-                (None, None)
-            };
-            RemoteInputEvent::MouseButton {
-                button,
-                down,
-                x,
-                y,
-            }
-        }
-        3 => {
-            if rest.len() < 9 {
-                return None;
-            }
-            let delta_x = read_f32(&rest[0..4])?;
-            let delta_y = read_f32(&rest[4..8])?;
-            let has_coords = rest[8] == 1;
-            let (x, y) = if has_coords {
-                if rest.len() != 17 {
-                    return None;
-                }
-                (Some(read_coord(&rest[9..13])?), Some(read_coord(&rest[13..17])?))
-            } else {
-                if rest.len() != 9 {
-                    return None;
-                }
-                (None, None)
-            };
-            RemoteInputEvent::MouseWheel {
-                delta_x,
-                delta_y,
-                x,
-                y,
-            }
-        }
-        4 => {
-            if rest.len() < 4 {
-                return None;
-            }
-            let flags = rest[0];
-            let vk_byte = rest[1];
-            let code_len = usize::from(rest[2]);
-            let key_len = usize::from(rest[3]);
-            if code_len > 64 || key_len > 64 || rest.len() != 4 + code_len + key_len {
-                return None;
-            }
-            let code = std::str::from_utf8(&rest[4..4 + code_len]).ok()?.to_string();
-            let key = std::str::from_utf8(&rest[4 + code_len..4 + code_len + key_len])
-                .ok()?
-                .to_string();
-            RemoteInputEvent::Key {
-                code,
-                key,
-                down: (flags & 1) != 0,
-                repeat: Some((flags & 2) != 0),
-                ctrl_key: Some((flags & 4) != 0),
-                alt_key: Some((flags & 8) != 0),
-                meta_key: Some((flags & 16) != 0),
-                vk: ((flags & 32) != 0).then_some(u16::from(vk_byte)),
-            }
-        }
-        5 => {
-            if !rest.is_empty() {
-                return None;
-            }
-            RemoteInputEvent::ReleaseAll
-        }
-        8 => {
-            if rest.len() != 13 {
-                return None;
-            }
-            RemoteInputEvent::GamepadState {
-                pad_index: rest[0],
-                buttons: u16::from_be_bytes(rest[1..3].try_into().ok()?),
-                left_trigger: rest[3],
-                right_trigger: rest[4],
-                thumb_lx: i16::from_be_bytes(rest[5..7].try_into().ok()?),
-                thumb_ly: i16::from_be_bytes(rest[7..9].try_into().ok()?),
-                thumb_rx: i16::from_be_bytes(rest[9..11].try_into().ok()?),
-                thumb_ry: i16::from_be_bytes(rest[11..13].try_into().ok()?),
-            }
-        }
-        9 => {
-            if rest.len() != 1 {
-                return None;
-            }
-            RemoteInputEvent::GamepadDisconnect { pad_index: rest[0] }
-        }
-        _ => return None,
-    };
-    Some((media_id.to_string(), seq, event))
-}
-
 #[tauri::command]
 pub fn set_remote_control_native_peer(
     window: tauri::WebviewWindow,
@@ -2836,7 +1969,9 @@ pub fn set_remote_control_native_peer(
     }
     let gamepad_allowed = gamepad_enabled.unwrap_or(true);
     {
-        let mut state = HOST_STATE.lock().map_err(|_| "Remote control lock poisoned")?;
+        let mut state = HOST_STATE
+            .lock()
+            .map_err(|_| "Remote control lock poisoned")?;
         if authorized && !media_id.is_empty() {
             state.authorized_native_peers.insert(
                 (peer_id.clone(), media_id.clone()),
@@ -2964,7 +2099,9 @@ pub fn apply_remote_control_input(
     }
     #[cfg(windows)]
     {
-        let mut state = HOST_STATE.lock().map_err(|_| "Remote control lock poisoned")?;
+        let mut state = HOST_STATE
+            .lock()
+            .map_err(|_| "Remote control lock poisoned")?;
         if !state.active {
             return Ok(ApplyInputResult {
                 accepted: false,
@@ -3000,7 +2137,9 @@ pub fn release_remote_control_inputs(
     }
     #[cfg(windows)]
     {
-        let mut state = HOST_STATE.lock().map_err(|_| "Remote control lock poisoned")?;
+        let mut state = HOST_STATE
+            .lock()
+            .map_err(|_| "Remote control lock poisoned")?;
         if let Some(id) = controller_id {
             release_controller_locked(&mut state, &id);
         } else {
@@ -3052,9 +2191,7 @@ unsafe extern "system" fn immersive_keyboard_proc(
             || (IMMERSIVE_HOVER_ARMED.load(Ordering::Acquire)
                 && is_cursor_over_window_or_descendant(target));
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-        if (kb.flags.0 & (LLKHF_INJECTED.0 | 0x02)) == 0
-            && kb.dwExtraInfo != P2SHARER_INPUT_TAG
-        {
+        if (kb.flags.0 & (LLKHF_INJECTED.0 | 0x02)) == 0 && kb.dwExtraInfo != P2SHARER_INPUT_TAG {
             let vk = kb.vkCode as u16;
             let msg = wparam.0 as u32;
             let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
@@ -3094,7 +2231,11 @@ unsafe extern "system" fn immersive_keyboard_proc(
                     IMMERSIVE_HELD_MASK.fetch_and(!CTRL_MOD_BIT, Ordering::AcqRel);
                     if let Ok(guard) = IMMERSIVE_TX.try_lock() {
                         if let Some((_, tx)) = guard.as_ref() {
-                            let code_name = if vk == 0xA3 { "ControlRight" } else { "ControlLeft" };
+                            let code_name = if vk == 0xA3 {
+                                "ControlRight"
+                            } else {
+                                "ControlLeft"
+                            };
                             let _ = tx.try_send(ImmersiveKeyPayload {
                                 vk,
                                 code: code_name.to_string(),
@@ -3204,7 +2345,9 @@ pub fn set_remote_control_immersive(
         IMMERSIVE_HOVER_ARMED.store(enabled && hover_active.unwrap_or(false), Ordering::Release);
 
         if enabled {
-            let thread_alive = hook_guard.as_ref().is_some_and(|handle| !handle.join.is_finished());
+            let thread_alive = hook_guard
+                .as_ref()
+                .is_some_and(|handle| !handle.join.is_finished());
             let sender_ready = IMMERSIVE_TX.lock().ok().is_some_and(|tx| tx.is_some());
             if thread_alive && sender_ready {
                 IMMERSIVE_ENABLED.store(true, Ordering::Release);
@@ -3240,12 +2383,8 @@ pub fn set_remote_control_immersive(
                 let tid = GetCurrentThreadId();
                 let mut msg = MSG::default();
                 let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
-                let hook = SetWindowsHookExW(
-                    WH_KEYBOARD_LL,
-                    Some(immersive_keyboard_proc),
-                    None,
-                    0,
-                );
+                let hook =
+                    SetWindowsHookExW(WH_KEYBOARD_LL, Some(immersive_keyboard_proc), None, 0);
                 let stay_alive = hook.is_ok() && !thread_stop.load(Ordering::Acquire);
                 let _ = ready_tx.send((tid, stay_alive));
                 if let Ok(h) = hook {
@@ -3260,7 +2399,10 @@ pub fn set_remote_control_immersive(
                     let _ = UnhookWindowsHookEx(h);
                 }
                 if let Ok(mut tx_guard) = IMMERSIVE_TX.lock() {
-                    if tx_guard.as_ref().is_some_and(|(current_gen, _)| *current_gen == gen) {
+                    if tx_guard
+                        .as_ref()
+                        .is_some_and(|(current_gen, _)| *current_gen == gen)
+                    {
                         *tx_guard = None;
                     }
                 }
@@ -3425,7 +2567,10 @@ unsafe extern "system" fn raw_mouse_wnd_proc(
                                 p
                             });
                             if let Some((px, py)) = prev {
-                                ((mouse.lLastX - px).clamp(-4096, 4096), (mouse.lLastY - py).clamp(-4096, 4096))
+                                (
+                                    (mouse.lLastX - px).clamp(-4096, 4096),
+                                    (mouse.lLastY - py).clamp(-4096, 4096),
+                                )
                             } else {
                                 (0, 0)
                             }
@@ -3455,7 +2600,11 @@ fn flush_raw_mouse_deltas(app: &AppHandle, label: &str) -> bool {
     if dx == 0 && dy == 0 {
         return false;
     }
-    let _ = app.emit_to(label, "remote-control-raw-delta", RawMouseDeltaPayload { dx, dy });
+    let _ = app.emit_to(
+        label,
+        "remote-control-raw-delta",
+        RawMouseDeltaPayload { dx, dy },
+    );
     true
 }
 
@@ -3500,8 +2649,8 @@ pub fn set_remote_control_mouse_lock(
         use windows::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DestroyWindow, DispatchMessageW, GetClipCursor,
             MsgWaitForMultipleObjectsEx, PeekMessageW, RegisterClassW, TranslateMessage,
-            HWND_MESSAGE, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WM_QUIT, WNDCLASSW,
-            WINDOW_EX_STYLE, WINDOW_STYLE,
+            HWND_MESSAGE, MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WINDOW_EX_STYLE,
+            WINDOW_STYLE, WM_QUIT, WNDCLASSW,
         };
 
         if !enabled {
@@ -3602,7 +2751,9 @@ pub fn set_remote_control_mouse_lock(
                 dwFlags: RIDEV_INPUTSINK,
                 hwndTarget: msg_hwnd,
             };
-            if let Err(err) = RegisterRawInputDevices(&[rid], std::mem::size_of::<RAWINPUTDEVICE>() as u32) {
+            if let Err(err) =
+                RegisterRawInputDevices(&[rid], std::mem::size_of::<RAWINPUTDEVICE>() as u32)
+            {
                 let _ = DestroyWindow(msg_hwnd);
                 let _ = ready_tx.send(Err(err.to_string()));
                 return;
@@ -3626,12 +2777,15 @@ pub fn set_remote_control_mouse_lock(
                     let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }
-                if got_quit || stop_thread.load(Ordering::Acquire) || !RAW_LOCK_ACTIVE.load(Ordering::Acquire) {
+                if got_quit
+                    || stop_thread.load(Ordering::Acquire)
+                    || !RAW_LOCK_ACTIVE.load(Ordering::Acquire)
+                {
                     break;
                 }
 
-                let has_pending =
-                    RAW_LOCK_DX.load(Ordering::Acquire) != 0 || RAW_LOCK_DY.load(Ordering::Acquire) != 0;
+                let has_pending = RAW_LOCK_DX.load(Ordering::Acquire) != 0
+                    || RAW_LOCK_DY.load(Ordering::Acquire) != 0;
                 if has_pending && last_flush.elapsed().as_micros() >= RAW_DELTA_FLUSH_US {
                     if flush_raw_mouse_deltas(&app_handle, &target_label) {
                         last_flush = std::time::Instant::now();
@@ -3660,10 +2814,15 @@ pub fn set_remote_control_mouse_lock(
                     }
                 }
 
-                let pending_after =
-                    RAW_LOCK_DX.load(Ordering::Acquire) != 0 || RAW_LOCK_DY.load(Ordering::Acquire) != 0;
-                let wait_ms = if pending_after { 2 } else { RAW_CLIP_CHECK_MS as u32 };
-                let _ = MsgWaitForMultipleObjectsEx(None, wait_ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                let pending_after = RAW_LOCK_DX.load(Ordering::Acquire) != 0
+                    || RAW_LOCK_DY.load(Ordering::Acquire) != 0;
+                let wait_ms = if pending_after {
+                    2
+                } else {
+                    RAW_CLIP_CHECK_MS as u32
+                };
+                let _ =
+                    MsgWaitForMultipleObjectsEx(None, wait_ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             }
 
             let remove_rid = RAWINPUTDEVICE {
@@ -3776,7 +2935,6 @@ fn stop_immersive_hook() {
     }
 }
 
-
 #[tauri::command]
 pub async fn enable_remote_control_elevation(window: tauri::WebviewWindow) -> Result<bool, String> {
     if window.label() != "main" {
@@ -3879,8 +3037,8 @@ mod tests {
     fn cursor_bitmap_conversion_and_png_encoding_produce_stable_ids() {
         // 2x2 monochrome cursor: (black, white) on row 0; (transparent, inverted XOR) on row 1.
         let mono_bgra = vec![
-            0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 255, 255, 255, 0,
-            0, 0, 0, 0, 255, 255, 255, 0, 0, 0, 0, 0, 255, 255, 255, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 255, 255, 255, 0, 0, 0, 0, 0, 255, 255, 255,
+            0, 0, 0, 0, 0, 255, 255, 255, 0,
         ];
         let mono_rgba = rgba_from_monochrome_mask(2, 2, &mono_bgra);
         assert_eq!(&mono_rgba[0..4], &[0, 0, 0, 255]);
@@ -3902,7 +3060,8 @@ mod tests {
         assert_ne!(p1.image_id, p3.image_id);
         assert!(!p1.png_base64.is_empty());
 
-        let (sw, sh, hx, hy, scaled) = clamp_cursor_bitmap(256, 256, 64, 128, vec![255; 256 * 256 * 4]);
+        let (sw, sh, hx, hy, scaled) =
+            clamp_cursor_bitmap(256, 256, 64, 128, vec![255; 256 * 256 * 4]);
         assert_eq!((sw, sh, hx, hy), (128, 128, 32, 64));
         assert_eq!(scaled.len(), 128 * 128 * 4);
     }
@@ -4020,12 +3179,20 @@ mod tests {
         let mut state = HostControlState::default();
         assert!(state.elevated_controllers.is_empty());
 
-        state.elevated_controllers.insert("peer-a:screen-1".to_string());
-        state.elevated_controllers.insert("peer-a:screen-2".to_string());
-        state.elevated_controllers.insert("peer-b:screen-1".to_string());
+        state
+            .elevated_controllers
+            .insert("peer-a:screen-1".to_string());
+        state
+            .elevated_controllers
+            .insert("peer-a:screen-2".to_string());
+        state
+            .elevated_controllers
+            .insert("peer-b:screen-1".to_string());
 
         let prefix = "peer-a:".to_string();
-        state.elevated_controllers.retain(|cid| !cid.starts_with(&prefix));
+        state
+            .elevated_controllers
+            .retain(|cid| !cid.starts_with(&prefix));
         assert!(!state.elevated_controllers.contains("peer-a:screen-1"));
         assert!(!state.elevated_controllers.contains("peer-a:screen-2"));
         assert!(state.elevated_controllers.contains("peer-b:screen-1"));
