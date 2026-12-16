@@ -40,6 +40,17 @@ describe('Public repository hygiene', () => {
     assert.ok(inspectNetworkIdentifiers(privateHost).length);
     assert.deepEqual(inspectNetworkIdentifiers('wss://public:public@public.cloud.shiftr.io https://tauri.localhost'), []);
   });
+  it('skips only address findings inside the vendored ICE crate', () => {
+    const vendored = 'src-tauri/vendor/webrtc-ice/src/agent/agent_test.rs';
+    const addresses = `${[10, 12, 34, 56].join('.')} "${['fd00', 'abcd', '', '42'].join(':')}"`;
+    assert.deepEqual(inspect(vendored, addresses), []);
+    assert.equal(inspect('src-tauri/vendor/other/src/lib.rs', addresses).length, 2);
+    assert.equal(inspect('src-tauri/src/lib.rs', addresses).length, 2);
+    const credentialUrl = ['https:', '', ['user', ':', 'placeholder', '@', 'example.com'].join('')].join('/');
+    const privateHost = ['https:', '', ['server', 'internal'].join('.')].join('/');
+    const header = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ');
+    for (const text of [credentialUrl, privateHost, header]) assert.equal(inspect(vendored, text).length, 1);
+  });
   it('distinguishes compact SVG path coordinates from network identifiers', () => {
     const coordinates = [1, 4, 8, 7].join('.');
     const geometry = `<path fill="#fff" d="M0 0c1 2 ${coordinates} 0"/>`;

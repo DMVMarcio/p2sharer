@@ -5,6 +5,10 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const maxBytes = 5 * 1024 * 1024;
+// This vendored crate ships IP addresses in its published sources and tests.
+// Only address findings are skipped; credentials and private hosts still count.
+const vendoredAddressPrefix = 'src-tauri/vendor/webrtc-ice/src/';
+const addressFinding = /^literal non-loopback IP(?:v6)? address;/;
 
 export function inspectNetworkIdentifiers(text) {
   const findings = [];
@@ -64,7 +68,8 @@ export function inspectEntry(path, content) {
     const networkText = /\.svg$/i.test(path)
       ? text.replace(/(<path\b[^>]*?\sd\s*=\s*)(["'])[Mm][MmZzLlHhVvCcSsQqTtAaEe\d+.,\s-]*\2/g, '$1$2$2')
       : text;
-    findings.push(...inspectNetworkIdentifiers(networkText));
+    findings.push(...inspectNetworkIdentifiers(networkText)
+      .filter(finding => !path.startsWith(vendoredAddressPrefix) || !addressFinding.test(finding)));
     if (/-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/.test(text) ||
         /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{50,}|(?:AKIA|ASIA)[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{20,})\b/.test(text)) {
       findings.push('potential credential; revoke real credentials and review history');
