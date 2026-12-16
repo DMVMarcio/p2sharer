@@ -4807,7 +4807,7 @@ dependencies = [
 
 [[package]]
 name = "p2sharer"
-version = "1.8.10"
+version = "1.9.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",

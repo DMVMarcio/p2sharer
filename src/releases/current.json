@@ -1,5 +1,5 @@
 {
-  "version": "1.8.10",
+  "version": "1.9.0",
   "translations": {
     "en": [
       "**Your mouse stays yours.** After Ctrl+Shift+Q, or while Settings is open, remote control no longer grabs the mouse back — click the stream to resume.",
