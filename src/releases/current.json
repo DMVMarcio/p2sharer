@@ -28,7 +28,9 @@
       "**Room codes work for saved rooms.** Typing a short room code for a room you already saved now enters it instead of failing with an invite error.",
       "**A way out when the app freezes.** If P2Sharer stops responding, it now offers to restart or close, and saves what went wrong so we can hunt it down.",
       "**Clear message on a version clash.** If an older P2Sharer is still open, the new one tells you to close it instead of closing without a word.",
-      "**Big files without the wait.** Pick a huge file and attach it right away: checks run once, with progress, or skip them and whoever downloads gets a heads-up."
+      "**Big files without the wait.** Pick a huge file and attach it right away: checks run once, with progress, or skip them and whoever downloads gets a heads-up.",
+      "**File windows open on the first click.** Picking a banner, photo or chat attachment sometimes did nothing. Now the window shows up every time you ask.",
+      "**Fewer antivirus scares.** We dropped a public server, relay.damus.io, that some antivirus apps complained about. Rooms keep finding everyone without it."
     ],
     "pt-BR": [
       "**Boas-vindas mais diretas.** Suas salas, ações rápidas e uma nova busca ficam logo na cara assim que você abre o app.",
@@ -57,7 +59,9 @@
       "**Código de sala salva funciona.** Digitar o código curto de uma sala que você já salvou agora entra nela, sem erro de convite.",
       "**Uma saída quando o app trava.** Se o P2Sharer parar de responder, ele oferece reiniciar ou fechar e salva o que aconteceu, para a gente caçar o culpado.",
       "**Aviso claro entre versões.** Se uma versão antiga do P2Sharer estiver aberta, a nova pede para fechá-la em vez de sumir sem explicação.",
-      "**Arquivo gigante sem chá de cadeira.** Escolheu, já aparece: a verificação roda uma vez só, com progresso. Ou pule, e quem baixar recebe um aviso."
+      "**Arquivo gigante sem chá de cadeira.** Escolheu, já aparece: a verificação roda uma vez só, com progresso. Ou pule, e quem baixar recebe um aviso.",
+      "**Janela de arquivos no primeiro clique.** Escolher banner, foto ou anexo do chat às vezes não fazia nada. Agora a janela abre sempre que você pede.",
+      "**Menos susto com antivírus.** Tiramos um servidor público, o relay.damus.io, que fazia alguns antivírus reclamarem. As salas seguem encontrando todo mundo."
     ],
     "es": [
       "**Una bienvenida más directa.** Tus salas, acciones rápidas y una nueva búsqueda aparecen al frente apenas abres la app.",
@@ -86,7 +90,9 @@
       "**Códigos de salas guardadas.** Escribir el código corto de una sala que ya guardaste ahora entra en ella, sin error de invitación.",
       "**Una salida cuando la app se congela.** Si P2Sharer deja de responder, te ofrece reiniciar o cerrar y guarda lo ocurrido para que podamos cazar al culpable.",
       "**Aviso claro entre versiones.** Si hay una versión antigua de P2Sharer abierta, la nueva te pide cerrarla en vez de cerrarse sin avisar.",
-      "**Archivos enormes sin esperas.** Elige uno y aparece al instante: se verifica una sola vez, con progreso. O sáltatelo y quien lo descargue recibirá un aviso."
+      "**Archivos enormes sin esperas.** Elige uno y aparece al instante: se verifica una sola vez, con progreso. O sáltatelo y quien lo descargue recibirá un aviso.",
+      "**La ventana de archivos abre a la primera.** Elegir banner, foto o adjunto del chat a veces no hacía nada. Ahora la ventana aparece siempre.",
+      "**Menos sustos con el antivirus.** Quitamos un servidor público, relay.damus.io, del que algunos antivirus se quejaban. Las salas funcionan igual."
     ],
     "fr": [
       "**Un accueil plus direct.** Vos salons, actions rapides et une nouvelle recherche sont tout de suite sous la main dès l’ouverture.",
@@ -115,7 +121,9 @@
       "**Codes des salons enregistrés.** Saisir le code court d'un salon déjà enregistré y entre désormais, sans erreur d'invitation.",
       "**Une issue quand l'app se fige.** Si P2Sharer ne répond plus, il propose de redémarrer ou de fermer, et garde la trace du problème pour nous aider à le coincer.",
       "**Message clair entre versions.** Si une ancienne version de P2Sharer est ouverte, la nouvelle te demande de la fermer au lieu de quitter sans rien dire.",
-      "**Gros fichiers, zéro attente.** Choisissez, il s’affiche aussitôt : une seule vérification, avec progression. Ou passez-la, et le destinataire est prévenu."
+      "**Gros fichiers, zéro attente.** Choisissez, il s’affiche aussitôt : une seule vérification, avec progression. Ou passez-la, et le destinataire est prévenu.",
+      "**Les fichiers s'ouvrent au premier clic.** Choisir une bannière, une photo ou une pièce jointe ne faisait parfois rien. La fenêtre s'ouvre désormais.",
+      "**Moins d'alertes antivirus.** Nous avons retiré relay.damus.io, un serveur public signalé par certains antivirus. Les salons marchent comme avant."
     ],
     "de": [
       "**Direkter ankommen.** Deine Räume, Schnellaktionen und eine neue Raumsuche stehen direkt beim Start im Mittelpunkt.",
@@ -144,7 +152,9 @@
       "**Codes gespeicherter Räume.** Der kurze Code eines bereits gespeicherten Raums führt jetzt hinein, ohne Einladungsfehler.",
       "**Ein Ausweg, wenn die App einfriert.** Reagiert P2Sharer nicht mehr, kannst du neu starten oder schließen. Die Ursache wird gespeichert, damit wir sie finden.",
       "**Klarer Hinweis bei Versionskonflikt.** Ist eine ältere P2Sharer-Version offen, bittet die neue dich, sie zu schließen, statt wortlos zu beenden.",
-      "**Riesendateien ohne Warten.** Auswählen, und sie ist da: geprüft wird nur einmal, mit Fortschritt. Oder überspringen, dann gibt’s beim Download einen Hinweis."
+      "**Riesendateien ohne Warten.** Auswählen, und sie ist da: geprüft wird nur einmal, mit Fortschritt. Oder überspringen, dann gibt’s beim Download einen Hinweis.",
+      "**Dateifenster beim ersten Klick.** Banner, Foto oder Chat-Anhang wählen tat manchmal nichts. Jetzt öffnet sich das Fenster jedes Mal.",
+      "**Weniger Virenscanner-Schreck.** Der öffentliche Server relay.damus.io, über den manche Virenscanner meckerten, ist raus. Räume laufen wie gewohnt."
     ],
     "it": [
       "**Un benvenuto più diretto.** Le tue stanze, le azioni rapide e una nuova ricerca sono subito in primo piano appena apri l’app.",
@@ -173,7 +183,9 @@
       "**Codici delle stanze salvate.** Inserire il codice breve di una stanza già salvata ora ti fa entrare, senza errori di invito.",
       "**Una via d'uscita se l'app si blocca.** Se P2Sharer non risponde, ti propone di riavviare o chiudere e salva cosa è successo, così troviamo il colpevole.",
       "**Avviso chiaro tra versioni.** Se è aperta una versione vecchia di P2Sharer, la nuova ti chiede di chiuderla invece di chiudersi senza dire nulla.",
-      "**File enormi senza attese.** Scegli e compare subito: la verifica si fa una volta sola, con avanzamento. Oppure saltala e chi scarica riceve un avviso."
+      "**File enormi senza attese.** Scegli e compare subito: la verifica si fa una volta sola, con avanzamento. Oppure saltala e chi scarica riceve un avviso.",
+      "**La finestra dei file si apre al primo clic.** Scegliere banner, foto o allegato a volte non faceva nulla. Ora la finestra compare sempre.",
+      "**Meno allarmi antivirus.** Abbiamo tolto relay.damus.io, un server pubblico che alcuni antivirus segnalavano. Le stanze funzionano come prima."
     ],
     "zh-CN": [
       "**首页更清爽顺手。** 打开应用就能直接看到你的房间、快捷操作和全新房间搜索。",
@@ -202,7 +214,9 @@
       "**已保存房间的代码。** 输入已保存房间的短代码，现在会直接进入，不再出现邀请错误。",
       "**应用卡死时有了出路。** 如果 P2Sharer 停止响应，它会让你选择重启或关闭，并保存当时的情况，方便我们揪出原因。",
       "**版本冲突时给出提示。** 如果旧版 P2Sharer 仍在运行，新版会提示你关闭它，而不是直接无声退出。",
-      "**超大文件不用干等。** 选好立刻显示：校验只做一次，还有进度。也可以跳过，下载的人会收到提醒。"
+      "**超大文件不用干等。** 选好立刻显示：校验只做一次，还有进度。也可以跳过，下载的人会收到提醒。",
+      "**文件窗口一点就开。** 选择横幅、头像或聊天附件时，偶尔会没有反应。现在每次点击都会打开窗口。",
+      "**杀毒软件更安静。** 我们移除了会让部分杀毒软件报警的公共服务器 relay.damus.io，房间照常能找到所有人。"
     ],
     "zh-TW": [
       "**首頁更清爽順手。** 開啟應用程式就能直接看到你的房間、快捷操作與全新房間搜尋。",
@@ -231,7 +245,9 @@
       "**已儲存房間的代碼。** 輸入已儲存房間的短代碼，現在會直接進入，不再出現邀請錯誤。",
       "**應用程式當掉時有了出路。** 如果 P2Sharer 停止回應，它會讓你選擇重新啟動或關閉，並儲存當時的狀況，方便我們揪出原因。",
       "**版本衝突時給出提示。** 如果舊版 P2Sharer 仍在執行，新版會提示你關閉它，而不是直接無聲退出。",
-      "**超大檔案不用乾等。** 選好立刻顯示：驗證只做一次，還有進度。也可以略過，下載的人會收到提醒。"
+      "**超大檔案不用乾等。** 選好立刻顯示：驗證只做一次，還有進度。也可以略過，下載的人會收到提醒。",
+      "**檔案視窗一點就開。** 選擇橫幅、大頭貼或聊天附件時，偶爾會沒有反應。現在每次點擊都會開啟視窗。",
+      "**防毒軟體更安靜。** 我們移除了會讓部分防毒軟體示警的公開伺服器 relay.damus.io，房間照常能找到所有人。"
     ],
     "ja": [
       "**ホーム画面がすっきり使いやすく。** アプリを開いてすぐ、マイルームやクイック操作、新しいルーム検索にアクセスできます。",
@@ -260,7 +276,9 @@
       "**保存済みルームのコード。** 保存済みルームの短いコードを入力すると、招待エラーにならずに入室できるようになりました。",
       "**アプリが固まっても大丈夫。** P2Sharer が応答しなくなると、再起動か終了を選べるようになり、原因を突き止めるための記録も残します。",
       "**バージョン競合をお知らせ。** 古い P2Sharer が開いたままだと、新しい版は黙って終了せず、閉じるよう案内します。",
-      "**巨大ファイルも待たせません。** 選んだらすぐ表示。検証は一度だけで進み具合も見えます。スキップもでき、その場合は受け取る人に知らせます。"
+      "**巨大ファイルも待たせません。** 選んだらすぐ表示。検証は一度だけで進み具合も見えます。スキップもでき、その場合は受け取る人に知らせます。",
+      "**ファイル選択が一度のクリックで開きます。** バナーや写真、チャットの添付を選ぶとき、反応しないことがありました。今は毎回開きます。",
+      "**ウイルス対策ソフトの警告が減ります。** 一部のソフトが警告していた公開サーバー relay.damus.io を外しました。ルームは今までどおり使えます。"
     ],
     "ko": [
       "**더 깔끔해진 첫 화면.** 앱을 열자마자 내 방, 빠른 작업, 새로운 방 검색을 바로 만날 수 있어요.",
@@ -289,7 +307,9 @@
       "**저장된 방 코드.** 이미 저장한 방의 짧은 코드를 입력하면 이제 초대 오류 없이 바로 들어갑니다.",
       "**앱이 멈춰도 빠져나올 수 있어요.** P2Sharer가 응답하지 않으면 다시 시작하거나 닫을 수 있고, 원인을 찾을 수 있도록 상황을 저장합니다.",
       "**버전 충돌 안내.** 이전 버전의 P2Sharer가 열려 있으면 새 버전이 말없이 종료되지 않고 닫으라고 알려 줍니다.",
-      "**초대형 파일도 기다림 없이.** 고르면 바로 나타나요. 검증은 한 번만, 진행률과 함께. 건너뛰면 받는 사람에게 알려 줍니다."
+      "**초대형 파일도 기다림 없이.** 고르면 바로 나타나요. 검증은 한 번만, 진행률과 함께. 건너뛰면 받는 사람에게 알려 줍니다.",
+      "**파일 창이 한 번에 열려요.** 배너, 사진, 채팅 첨부 파일을 고를 때 가끔 반응이 없었어요. 이제 누를 때마다 창이 열려요.",
+      "**백신 경고가 줄어요.** 일부 백신이 문제 삼던 공개 서버 relay.damus.io를 뺐어요. 방에서는 예전처럼 모두를 찾을 수 있어요."
     ],
     "hi": [
       "**स्वागत अब और भी साफ़-सुथरा।** ऐप खोलते ही आपके रूम, क्विक एक्शन और नया रूम सर्च सीधे सामने मिलते हैं।",
@@ -318,7 +338,9 @@
       "**सेव किए गए रूम के कोड।** पहले से सेव किए गए रूम का छोटा कोड डालने पर अब आमंत्रण त्रुटि के बिना सीधे उसमें प्रवेश होता है।",
       "**ऐप अटके तो निकलने का रास्ता।** P2Sharer जवाब देना बंद करे तो अब वह फिर से शुरू या बंद करने का विकल्प देता है और वजह सहेज लेता है।",
       "**वर्ज़न टकराव पर साफ़ संदेश।** पुराना P2Sharer खुला हो तो नया बिना बताए बंद होने के बजाय उसे बंद करने को कहता है।",
-      "**बड़ी फ़ाइलें, बिना इंतज़ार।** चुनते ही दिखेगी: जाँच सिर्फ़ एक बार, प्रगति के साथ। चाहें तो छोड़ दें, डाउनलोड करने वाले को सूचना मिलेगी।"
+      "**बड़ी फ़ाइलें, बिना इंतज़ार।** चुनते ही दिखेगी: जाँच सिर्फ़ एक बार, प्रगति के साथ। चाहें तो छोड़ दें, डाउनलोड करने वाले को सूचना मिलेगी।",
+      "**फ़ाइल विंडो पहले क्लिक में खुले।** बैनर, फ़ोटो या चैट अटैचमेंट चुनते समय कभी-कभी कुछ नहीं होता था। अब विंडो हर बार खुलती है।",
+      "**एंटीवायरस की कम चेतावनियाँ।** हमने सार्वजनिक सर्वर relay.damus.io हटा दिया, जिस पर कुछ एंटीवायरस शिकायत करते थे। रूम पहले जैसे चलते हैं।"
     ],
     "fi": [
       "**Selkeämpi aloitusnäkymä.** Huoneesi, pikatoiminnot ja uusi huonehaku ovat heti edessäsi, kun avaat sovelluksen.",
@@ -347,7 +369,9 @@
       "**Tallennettujen huoneiden koodit.** Jo tallennetun huoneen lyhyen koodin syöttäminen vie nyt sisään ilman kutsuvirhettä.",
       "**Ulospääsy, kun sovellus jumittuu.** Jos P2Sharer lakkaa vastaamasta, voit käynnistää sen uudelleen tai sulkea sen. Syy tallentuu, jotta löydämme sen.",
       "**Selkeä ilmoitus versioristiriidasta.** Jos vanha P2Sharer on auki, uusi pyytää sulkemaan sen eikä vain sulkeudu sanomatta mitään.",
-      "**Jättitiedostot ilman odottelua.** Valitse, ja se on heti esillä: tarkistus tehdään vain kerran edistymisen kera. Tai ohita se, niin lataaja saa huomautuksen."
+      "**Jättitiedostot ilman odottelua.** Valitse, ja se on heti esillä: tarkistus tehdään vain kerran edistymisen kera. Tai ohita se, niin lataaja saa huomautuksen.",
+      "**Tiedostoikkuna aukeaa heti.** Bannerin, kuvan tai chatin liitteen valinta ei joskus tehnyt mitään. Nyt ikkuna avautuu joka kerta.",
+      "**Vähemmän virustorjunnan hälytyksiä.** Poistimme julkisen palvelimen relay.damus.io, josta jotkin torjuntaohjelmat valittivat. Huoneet toimivat kuten ennen."
     ],
     "ru": [
       "**Обновлённый главный экран.** Ваши комнаты, быстрые действия и новый поиск комнат теперь сразу перед глазами при запуске.",
@@ -376,7 +400,9 @@
       "**Коды сохранённых комнат.** Короткий код уже сохранённой комнаты теперь открывает её без ошибки приглашения.",
       "**Выход, если приложение зависло.** Если P2Sharer не отвечает, он предложит перезапуск или закрытие и сохранит причину, чтобы мы её нашли.",
       "**Понятное сообщение о конфликте версий.** Если открыта старая версия P2Sharer, новая попросит её закрыть, а не молча завершится.",
-      "**Огромные файлы без ожидания.** Выбрали — и файл уже на месте: проверка всего одна, с прогрессом. Или пропустите её, и получатель увидит предупреждение."
+      "**Огромные файлы без ожидания.** Выбрали — и файл уже на месте: проверка всего одна, с прогрессом. Или пропустите её, и получатель увидит предупреждение.",
+      "**Окно файлов с первого клика.** Выбор баннера, фото или вложения в чате иногда не срабатывал. Теперь окно открывается каждый раз.",
+      "**Меньше тревог антивируса.** Мы убрали публичный сервер relay.damus.io, на который ругались некоторые антивирусы. Комнаты работают как прежде."
     ]
   }
 }
