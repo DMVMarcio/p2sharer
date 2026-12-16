@@ -356,6 +356,23 @@ fn unpack_pointer(info: &DXGI_OUTDUPL_POINTER_SHAPE_INFO, bytes: &[u8]) -> Resul
     Ok((height, pixels))
 }
 
+/// Windows allows one duplication per output in a process and rejects a second one as an
+/// invalid argument. A preview that was just replaced needs a moment to release its own.
+fn duplicate_output(
+    output: &IDXGIOutput1,
+    device: &ID3D11Device,
+) -> Result<IDXGIOutputDuplication> {
+    for _ in 0..3 {
+        match unsafe { output.DuplicateOutput(device) } {
+            Err(error) if error.code() == E_INVALIDARG => {
+                std::thread::sleep(std::time::Duration::from_millis(60));
+            }
+            result => return result,
+        }
+    }
+    unsafe { output.DuplicateOutput(device) }
+}
+
 pub struct DesktopCapture {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
@@ -410,8 +427,8 @@ impl DesktopCapture {
                 }
                 let device = device.ok_or_else(|| Error::from_hresult(E_POINTER))?;
                 let context = context.ok_or_else(|| Error::from_hresult(E_POINTER))?;
-                let duplication =
-                    unsafe { output.cast::<IDXGIOutput1>()?.DuplicateOutput(&device)? };
+                crate::capture_priority::raise_gpu_thread(&device);
+                let duplication = duplicate_output(&output.cast::<IDXGIOutput1>()?, &device)?;
                 let compositor = Compositor::new(&device)?;
                 let mode = unsafe { duplication.GetDesc() };
                 let (width, height) =

@@ -316,31 +316,77 @@ fn window_dxgi_fallback_eligible() -> bool {
     false
 }
 
+/// Opening real encoder sessions wakes an idle GPU for seconds, so one probe serves the process.
+/// A missing encoder is rechecked because a driver update or reset can restore it.
+const ENCODER_SUPPORT_RETRY: std::time::Duration = std::time::Duration::from_secs(300);
+
+struct ProbeCache<T>(std::sync::Mutex<Option<(std::time::Instant, bool, T)>>);
+
+impl<T: Clone> ProbeCache<T> {
+    const fn new() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    /// Concurrent callers wait for the running probe. `probe` reports whether its result is final.
+    fn get(&self, retry: std::time::Duration, probe: impl FnOnce() -> (bool, T)) -> T {
+        let mut cached = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some((at, complete, value)) = cached.as_ref() {
+            if *complete || at.elapsed() < retry {
+                return value.clone();
+            }
+        }
+        let (complete, value) = probe();
+        *cached = Some((std::time::Instant::now(), complete, value.clone()));
+        value
+    }
+}
+
+static ENCODER_SUPPORT: ProbeCache<serde_json::Value> = ProbeCache::new();
+
 #[tauri::command]
 pub async fn get_native_encoder_support() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let started = std::time::Instant::now();
-        #[cfg(windows)]
-        let support = crate::video_nvenc::probe_session();
-        #[cfg(not(windows))]
-        let support: Result<(), String> = Err("Native NVENC requires Windows".into());
-        let window_dxgi_fallback_eligible = window_dxgi_fallback_eligible();
-        #[cfg(windows)]
-        let supported_codecs = crate::video_hardware::probe_supported_codecs();
-        #[cfg(not(windows))]
-        let supported_codecs = vec!["h264"];
-        crate::logger::log_msg(if support.is_ok() { "INFO" } else { "WARN" }, "capture.nvenc.probe", &format!(
+        ENCODER_SUPPORT.get(ENCODER_SUPPORT_RETRY, probe_encoder_support)
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
+fn probe_encoder_support() -> (bool, serde_json::Value) {
+    let started = std::time::Instant::now();
+    #[cfg(windows)]
+    let support = crate::video_nvenc::probe_session();
+    #[cfg(not(windows))]
+    let support: Result<(), String> = Err("Native NVENC requires Windows".into());
+    let window_dxgi_fallback_eligible = window_dxgi_fallback_eligible();
+    #[cfg(windows)]
+    let supported_codecs = crate::video_hardware::probe_supported_codecs();
+    #[cfg(not(windows))]
+    let supported_codecs = vec!["h264"];
+    crate::logger::log_msg(
+        if support.is_ok() { "INFO" } else { "WARN" },
+        "capture.nvenc.probe",
+        &format!(
             "available={} elapsed_ms={} window_dxgi_fallback_eligible={} codecs={:?} reason={:?}",
-            support.is_ok(), started.elapsed().as_millis(), window_dxgi_fallback_eligible, supported_codecs, support.as_ref().err()));
+            support.is_ok(),
+            started.elapsed().as_millis(),
+            window_dxgi_fallback_eligible,
+            supported_codecs,
+            support.as_ref().err()
+        ),
+    );
+    let complete = support.is_ok();
+    (
+        complete,
         serde_json::json!({
-            "driver_api_available": support.is_ok(),
+            "driver_api_available": complete,
             "experimental_enabled": nvenc_requested(Some("auto"), std::env::var("P2SHARER_NATIVE_NVENC").ok().as_deref()),
             "window_dxgi_fallback_eligible": window_dxgi_fallback_eligible,
             "supported_codecs": supported_codecs,
             "reason": support.err(),
             "transport": "native_h264_rtp"
-        })
-    }).await.map_err(|error| error.to_string())
+        }),
+    )
 }
 
 // Generic skips the vendor SDK, but can use the Windows hardware encoder.
@@ -469,6 +515,10 @@ fn start_frame_delivery(
 ) {
     std::thread::spawn(move || {
         let _timer_guard = MultimediaTimerGuard::new();
+        #[cfg(windows)]
+        let _priority = crate::capture_priority::CapturePriority::begin();
+        #[cfg(windows)]
+        crate::capture_priority::raise_media_thread();
         while active.load(Ordering::Relaxed) {
             if !consumers_active.load(Ordering::Relaxed)
                 && native_route_count.load(Ordering::Relaxed) == 0
@@ -1469,6 +1519,11 @@ fn start_gpu_capture(
         .map(|control| (ActiveCaptureControl::Wgc(control), lifecycle))
 }
 
+/// Duplication can open without ever presenting a still desktop. WGC always delivers an
+/// initial image, so a silent producer is replaced instead of leaving the share blank.
+#[cfg(windows)]
+const DXGI_FIRST_FRAME_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1500);
+
 #[cfg(windows)]
 fn start_dxgi_window_capture(
     hwnd: usize,
@@ -1483,6 +1538,7 @@ fn start_dxgi_window_capture(
     let lifecycle = flags.lifecycle.clone();
     let thread = std::thread::spawn(move || {
         let _timer = MultimediaTimerGuard::new();
+        crate::capture_priority::raise_media_thread();
         let result = (|| -> Result<(), CaptureError> {
             let mut capture = crate::video_dxgi::DesktopCapture::new(monitor, capture_mouse)?;
             let mut processor = NativeWgcHandler::from_flags(flags.clone())?;
@@ -1498,6 +1554,8 @@ fn start_dxgi_window_capture(
                     flags.session_id
                 ),
             );
+            let opened = std::time::Instant::now();
+            let mut produced = false;
             while !stopped.load(Ordering::Acquire)
                 && flags.active_flag.load(Ordering::Acquire)
                 && flags.lifecycle.active.load(Ordering::Acquire)
@@ -1530,8 +1588,14 @@ fn start_dxgi_window_capture(
                         height,
                         None,
                     )?;
+                    produced = true;
                 } else {
+                    // A still desktop never calls back, so recovery keys are served here.
+                    processor.encode_requested_keyframe(capture.device());
                     processor.refine_idle(capture.device());
+                    if !produced && opened.elapsed() >= DXGI_FIRST_FRAME_TIMEOUT {
+                        return Err("DXGI delivered no initial frame".into());
+                    }
                 }
             }
             Ok(())
@@ -1593,6 +1657,7 @@ fn start_dxgi_capture(
     let lifecycle = flags.lifecycle.clone();
     let thread = std::thread::spawn(move || {
         let _timer = MultimediaTimerGuard::new();
+        crate::capture_priority::raise_media_thread();
         let result = (|| -> Result<(), CaptureError> {
             let mut capture = crate::video_dxgi::DesktopCapture::new(monitor, capture_mouse)?;
             let mut processor = NativeWgcHandler::from_flags(flags.clone())?;
@@ -1608,6 +1673,8 @@ fn start_dxgi_capture(
                     flags.session_id
                 ),
             );
+            let opened = std::time::Instant::now();
+            let mut produced = false;
             while !stopped.load(Ordering::Acquire)
                 && flags.active_flag.load(Ordering::Acquire)
                 && flags.lifecycle.active.load(Ordering::Acquire)
@@ -1622,8 +1689,14 @@ fn start_dxgi_capture(
                         height,
                         None,
                     )?;
+                    produced = true;
                 } else {
+                    // A still desktop never calls back, so recovery keys are served here.
+                    processor.encode_requested_keyframe(capture.device());
                     processor.refine_idle(capture.device());
+                    if !produced && opened.elapsed() >= DXGI_FIRST_FRAME_TIMEOUT {
+                        return Err("DXGI delivered no initial frame".into());
+                    }
                 }
             }
             Ok(())
@@ -1811,6 +1884,7 @@ fn start_wgc_capture(
     let (ready, started) = std::sync::mpsc::sync_channel::<Result<u32, String>>(1);
 
     let thread = std::thread::spawn(move || {
+        crate::capture_priority::raise_media_thread();
         let _winrt = match WgcWinRtGuard::new() {
             Ok(guard) => guard,
             Err(err) => {
@@ -1841,6 +1915,7 @@ fn start_wgc_capture(
                 return;
             }
         };
+        crate::capture_priority::raise_gpu_thread(&d3d_device);
         let direct3d_device = match create_direct3d_device(&d3d_device) {
             Ok(dev) => dev,
             Err(err) => {
@@ -2391,6 +2466,12 @@ fn start_capture_supervisor(source: String, capture_mouse: bool, mut flags: Capt
                             if Arc::ptr_eq(&session.active, &flags.active_flag)
                                 && session.active.load(Ordering::Acquire)
                             {
+                                // Keyframe requests must reach the replacement thread.
+                                let thread_id = match control.as_ref() {
+                                    Some(ActiveCaptureControl::Wgc(wgc)) => wgc.thread_id,
+                                    _ => 0,
+                                };
+                                session.wgc_thread_id.store(thread_id, Ordering::Release);
                                 session.control = control.take();
                                 if session.metrics.cursor_requested.load(Ordering::Acquire) {
                                     if let Some(ActiveCaptureControl::Wgc(control)) =
@@ -2494,6 +2575,8 @@ pub fn ensure_ws_server_running() {
     let token = video_ws_token().to_owned();
 
     std::thread::spawn(move || {
+        #[cfg(windows)]
+        crate::capture_priority::raise_media_thread();
         let rt = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -2505,6 +2588,7 @@ pub fn ensure_ws_server_running() {
                     "capture.websocket",
                     &format!("Tokio runtime creation failed: {e:?}"),
                 );
+                WS_SERVER_INITIALIZED.store(false, Ordering::SeqCst);
                 return;
             }
         };
@@ -2517,6 +2601,7 @@ pub fn ensure_ws_server_running() {
                     Ok(l) => l,
                     Err(e) => {
                         crate::logger::log_msg("ERROR", "capture.websocket", &format!("Loopback port binding failed: {e:?}"));
+                        WS_SERVER_INITIALIZED.store(false, Ordering::SeqCst);
                         return;
                     }
                 },
@@ -2528,7 +2613,17 @@ pub fn ensure_ws_server_running() {
                 crate::logger::log_msg("INFO", "capture.websocket", &format!("Loopback bridge listening port={port}"));
             }
 
-            while let Ok((stream, _)) = listener.accept().await {
+            loop {
+                // A client that aborts its handshake fails only that accept. Leaving the loop
+                // would keep every later preview from connecting until the app restarts.
+                let stream = match listener.accept().await {
+                    Ok((stream, _)) => stream,
+                    Err(error) => {
+                        crate::logger::log_msg("WARN", "capture.websocket", &format!("Loopback accept failed; still listening error={error:?}"));
+                        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        continue;
+                    }
+                };
                 // Deliver frame tails immediately instead of waiting for TCP coalescing.
                 let _ = stream.set_nodelay(true);
                 let token = token.clone();
@@ -2617,7 +2712,8 @@ pub fn ensure_ws_server_running() {
     });
 }
 
-#[tauri::command]
+// Thumbnails and producer startup can take seconds; keep them off the UI thread.
+#[tauri::command(async)]
 pub fn list_screen_sources() -> ScreenSourcesResponse {
     crate::video_enumeration::list_screen_sources()
 }
@@ -2646,7 +2742,7 @@ pub fn start_native_screen_capture(
     )
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn start_capture_session(
     session_id: String,
     source_id: String,
@@ -3571,6 +3667,24 @@ mod tests {
                 break;
             }
         }
+    }
+
+    #[test]
+    fn encoder_probe_runs_once_and_only_rechecks_missing_hardware() {
+        let cache = ProbeCache::new();
+        let hour = std::time::Duration::from_secs(3600);
+        assert_eq!(cache.get(hour, || (false, 1)), 1);
+        assert_eq!(
+            cache.get(hour, || panic!("recent failure must be reused")),
+            1
+        );
+        assert_eq!(cache.get(std::time::Duration::ZERO, || (true, 2)), 2);
+        assert_eq!(
+            cache.get(std::time::Duration::ZERO, || panic!(
+                "available hardware is final"
+            )),
+            2
+        );
     }
 
     #[test]

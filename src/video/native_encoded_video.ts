@@ -85,9 +85,11 @@ export class NativeEncodedDecoder {
   private consecutiveTimeouts = 0;
   private sessionId: string;
   private feedbackToken: string;
-  constructor(sessionId: string, feedbackToken: string) {
+  private acceleration: HardwareAcceleration | undefined;
+  constructor(sessionId: string, feedbackToken: string, acceleration?: HardwareAcceleration) {
     this.sessionId = sessionId;
     this.feedbackToken = feedbackToken;
+    this.acceleration = acceleration;
   }
 
   public diagnosticSnapshot(): Record<string, number | boolean> {
@@ -233,7 +235,7 @@ export class NativeEncodedDecoder {
       this.decoder.configure({
         codec: codecString,
         optimizeForLatency: true,
-        hardwareAcceleration: packet.codec === 'h264' ? 'prefer-software' : 'prefer-hardware',
+        hardwareAcceleration: this.acceleration ?? (packet.codec === 'h264' ? 'prefer-software' : 'prefer-hardware'),
       });
     }
     this.waitingForKey = false;

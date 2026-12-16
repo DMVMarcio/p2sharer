@@ -295,7 +295,7 @@ export class NativeVideoBridge implements VideoCaptureBridge {
     const generation = this.captureGeneration;
     const feedbackToken = crypto.randomUUID();
     this.encoderFeedbackToken = feedbackToken;
-    const encodedDecoder = new NativeEncodedDecoder(this.sessionId, feedbackToken);
+    let encodedDecoder = new NativeEncodedDecoder(this.sessionId, feedbackToken);
     this.encodedDecoder = encodedDecoder;
     this.diagnosticPackets = 0;
     this.diagnosticLastPacket = 0;
@@ -323,10 +323,33 @@ export class NativeVideoBridge implements VideoCaptureBridge {
     let feedbackPending = false;
     let nativeEncodingFailed = false;
     let receivedNativeEncoding = false;
-    let previewKeyframeRetried = false;
+    let decoderRecoveries = 0;
     this.previewEncoderFailed = false;
     let terminalReason: string | undefined;
     let onFirstFrame: (() => void) | null = null;
+    const requestPreviewKeyframe = () =>
+      void invoke('control_capture_encoder', { sessionId: this.sessionId, feedbackToken, disable: false }).catch(
+        () => {},
+      );
+    // A decoder that stalls or fails keeps no usable state. Replace it, leaving the codec
+    // implementation to the browser, before giving up on the local preview.
+    const recoverPreviewDecoder = (error?: unknown): boolean => {
+      if (decoderRecoveries >= 2 || nativeEncodingFailed || this.hasRequiredBrowserWebRtcConsumer()) return false;
+      decoderRecoveries++;
+      logDiagnostic('WARN', 'capture.decoder', 'Restarting the local preview decoder', {
+        sessionId: this.sessionId,
+        sourceId,
+        recovery: decoderRecoveries,
+        error,
+        elapsedMs: Math.round(performance.now() - captureStarted),
+      });
+      const failed = encodedDecoder;
+      encodedDecoder = new NativeEncodedDecoder(this.sessionId, feedbackToken, 'no-preference');
+      this.encodedDecoder = encodedDecoder;
+      failed.close();
+      requestPreviewKeyframe();
+      return true;
+    };
 
     // 1. Initialize WebCodecs MediaStreamTrackGenerator if available for zero-copy GPU video pipeline
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -417,7 +440,8 @@ export class NativeVideoBridge implements VideoCaptureBridge {
       }
       const requestedCodecPref = getVideoCodecPreference();
       let effectiveVideoCodec = 'h264';
-      if (requestedCodecPref !== 'h264') {
+      // Automatic selection needs the peers' codecs; without them it is always H264.
+      if (requestedCodecPref !== 'h264' && (requestedCodecPref !== 'auto' || peerReceiveCodecs?.length)) {
         const support = await invoke<NativeEncoderSupport>('get_native_encoder_support').catch(() => null);
         const localEncodeCodecs = support?.supported_codecs ?? ['h264'];
         effectiveVideoCodec = resolveEffectiveVideoCodec(requestedCodecPref, localEncodeCodecs, peerReceiveCodecs);
@@ -718,14 +742,21 @@ export class NativeVideoBridge implements VideoCaptureBridge {
               if (nativeEncodingFailed) return;
               // Hardware decoders may need several input frames before producing the first output.
               // Submit asynchronously to the decoder's bounded queue; serialize only track writes.
-              void encodedDecoder
+              const decoder = encodedDecoder;
+              void decoder
                 .decode(evt.data)
                 .then((frame) => {
                   if (!frame) return;
-                  if (generation !== this.captureGeneration || !this.isCapturing || nativeEncodingFailed) {
+                  if (
+                    generation !== this.captureGeneration ||
+                    !this.isCapturing ||
+                    nativeEncodingFailed ||
+                    decoder !== encodedDecoder
+                  ) {
                     frame.close();
                     return;
                   }
+                  this.previewEncoderFailed = false;
                   const track = this.activeStream?.getVideoTracks()[0];
                   if (track) registerNativeSenderSource(track, { sessionId: this.sessionId, feedbackToken });
                   if (!this.hasFirstFrame) {
@@ -738,9 +769,16 @@ export class NativeVideoBridge implements VideoCaptureBridge {
                   void pumpNextFrame();
                 })
                 .catch((error) => {
-                  if (generation !== this.captureGeneration || !this.isCapturing || nativeEncodingFailed) return;
-                  nativeEncodingFailed = true;
+                  if (
+                    generation !== this.captureGeneration ||
+                    !this.isCapturing ||
+                    nativeEncodingFailed ||
+                    decoder !== encodedDecoder
+                  )
+                    return;
                   this.previewEncoderFailed = true;
+                  if (recoverPreviewDecoder(error)) return;
+                  nativeEncodingFailed = true;
                   encodedDecoder.close();
                   console.warn(
                     '[NativeVideoBridge] Local H264 preview decoder failed; keeping native H264 encoder for direct P2P unless browser consumer activates:',
@@ -845,21 +883,16 @@ export class NativeVideoBridge implements VideoCaptureBridge {
         }
         onFirstFrame = succeed;
         const started = performance.now();
+        let keyframeRequested = started;
         const check = () => {
           if (this.hasFirstFrame || this.latestEncodedFrame || this.latestJpegFrame) {
             succeed();
             return;
           }
-          if (
-            receivedNativeEncoding &&
-            !nativeEncodingFailed &&
-            !previewKeyframeRetried &&
-            performance.now() - started > 1200
-          ) {
-            previewKeyframeRetried = true;
-            void invoke('control_capture_encoder', { sessionId: this.sessionId, feedbackToken, disable: false }).catch(
-              () => {},
-            );
+          const now = performance.now();
+          if (receivedNativeEncoding && !nativeEncodingFailed && now - keyframeRequested > 600) {
+            keyframeRequested = now;
+            if (now - started < 1500 || decoderRecoveries || !recoverPreviewDecoder()) requestPreviewKeyframe();
           }
           if (receivedNativeEncoding && !nativeEncodingFailed && performance.now() - started > 3000) {
             nativeEncodingFailed = true;

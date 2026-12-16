@@ -45,7 +45,8 @@ export function MediaPreview({ stream, label, busy, error, settings, sourceKey =
       // do not deliver another compositor callback until the video is visible.
       if (element?.srcObject === stream && element.readyState >= 2) setReady({ stream, sourceKey });
       else onError?.();
-    }, 8000);
+      // Cameras can negotiate slowly; a native screen already produced its first frame.
+    }, sourceKey.startsWith('screen:') ? 4000 : 8000);
     return () => clearTimeout(timer);
   }, [stream, sourceKey, busy, error, ready, onError]);
   return <aside className="media-preview" aria-label={t("message.d7b064249569")} aria-busy={loading}>

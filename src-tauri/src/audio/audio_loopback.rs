@@ -952,6 +952,7 @@ pub(crate) mod win_audio {
                 }
             }
             let _time_guard = TimePeriodGuard;
+            crate::capture_priority::raise_media_thread();
 
             let mut is_allocated_format = false;
             let mut mix_format_ptr: *mut WAVEFORMATEX = if let Ok(master_client) = get_default_render_audio_client() {

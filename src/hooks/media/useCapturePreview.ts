@@ -6,6 +6,9 @@ import { acquireCamera, cameraFrameRates, cameraResolution, cameraResolutions, c
 
 export interface PreparedCapture { sourceId: string; stream: MediaStream; bridge?: NativeVideoBridge }
 
+/** Silent restarts of a screen or window preview before the failure is shown. */
+const AUTOMATIC_RETRIES = 2;
+
 export function useCapturePreview(sourceId: string, resolution: { width: number; height: number }, fps: number,
   mouse: boolean, quality: number, disabled: boolean, onModes: (modes: CameraResolution[]) => void,
   onFrameRates: (rates: number[]) => void) {
@@ -22,6 +25,18 @@ export function useCapturePreview(sourceId: string, resolution: { width: number;
   const requested = useRef({ resolution, fps, mouse, quality, onModes, onFrameRates });
   const screenConfig = sourceId.startsWith('camera:') ? '' : `${resolution.width}/${resolution.height}/${fps}/${mouse}/${quality}`;
   requested.current = { resolution, fps, mouse, quality, onModes, onFrameRates };
+  const automaticRetries = useRef({ key: '', count: 0 });
+  const retryAutomatically = useCallback((source: string, reason: unknown) => {
+    const { resolution: size, fps: rate } = requested.current;
+    const key = `${source}/${size.width}/${size.height}/${rate}`;
+    if (automaticRetries.current.key !== key) automaticRetries.current = { key, count: 0 };
+    if (automaticRetries.current.count >= AUTOMATIC_RETRIES) return false;
+    automaticRetries.current.count++;
+    logDiagnostic('WARN', 'capture.preview', 'Restarting a preview that did not start', { sourceId: source,
+      retry: automaticRetries.current.count, error: reason });
+    setAttempt((current) => current + 1);
+    return true;
+  }, []);
   const dispose = useCallback(async () => {
     const capture = active.current;
     active.current = null;
@@ -65,6 +80,7 @@ export function useCapturePreview(sourceId: string, resolution: { width: number;
       if (disabled || !sourceId || cancelled()) return;
       const options = requested.current;
       const bridge = sourceId.startsWith('camera:') ? undefined : new NativeVideoBridge(`preview-${crypto.randomUUID()}`);
+      let restarting = false;
       bridge?.setConsumerActive('modal-preview', true);
       try {
         const preview = bridge ? await bridge.startCapture(sourceId, options.fps, options.resolution, options.mouse, options.quality)
@@ -84,8 +100,10 @@ export function useCapturePreview(sourceId: string, resolution: { width: number;
         } else setSettings(preview.getVideoTracks()[0].getSettings());
       } catch (err) {
         if (!cancelled()) logDiagnostic('ERROR', 'capture.preview', 'Preview acquisition/discovery failed', { sourceId, generation: version, requested: { resolution: options.resolution, fps: options.fps }, error: err });
-        if (bridge) await bridge.stopCapture();
-        else if (!cancelled() && !(err instanceof DOMException && ['NotAllowedError', 'NotFoundError'].includes(err.name))) {
+        if (bridge) {
+          await bridge.stopCapture();
+          if (!cancelled() && retryAutomatically(sourceId, err)) { restarting = true; return; }
+        } else if (!cancelled() && !(err instanceof DOMException && ['NotAllowedError', 'NotFoundError'].includes(err.name))) {
           try { await recoverCamera(sourceId, cancelled); return; }
           catch (recoveryError) {
             logDiagnostic('ERROR', 'capture.preview', 'Camera recovery failed', { sourceId, error: recoveryError });
@@ -94,7 +112,7 @@ export function useCapturePreview(sourceId: string, resolution: { width: number;
         }
         if (!bridge) await dispose();
         if (!cancelled()) { setStream(null); setError(t("message.80e583478ab0", { v0: localizeError(err) })); }
-      } finally { if (!cancelled()) setBusy(false); }
+      } finally { if (!cancelled() && !restarting) setBusy(false); }
     });
     return () => {
       ++generation.current;
@@ -104,7 +122,7 @@ export function useCapturePreview(sourceId: string, resolution: { width: number;
       }
       queue.current = queue.current.catch(() => {}).then(dispose);
     };
-  }, [sourceId, disabled, screenConfig, dispose, recoverCamera, attempt]);
+  }, [sourceId, disabled, screenConfig, dispose, recoverCamera, retryAutomatically, attempt]);
 
   useEffect(() => {
     if (!stream || !sourceId.startsWith('camera:')) return;
@@ -178,6 +196,7 @@ export function useCapturePreview(sourceId: string, resolution: { width: number;
     logDiagnostic('ERROR', 'capture.preview', 'Preview player failed or received no decoded frame', {
       sourceId: capture.sourceId, sessionId: capture.bridge?.sessionId, settings: capture.stream.getVideoTracks()[0]?.getSettings(),
     });
+    if (capture.bridge && retryAutomatically(capture.sourceId, 'no decoded frame')) return;
     setBusy(true);
     queue.current = queue.current.catch(() => {}).then(async () => {
       if (stale() || active.current !== capture) return;
@@ -193,7 +212,10 @@ export function useCapturePreview(sourceId: string, resolution: { width: number;
         if (!stale()) { setStream(null); setError(t('message.80e583478ab0', { v0: localizeError(err) })); }
       } finally { if (!stale()) setBusy(false); }
     });
-  }, [dispose, recoverCamera]);
-  const retry = useCallback(() => setAttempt((current) => current + 1), []);
+  }, [dispose, recoverCamera, retryAutomatically]);
+  const retry = useCallback(() => {
+    automaticRetries.current.count = 0;
+    setAttempt((current) => current + 1);
+  }, []);
   return { stream, settings, error, busy, take, retry, reportPlaybackError };
 }

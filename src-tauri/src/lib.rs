@@ -50,6 +50,9 @@ mod video_enumeration;
 mod video_metrics;
 #[path = "video/capture_recovery.rs"]
 mod capture_recovery;
+#[cfg(windows)]
+#[path = "video/capture_priority.rs"]
+mod capture_priority;
 #[path = "video/video_jpeg.rs"]
 mod video_jpeg;
 #[path = "video/video_load.rs"]

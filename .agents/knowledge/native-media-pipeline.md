@@ -95,6 +95,15 @@ across GPU capture backends and supervisor generations.
 - Automatically calls `timeBeginPeriod(1)` upon capture initialization and `timeEndPeriod(1)` on drop.
 - Forces Windows OS scheduler timer resolution to 1ms, ensuring steady 60â€“120 FPS capture timing without jitter.
 
+### Scheduling Under Game Load (`capture_priority.rs`)
+- `CapturePriority` is held by each session's pacing thread. While any session runs, this process and its WebView2 descendants run above normal priority and opt out of power throttling, and the previous classes return when the last session ends. Windows 11 otherwise ignores `timeBeginPeriod` for a process whose windows are covered, such as behind a fullscreen game.
+- Capture, pacing, loopback WebSocket and audio threads call `raise_media_thread`. The DXGI and WGC devices call `raise_gpu_thread`, and the process requests an above-normal GPU scheduling class; Windows may refuse either GPU request without administrator rights.
+- MMCSS is deliberately not used: its tasks enable the system-wide network throttle, which limits fast transfers.
+
+### Preview Startup Recovery
+- The DXGI producers serve keyframe requests on an idle desktop and fail over to WGC when no initial frame arrives. The loopback accept loop survives accept errors. The encoder probe is cached per process.
+- `NativeVideoBridge` requests keyframes until the first decoded frame and replaces a stuck preview decoder; `useCapturePreview` restarts a failed preview twice before offering the manual retry.
+
 ### Local WebSocket Video Server & Direct GPU Pipeline
 - For ultra-low latency native capture, Rust binds a loopback WebSocket server on an ephemeral port.
 - Transmits compressed/raw frame buffers directly to the frontend's `NativeVideoBridge` without blocking Tauri's main IPC channel.

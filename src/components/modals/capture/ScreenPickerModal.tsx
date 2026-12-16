@@ -312,7 +312,9 @@ export const ScreenPickerModal: React.FC = () => {
             const hasAvailableSources = currentTab === 'cameras' ? cameras.length > 0 : currentTab === 'screens' ? monitors.length > 0 : windows.length > 0;
             const isWindow = selectedSourceId.startsWith('window:');
             const isConfirmDisabled = isLoading || isStarting || !selectedSourceId || !hasAvailableSources ||
-              (!isWindow && (preview.busy || !preview.stream || !!preview.error)) ||
+              // A failed local preview does not prevent the native share from starting.
+              (!isWindow && (preview.busy || (!preview.stream && !preview.error))) ||
+              (currentTab === 'cameras' && !!preview.error) ||
               (currentTab === 'cameras' && (!cameraModes.length || !cameraRates.length));
             return (
               <button

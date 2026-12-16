@@ -83,6 +83,39 @@ test('late capture completion after cancellation cannot retain a live session', 
   assert.equal(captures.at(-1).track.stopped, true); assert.equal(preview.stream, null);
 });
 
+test('a screen preview restarts on its own before reporting a failure, and a manual retry starts over', async () => {
+  const start = NativeVideoBridge.prototype.startCapture;
+  let attempts = 0, failures = 1;
+  NativeVideoBridge.prototype.startCapture = async function(...args) {
+    attempts++;
+    if (failures-- > 0) throw new Error('no first frame');
+    return start.apply(this, args);
+  };
+  const settle = () => act(async () => { for (let i = 0; i < 10; i++) await new Promise((done) => setTimeout(done, 0)); });
+  try {
+    await render({ source: 'screen:7' }); await settle();
+    assert.equal(attempts, 2); assert.ok(preview.stream); assert.equal(preview.error, ''); assert.equal(preview.busy, false);
+    // A producer whose frames never reach the player is replaced as well.
+    const silent = preview.stream;
+    await act(async () => preview.reportPlaybackError()); await settle();
+    assert.equal(silent.track.stopped, true); assert.notEqual(preview.stream, silent); assert.equal(preview.error, '');
+
+    attempts = 0; failures = Infinity;
+    await render({ source: 'screen:8' }); await settle();
+    assert.equal(attempts, 3); assert.ok(preview.error); assert.equal(preview.busy, false);
+    // Publishing stays possible: the share opens its own capture session.
+    let prepared;
+    await act(async () => { prepared = await preview.take(true); });
+    assert.equal(prepared, undefined);
+    attempts = 0; failures = 1;
+    await act(async () => preview.retry()); await settle();
+    assert.equal(attempts, 2); assert.ok(preview.stream); assert.equal(preview.error, '');
+  } finally {
+    NativeVideoBridge.prototype.startCapture = start;
+    await render({ source: 'screen:7', disabled: true });
+  }
+});
+
 test('a camera stalled by mode discovery reopens once with its negotiated default and releases a failed recovery', async (context) => {
   await render({ disabled: true });
   context.mock.timers.enable({ apis: ['setTimeout'] });

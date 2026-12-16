@@ -218,7 +218,7 @@ export function useScreenPicker(onClose?: () => void, isClosing = false) {
         windows.find((source) => source.id === chosen)?.title ||
         cameras.find((source) => `camera:${source.deviceId}` === chosen)?.label;
       if (!editingId && !chosen.startsWith('camera:')) roomService.capture.prepareCaptureAudio();
-      const prepared = await preview.take(chosen.startsWith('window:'));
+      const prepared = await preview.take(!chosen.startsWith('camera:'));
       await roomService.capture.startCapture(
         chosen,
         fps,
