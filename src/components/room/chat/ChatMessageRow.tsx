@@ -123,7 +123,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       onContextMenu={(event) => {
         if (!isContextMenuEditor(event.target)) handlers.openMenu(event, getChatMessageActions(messageActions));
       }}
-      className={`chat-msg ${highlighted ? 'chat-msg-highlighted' : ''}`}
+      className={`chat-msg ${own ? 'is-own' : ''} ${highlighted ? 'chat-msg-highlighted' : ''}`}
       ref={(element) => handlers.register(msg.id, element)}
     >
       <div
@@ -158,60 +158,62 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         </button>
         {msg.isHost && <span className="badge-host">{t('common.hostBadge')}</span>}
         {msg.editedAt && <EditedMessageMarker editedAt={msg.editedAt} />}
-        <span className="chat-msg-time">{timeStr}</span>
         <ChatMessageMenu {...messageActions} />
       </div>
-      <div className={`chat-msg-bubble${msg.file ? '' : ' chat-msg-text'}`}>
-        {msg.replyTo && !repliedMessage?.deletedAt && (
-          <button type="button" className="chat-msg-reply" onClick={() => handlers.jump(msg.replyTo!.id)}>
-            <span>{msg.replyTo.sender}</span>
-            <span>{repliedMessage?.text ?? msg.replyTo.text}</span>
-          </button>
-        )}
-        {editing ? (
-          <div className="chat-msg-edit">
-            <EmojiComposerInput
-              id={`chat-edit-${msg.id}`}
-              ref={editing.inputRef}
-              value={editing.draft}
-              pack={emojiPack}
-              onChange={handlers.setEditDraft}
-              onSend={() => handlers.saveEdit(msg.id)}
-            />
-            <div className="chat-msg-edit-actions">
-              <button
-                ref={editing.emojiButtonRef}
-                type="button"
-                className={`chat-msg-edit-emoji ${editing.pickerOpen ? 'active' : ''}`}
-                aria-label={t('message.393abe74ad54')}
-                aria-expanded={editing.pickerOpen}
-                onClick={handlers.toggleEditPicker}
-              >
-                <Smile size={15} />
-              </button>
-              <button type="button" onClick={handlers.cancelEdit}>
-                {t('message.bb9dbb406dcb')}
-              </button>
-              <button type="button" onClick={() => handlers.saveEdit(msg.id)}>
-                {t('message.aef7cd5b2081')}
-              </button>
+      <div className="chat-msg-bubble-row">
+        <div className={`chat-msg-bubble${msg.file ? '' : ' chat-msg-text'}`}>
+          {msg.replyTo && !repliedMessage?.deletedAt && (
+            <button type="button" className="chat-msg-reply" onClick={() => handlers.jump(msg.replyTo!.id)}>
+              <span>{msg.replyTo.sender}</span>
+              <span>{repliedMessage?.text ?? msg.replyTo.text}</span>
+            </button>
+          )}
+          {editing ? (
+            <div className="chat-msg-edit">
+              <EmojiComposerInput
+                id={`chat-edit-${msg.id}`}
+                ref={editing.inputRef}
+                value={editing.draft}
+                pack={emojiPack}
+                onChange={handlers.setEditDraft}
+                onSend={() => handlers.saveEdit(msg.id)}
+              />
+              <div className="chat-msg-edit-actions">
+                <button
+                  ref={editing.emojiButtonRef}
+                  type="button"
+                  className={`chat-msg-edit-emoji ${editing.pickerOpen ? 'active' : ''}`}
+                  aria-label={t('message.393abe74ad54')}
+                  aria-expanded={editing.pickerOpen}
+                  onClick={handlers.toggleEditPicker}
+                >
+                  <Smile size={15} />
+                </button>
+                <button type="button" onClick={handlers.cancelEdit}>
+                  {t('message.bb9dbb406dcb')}
+                </button>
+                <button type="button" onClick={() => handlers.saveEdit(msg.id)}>
+                  {t('message.aef7cd5b2081')}
+                </button>
+              </div>
             </div>
-          </div>
-        ) : msg.file ? (
-          <ChatFileAttachment
-            message={msg}
-            speedUnit={speedUnit}
-            transfers={transfers}
-            preview={preview}
-            savedRequestId={savedRequestId}
-            onRequest={(saveAs) => handlers.download(msg.id, saveAs)}
-            onPreview={() => handlers.preview(msg.id)}
-            onCancel={handlers.cancel}
-            onReveal={(id) => handlers.reveal(msg.id, id)}
-          />
-        ) : (
-          <ChatMessageContent text={msg.text} pack={emojiPack} />
-        )}
+          ) : msg.file ? (
+            <ChatFileAttachment
+              message={msg}
+              speedUnit={speedUnit}
+              transfers={transfers}
+              preview={preview}
+              savedRequestId={savedRequestId}
+              onRequest={(saveAs) => handlers.download(msg.id, saveAs)}
+              onPreview={() => handlers.preview(msg.id)}
+              onCancel={handlers.cancel}
+              onReveal={(id) => handlers.reveal(msg.id, id)}
+            />
+          ) : (
+            <ChatMessageContent text={msg.text} pack={emojiPack} />
+          )}
+        </div>
+        <span className="chat-msg-time">{timeStr}</span>
       </div>
     </div>
   );

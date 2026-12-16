@@ -28,10 +28,13 @@ export const PersistentVideoCards: React.FC<Props> = ({
   overlays,
 }) => {
   const slotIds = useMemo(() => slots.map((slot) => slot.peerId), [slots]);
-  const resolveSlotKey = useCallback((peerId: string) => {
-    const role = layoutMode === 'grid' ? 'grid' : featuredId === peerId ? 'featured' : 'tray';
-    return `${role}:${peerId}`;
-  }, [layoutMode, featuredId]);
+  const resolveSlotKey = useCallback(
+    (peerId: string) => {
+      const role = layoutMode === 'grid' ? 'grid' : featuredId === peerId ? 'featured' : 'tray';
+      return `${role}:${peerId}`;
+    },
+    [layoutMode, featuredId],
+  );
 
   const placements = usePersistentSlotPlacements({
     keys: slotIds,
@@ -57,17 +60,21 @@ export const PersistentVideoCards: React.FC<Props> = ({
             layoutDraggable={!isFeatured && draggableCount > 1}
             resizable={!isFeatured && !inTray}
             hidden={!placement}
-            style={placement ? {
-              ...placement,
-              zIndex: draggingId === slot.peerId ? 40 : 5,
-            } : {
-              left: -10000,
-              top: -10000,
-              width: 1,
-              height: 1,
-              visibility: 'hidden',
-              pointerEvents: 'none',
-            }}
+            style={
+              placement
+                ? {
+                    ...placement,
+                    zIndex: draggingId === slot.peerId ? 40 : inTray ? 33 : 5,
+                  }
+                : {
+                    left: -10000,
+                    top: -10000,
+                    width: 1,
+                    height: 1,
+                    visibility: 'hidden',
+                    pointerEvents: 'none',
+                  }
+            }
           >
             {isFeatured ? overlays : null}
           </VideoCard>

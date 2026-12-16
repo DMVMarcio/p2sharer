@@ -45,7 +45,7 @@ const bundle = await build({
     contents: `
 export * from './src/components/room/video/RoomVideoContainer.tsx';
 export * from './src/components/common/overlays/ContextMenu.tsx';
-export { StreamHeaderBar } from './src/components/room/stream/StreamHeaderBar.tsx';
+export { RoomDock } from './src/components/room/RoomDock.tsx';
 export { stateStore } from './src/core/state_store.ts';
 export { roomService } from './src/services/room_service.ts';
 export { audioContextManager } from './src/audio/audio_context_manager.ts';
@@ -73,7 +73,7 @@ export { roomAppsService } from './src/apps/room_apps_service.ts';
 });
 const {
   RoomVideoContainer,
-  StreamHeaderBar,
+  RoomDock,
   ContextMenuProvider,
   stateStore,
   roomService,
@@ -123,7 +123,7 @@ test('transmission menu edits sources, stops only the chosen source, and starts 
       stateStore.set((state) => {
         state.roomSlots = [{ ...screen, isLocal: true }, { ...camera, isLocal: true }, other];
       });
-      root.render(React.createElement(ContextMenuProvider, null, React.createElement(StreamHeaderBar)));
+      root.render(React.createElement(ContextMenuProvider, null, React.createElement(RoomDock)));
     });
     assert.equal(document.querySelector('#label-share-screen').textContent, 'Transmissão');
     assert.equal(document.querySelector('#btn-stop-transmission').getAttribute('aria-haspopup'), 'menu');
@@ -163,7 +163,7 @@ test('header stop targets a single source directly and selects one of multiple s
       stateStore.set((state) => {
         state.roomSlots = slots;
       });
-      root.render(React.createElement(ContextMenuProvider, null, React.createElement(StreamHeaderBar)));
+      root.render(React.createElement(ContextMenuProvider, null, React.createElement(RoomDock)));
     });
   try {
     await header([{ ...screen, isLocal: true }, other]);

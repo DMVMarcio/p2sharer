@@ -112,22 +112,3 @@
   transform: translateX(9px);
   background-color: var(--accent-text-on-accent);
 }
-
-/* Use the available stream width, including space consumed by the sidebar. */
-@container stream-area (max-width: 1080px) {
-  .stream-header-bar {
-    height: auto;
-    min-height: 48px;
-    flex-direction: column;
-    align-items: stretch;
-    padding: 8px 14px;
-    gap: 8px;
-  }
-  .stream-filter-group {
-    align-self: flex-start;
-  }
-  .stream-actions {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-}

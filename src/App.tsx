@@ -141,7 +141,11 @@ const MainApp: React.FC<{ webNavigation?: WebRoomNavigation }> = ({ webNavigatio
             {(view) =>
               view === 'room' ? (
                 <Suspense fallback={null}>
-                  <RoomView />
+                  <RoomView
+                    onLeaveRoom={async () => {
+                      if (await roomExit.confirmExit()) leaveRoom();
+                    }}
+                  />
                 </Suspense>
               ) : (
                 <HomeView onScrollChange={setHomeScrolled} />

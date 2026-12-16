@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "未报告",
-  "stream.codec.waiting": "等待视频…"
+  "stream.codec.waiting": "等待视频…",
+  "home.greeting": "你好，{{name}}",
+  "home.defaultUser": "用户",
+  "home.newRoom": "新建房间",
+  "home.myRooms": "我的房间",
+  "home.searchRooms": "搜索房间",
+  "home.noSearchResults": "没有找到匹配的房间。",
+  "layout.resizeChatHeight": "调整聊天高度",
+  "layout.dockChat": "将聊天固定在侧边",
+  "layout.floatChat": "让聊天悬浮显示"
 }

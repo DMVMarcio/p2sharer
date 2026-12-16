@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "जानकारी नहीं",
-  "stream.codec.waiting": "वीडियो का इंतज़ार…"
+  "stream.codec.waiting": "वीडियो का इंतज़ार…",
+  "home.greeting": "नमस्ते, {{name}}",
+  "home.defaultUser": "उपयोगकर्ता",
+  "home.newRoom": "नया रूम",
+  "home.myRooms": "मेरे रूम",
+  "home.searchRooms": "रूम खोजें",
+  "home.noSearchResults": "आपकी खोज से मेल खाने वाला कोई रूम नहीं मिला।",
+  "layout.resizeChatHeight": "चैट की ऊँचाई बदलें",
+  "layout.dockChat": "चैट को किनारे पर टिकाएँ",
+  "layout.floatChat": "चैट को तैरता रखें"
 }

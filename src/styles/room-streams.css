@@ -23,7 +23,8 @@
   display: block;
   position: relative;
   width: 100%;
-  height: 100%;
+  height: auto;
+  margin-bottom: 76px;
   overflow-x: hidden;
   overflow-y: auto;
   overflow-anchor: none;
@@ -68,6 +69,7 @@
 .room-video-layer > .stream-card {
   position: absolute;
   pointer-events: auto;
+  z-index: 5;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -77,6 +79,9 @@
   animation: peerCardEnter 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
   will-change: auto;
   transition: border-color var(--transition-fast);
+}
+.room-video-layer > .stream-card.in-tray {
+  z-index: 33;
 }
 .room-video-slot {
   box-sizing: border-box;
@@ -188,6 +193,7 @@
 
 /* Spotlight Layout (Main Featured Stage + Minimizable Bottom Tray) */
 .spotlight-stage {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -209,10 +215,13 @@
   overflow: hidden;
 }
 
-.spotlight-featured-area .stream-card,
-.spotlight-featured-area .participant-card {
+.spotlight-featured-area > .stream-card,
+.spotlight-featured-area > .participant-card,
+.spotlight-featured-area > .room-video-slot,
+.spotlight-featured-area > .room-app-slot {
   width: 100%;
   height: 100%;
+  border-radius: var(--radius-md);
   animation: spotlightFeaturedEnter 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -263,54 +272,64 @@
 }
 
 .spotlight-tray-container {
-  height: var(--spotlight-tray-height, 110px);
+  position: relative;
+  align-self: center;
+  margin: 10px 0 72px;
+  width: auto;
+  max-width: min(680px, calc(100% - 32px));
   display: flex;
   flex-direction: column;
-  position: relative;
-  background-color: var(--bg-surface);
-  border: 0;
-  border-radius: var(--radius-lg);
-  padding: 6px;
+  gap: 6px;
+  background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-default);
+  border-radius: calc(var(--radius-lg) * 1.15);
+  padding: 8px 14px 12px;
+  box-shadow: var(--shadow-lg);
   transition:
-    height var(--transition-normal),
     padding var(--transition-normal),
+    gap var(--transition-normal),
     background-color var(--transition-normal),
     border-color var(--transition-normal);
   flex-shrink: 0;
 }
 
 .spotlight-tray-container.collapsed {
-  height: 38px;
-  padding: 0;
-  background-color: transparent;
-  border-color: transparent;
+  padding: 6px 14px;
+  gap: 0;
+}
+
+.spotlight-tray-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  height: 18px;
+}
+
+.spotlight-tray-container.collapsed .spotlight-tray-header {
+  justify-content: center;
 }
 
 .btn-toggle-spotlight-tray {
-  position: absolute;
-  top: 6px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 30;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
+  flex: none;
   border-radius: var(--radius-full);
-  background-color: var(--bg-surface);
+  background-color: transparent;
   border: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--text-secondary);
-  box-shadow: var(--shadow-sm);
+  color: var(--text-muted);
   transition: all var(--transition-fast);
   outline: none;
 }
 
 .btn-toggle-spotlight-tray:hover {
-  background-color: var(--bg-elevated);
+  background-color: var(--bg-control);
   color: var(--text-primary);
-  border-color: var(--border-focus);
 }
 
 .spotlight-tray-container.collapsed .btn-toggle-spotlight-tray svg {
@@ -323,20 +342,24 @@
 
 .spotlight-tray-strip {
   display: flex;
-  gap: 8px;
-  height: 100%;
+  gap: 10px;
+  height: calc(var(--spotlight-tray-height, 110px) - 8px);
   overflow-x: auto;
   align-items: center;
-  padding: 2px 4px;
+  padding: 2px;
   min-height: 0;
   opacity: 1;
   visibility: visible;
   transition:
+    height var(--transition-normal),
     opacity var(--transition-normal),
     visibility var(--transition-normal);
 }
 
 .spotlight-tray-container.collapsed .spotlight-tray-strip {
+  height: 0;
+  padding: 0;
+  overflow: hidden;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -886,14 +909,9 @@
 }
 
 .stream-card.is-mobile-stream:not(.in-tray) .stream-card-stats-hud {
-  top: 6px;
-  left: 6px;
-  gap: 4px;
-  max-width: calc(100% - 12px);
-}
-
-.stream-card.is-mobile-stream:not(.in-tray) .stream-card-footer {
-  padding: 6px 8px;
+  gap: 6px;
+  max-width: 100%;
+  flex-wrap: wrap;
 }
 
 .stream-card.is-mobile-stream:not(.in-tray) .stream-controls-group {
@@ -932,13 +950,13 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
 }
 .stream-card:not(.in-tray) .stream-card-footer {
   position: absolute;
-  bottom: 10px;
-  left: 10px;
-  right: 10px;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 20;
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
 }
 .stream-card:not(.in-tray) .stream-card-footer .stream-card-overlay {
@@ -983,9 +1001,6 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   background: var(--danger-hover);
   color: white;
 }
-.stream-card:has(.is-local-stop) .stream-card-stats-hud {
-  max-width: calc(100% - 190px);
-}
 .stream-controls-group .btn-toggle-local-preview.active {
   background: var(--bg-control);
   color: var(--text-primary);
@@ -1001,9 +1016,6 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
 }
-.btn-stop-transmission {
-  flex-shrink: 0;
-}
 @media (prefers-reduced-motion: reduce) {
   .stream-card .stream-card-stats-hud,
   .stream-card .stream-card-overlay,
@@ -1016,40 +1028,111 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   }
 }
 
-/* Stream Card Stats HUD */
-.stream-card-stats-hud {
+/* Stream Card Top HUD (User Pill + Stats Pill) */
+.stream-top-hud {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 15;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
   display: flex;
   align-items: center;
-  gap: 5px;
-  pointer-events: auto;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 24px);
   flex-wrap: wrap;
-  max-width: calc(100% - 130px);
+}
+
+.stream-top-user-pill {
+  position: relative !important;
+  bottom: auto !important;
+  left: auto !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background-color: var(--stream-hud-bg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.stream-card .stream-top-user-pill .platform-badge {
+  color: var(--text-muted);
+}
+
+.stream-source-label {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: clamp(90px, 24vw, 220px);
+}
+
+.stream-hud-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--border-default);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+/* Stream Card Stats HUD */
+.stream-card-stats-hud {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(6px, 1.4vw, 12px);
+  padding: 6px clamp(8px, 1.4vw, 12px);
+  border-radius: 10px;
+  background-color: var(--stream-hud-bg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Hidden stats give their space back, so the name stays centered until the card is hovered. */
+.stream-card:not(:hover, :focus-within, .in-tray, .is-hud-pinned, .is-hud-active, .is-mobile-stream)
+  .stream-card-stats-hud {
+  max-width: 0;
+  margin-left: -8px;
+  padding-inline: 0;
+  border-width: 0;
 }
 
 .stat-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  background-color: var(--stream-hud-bg);
+  background: transparent;
   border: 0;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
+  padding: 2px 0;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
   color: var(--text-primary);
-  box-shadow: var(--shadow-md);
-  transition: all var(--transition-fast);
+  transition: color var(--transition-fast);
   user-select: none;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .stat-badge:hover {
-  background-color: var(--stream-hud-hover);
-  border-color: var(--border-focus);
+  color: var(--accent-color);
 }
 
 .stat-badge-dot {
@@ -1362,31 +1445,70 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   margin-top: 2px;
 }
 
-/* Stream Controls Group (Volume & Fullscreen) */
+/* Stream Controls Group (Volume circle + Center pill + Leave circle) */
 .stream-controls-group {
-  position: absolute;
-  bottom: 10px;
-  right: 10px;
+  position: relative;
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-md);
-  background: var(--stream-hud-bg);
-  box-shadow: var(--shadow-md);
-  max-width: calc(100% - 20px);
+  gap: 12px;
+  pointer-events: auto;
   box-sizing: border-box;
 }
 
-.stream-controls-group :is(.btn-stream-fullscreen, .btn-stream-pin, .btn-stream-pip):not(:hover):not(.active) {
-  background: transparent;
+.stream-controls-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  background: var(--stream-hud-bg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-md);
 }
 
 .stream-controls-group .stream-volume-controller {
   position: relative;
   bottom: auto;
   right: auto;
+}
+
+.stream-controls-group .btn-stream-volume {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--stream-hud-bg);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+}
+
+.stream-controls-group .btn-stream-volume:hover {
+  background: var(--stream-hud-hover);
+  border-color: var(--border-focus);
+}
+
+.btn-stop-watch-stream.is-hud-leave {
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--danger-text) 16%, var(--bg-elevated));
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+  box-shadow: var(--shadow-md);
+}
+
+.btn-stop-watch-stream.is-hud-leave:hover {
+  background: var(--danger-hover);
+  border-color: var(--danger-hover);
+  color: #ffffff;
 }
 
 /* Stream Control Buttons (Fullscreen & Pin & PiP) */

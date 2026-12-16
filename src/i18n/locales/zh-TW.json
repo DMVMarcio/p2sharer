@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "未回報",
-  "stream.codec.waiting": "等待視訊…"
+  "stream.codec.waiting": "等待視訊…",
+  "home.greeting": "你好，{{name}}",
+  "home.defaultUser": "使用者",
+  "home.newRoom": "新增房間",
+  "home.myRooms": "我的房間",
+  "home.searchRooms": "搜尋房間",
+  "home.noSearchResults": "找不到符合搜尋條件的房間。",
+  "layout.resizeChatHeight": "調整聊天高度",
+  "layout.dockChat": "將聊天固定在側邊",
+  "layout.floatChat": "讓聊天懸浮顯示"
 }

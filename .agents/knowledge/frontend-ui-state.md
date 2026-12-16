@@ -12,6 +12,15 @@ source nodes are keyed by actual audio track object identity, so changing a vide
 container or repeating the same tracks does not disconnect audio. Detach pauses,
 clears and removes the auxiliary element without stopping shared remote tracks.
 
+## Room Shell and Icons
+
+- `RoomDock` is the single set of room controls (voice, transmission, audio filter, apps, leave) on desktop and mobile. It appears while the pointer or focus is in the stage and stays visible while this client sends audio or video or is deafened, so an open microphone or a live transmission is never hidden. Room settings, invitation and save live beside the room name in `AppHeader`.
+- `StreamFilterGroup` owns the content filters and counts. `AppHeader` renders it on desktop in every layout; `RoomView` renders it above the stage when `useIsMobile` matches.
+- `RoomSidebar` floats over the stage by default or docks beside it (`StateStore.isChatDocked`, persisted as `p2sharer_chat_docked`). Both modes resize through `usePanelSize`/`PanelResizeHandle`. Joining a room opens the chat only when it is docked on a desktop layout. Mobile always uses the full-area panel, closed from its own header because it covers the chat button.
+- The spotlight tray stays in the layout flow, so it never covers the featured card or its controls.
+- `stream-top-hud` keeps the broadcaster identity (platform, own badge, voice state, source) visible on cards. Only the stats and controls hide until hover, focus or pin. The quality badge tooltip shows the encoder and decoder.
+- `AppIcon` draws the bundled Andrsrxn glyphs in `custom_icons.ts` (MIT) and maps the remaining names to Lucide. Icons are bundled: do not add an icon runtime that fetches glyphs from a network service.
+
 ## Overview
 Element fullscreen is shared by stream cards, PiP, YouTube and whiteboards. `useElementFullscreen` serializes complete DOM/native transitions and preserves mounted media nodes. It snapshots the host before requesting WebView2's DOM fullscreen top layer; `NativeFullscreenSession` restores on button exit, Escape, disposal and failed entry. The native placement bridge in `window_placement.rs` captures initialized Win32 `WINDOWPLACEMENT` records and restores their normal workspace rectangle and maximized state through the matching API, avoiding mixed client/frame or screen/workspace coordinates. Main-window placement is restored before the initial show and persisted on close/destruction under app-local data. Fullscreen snapshots guard resize events and closing during fullscreen so temporary monitor dimensions never replace the remembered windowed size. Minimized launch states and invalid saved records are not restored.
 
@@ -31,7 +40,7 @@ src/
 │   ├── home/                # Welcome & lobby action cards (HomeView)
 │   ├── room/                # Room view, grid/spotlight, stream cards, chat, sidebar
 │   │   ├── RoomView.tsx
-│   │   ├── StreamHeaderBar.tsx
+│   │   ├── RoomDock.tsx
 │   │   ├── RoomVideoContainer.tsx
 │   │   ├── ParticipantCard.tsx
 │   │   ├── VideoCard.tsx

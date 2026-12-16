@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "알 수 없음",
-  "stream.codec.waiting": "영상을 기다리는 중…"
+  "stream.codec.waiting": "영상을 기다리는 중…",
+  "home.greeting": "안녕하세요, {{name}}",
+  "home.defaultUser": "사용자",
+  "home.newRoom": "새 방",
+  "home.myRooms": "내 방",
+  "home.searchRooms": "방 검색",
+  "home.noSearchResults": "검색과 일치하는 방이 없습니다.",
+  "layout.resizeChatHeight": "채팅 높이 조절",
+  "layout.dockChat": "채팅을 옆에 고정",
+  "layout.floatChat": "채팅을 띄우기"
 }

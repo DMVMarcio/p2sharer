@@ -5,19 +5,10 @@ import { t } from '../../i18n';
 import { useLocale } from '../../hooks/useLocale';
 import React, { useEffect, useState } from 'react';
 import { useRoom } from '../../hooks/useRoom';
+import { useIsMobile } from '../../hooks/ui/useIsMobile';
 import { modalManager, useModal } from '../../hooks/useModal';
 import { showToast } from '../../hooks/useToast';
-import {
-  BookmarkCheck,
-  BookmarkPlus,
-  Check,
-  ChevronDown,
-  Copy,
-  Link,
-  LockKeyhole,
-  LogOut,
-  Settings2,
-} from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { websiteUrl } from '../../platform/website';
@@ -31,6 +22,8 @@ import { useContextMenu } from '../common/overlays/ContextMenu';
 import { profileAction } from '../common/profile/profile_actions';
 import { TooltipButton } from '../common/overlays/TooltipButton';
 import { useClipboardFeedback } from '../../hooks/ui/useClipboardFeedback';
+import { AppIcon } from '../common/AppIcon';
+import { StreamFilterGroup } from '../room/stream/StreamFilterGroup';
 
 export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean; onLeaveRoom: () => void }> = ({
   showUpdate = true,
@@ -49,6 +42,7 @@ export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean;
     isWaitingForAdmission,
     isAdmitterOnline,
   } = useRoom();
+  const isMobile = useIsMobile();
   const { openModal } = useModal();
   const [savedRecord, setSavedRecord] = useState<SavedRoom | null>(null);
   const [savingRoom, setSavingRoom] = useState(false);
@@ -142,82 +136,92 @@ export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean;
               {currentRoomInvite && (
                 <TooltipButton
                   tooltip={savedRecord?.saved ? t('message.1fd26e5f3f0e') : t('message.3caaf5a72320')}
-                  className={`btn-icon-header header-room-save ${savedRecord?.saved ? 'is-saved' : ''}`}
+                  className={`btn-icon-header header-room-inline-icon header-room-save ${savedRecord?.saved ? 'is-saved' : ''}`}
                   onClick={() => void toggleSavedRoom()}
                   aria-label={savedRecord?.saved ? t('message.1fd26e5f3f0e') : t('message.7b07e948b7c7')}
                   aria-pressed={Boolean(savedRecord?.saved)}
                   disabled={savingRoom || !savedRecord}
                 >
-                  {savedRecord?.saved ? (
-                    <BookmarkCheck size={16} aria-hidden="true" />
-                  ) : (
-                    <BookmarkPlus size={16} aria-hidden="true" />
-                  )}
+                  <AppIcon name={savedRecord?.saved ? 'bookmark-check' : 'bookmark-plus'} size={16} />
                 </TooltipButton>
               )}
+              <TooltipButton
+                tooltip={t('message.7efe8d00498f')}
+                className="btn-icon-header header-room-inline-icon"
+                id="btn-open-room-security"
+                onClick={() => openModal('roomSecurity')}
+                aria-label={t('message.7efe8d00498f')}
+              >
+                <AppIcon name="menu-burger" size={16} />
+              </TooltipButton>
+              <TooltipButton
+                tooltip={t(inviteCopied ? 'header.copied' : 'header.invite')}
+                className={`btn-icon-header header-room-inline-icon header-room-invite-icon${inviteCopied ? ' is-copied' : ''}`}
+                id="header-room-code-pill"
+                aria-haspopup="menu"
+                onClick={(event) =>
+                  openContextMenu(
+                    event,
+                    [
+                      {
+                        id: 'short-invite',
+                        label: t('invite.short'),
+                        icon: <AppIcon name="copy" size={15} />,
+                        disabled: !invitation || (invitation.version !== 3 && Boolean(invitation.connection)),
+                        tooltip:
+                          invitation && invitation.version !== 3 && invitation.connection
+                            ? t('invite.shortLan')
+                            : t('invite.shortHint'),
+                        onSelect: () => {
+                          shortInvite.copy();
+                          notifyIfWaitingForHost();
+                        },
+                      },
+                      {
+                        id: 'signed-invite',
+                        label: t('invite.signed'),
+                        icon: <LockKeyhole size={15} />,
+                        onSelect: () => {
+                          copy();
+                          notifyIfWaitingForHost();
+                        },
+                      },
+                      {
+                        id: 'web-invite',
+                        label: t('invite.webLink'),
+                        icon: <AppIcon name="link" size={15} />,
+                        disabled: !invitation || (invitation.version !== 3 && Boolean(invitation.connection)),
+                        tooltip: t('invite.shortHint'),
+                        onSelect: () => {
+                          webInvite.copy();
+                          notifyIfWaitingForHost();
+                        },
+                      },
+                    ],
+                    { toggle: true },
+                  )
+                }
+                aria-label={inviteCopied ? t('header.copied') : t('header.invite')}
+              >
+                <span className="header-invite-icon" key={inviteCopied ? 'copied' : 'invite'}>
+                  <AppIcon name={inviteCopied ? 'check' : 'copy'} size={15} />
+                </span>
+                <span className="sr-only" aria-live="polite">
+                  {inviteCopied ? t('header.copied') : ''}
+                </span>
+              </TooltipButton>
             </div>
-            <TooltipButton
-              tooltip={t(inviteCopied ? 'header.copied' : 'header.invite')}
-              className={`btn btn-secondary btn-sm header-room-action${inviteCopied ? ' is-copied' : ''}`}
-              id="header-room-code-pill"
-              aria-haspopup="menu"
-              onClick={(event) =>
-                openContextMenu(
-                  event,
-                  [
-                    {
-                      id: 'short-invite',
-                      label: t('invite.short'),
-                      icon: <Copy size={15} />,
-                      disabled: !invitation || (invitation.version !== 3 && Boolean(invitation.connection)),
-                      tooltip:
-                        invitation && invitation.version !== 3 && invitation.connection
-                          ? t('invite.shortLan')
-                          : t('invite.shortHint'),
-                      onSelect: () => {
-                        shortInvite.copy();
-                        notifyIfWaitingForHost();
-                      },
-                    },
-                    {
-                      id: 'signed-invite',
-                      label: t('invite.signed'),
-                      icon: <LockKeyhole size={15} />,
-                      onSelect: () => {
-                        copy();
-                        notifyIfWaitingForHost();
-                      },
-                    },
-                    {
-                      id: 'web-invite',
-                      label: t('invite.webLink'),
-                      icon: <Link size={15} />,
-                      disabled: !invitation || (invitation.version !== 3 && Boolean(invitation.connection)),
-                      tooltip: t('invite.shortHint'),
-                      onSelect: () => {
-                        webInvite.copy();
-                        notifyIfWaitingForHost();
-                      },
-                    },
-                  ],
-                  { toggle: true },
-                )
-              }
-              aria-label={inviteCopied ? t('header.copied') : t('header.invite')}
-            >
-              <span className="header-invite-icon" key={inviteCopied ? 'copied' : 'invite'}>
-                {inviteCopied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-              </span>
-              <span className="header-invite-label" aria-live="polite">
-                {t(inviteCopied ? 'header.copied' : 'header.invite')}
-              </span>
-              <ChevronDown size={13} aria-hidden="true" />
-            </TooltipButton>
           </>
         )}
 
         {showUpdate && <AppUpdateButton />}
       </div>
+
+      {isInRoom && !isMobile && (
+        <div className="header-stream-filters">
+          <StreamFilterGroup />
+        </div>
+      )}
 
       <div className="header-user-info">
         {!isTauri() && (
@@ -225,8 +229,18 @@ export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean;
             <DownloadButton compact newTab />
           </span>
         )}
-        <button
-          className="user-pill"
+        <TooltipButton
+          tooltip={t('message.76b0fb6ad189')}
+          className="btn-icon-header is-home-ghost"
+          id="btn-open-settings"
+          onClick={() => openModal('settings')}
+          aria-label={t('message.76b0fb6ad189')}
+        >
+          <AppIcon name="settings" size={19} />
+        </TooltipButton>
+        <TooltipButton
+          tooltip={username || t('profile.view')}
+          className="user-pill is-home-avatar"
           id="user-pill"
           onContextMenu={(event) =>
             openContextMenu(event, [profileAction({ peerId: 'local', name: username, isLocal: true })])
@@ -238,28 +252,7 @@ export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean;
           <span id="current-username-display">
             <Nickname name={username || t('message.f53bbaa05fae')} isLocal animated />
           </span>
-        </button>
-
-        <TooltipButton
-          tooltip={t('message.76b0fb6ad189')}
-          className="btn-icon-header"
-          id="btn-open-settings"
-          onClick={() => openModal('settings')}
-          aria-label={t('message.76b0fb6ad189')}
-        >
-          <Settings2 size={18} aria-hidden="true" />
         </TooltipButton>
-        {isInRoom && (
-          <TooltipButton
-            tooltip={t('message.7b7b91d7fe87')}
-            className="btn-icon-header header-leave-room"
-            id="btn-leave-room"
-            onClick={onLeaveRoom}
-            aria-label={t('message.7b7b91d7fe87')}
-          >
-            <LogOut size={18} aria-hidden="true" />
-          </TooltipButton>
-        )}
       </div>
     </header>
   );

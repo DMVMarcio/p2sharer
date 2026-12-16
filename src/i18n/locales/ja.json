@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "不明",
-  "stream.codec.waiting": "映像を待っています…"
+  "stream.codec.waiting": "映像を待っています…",
+  "home.greeting": "こんにちは、{{name}}",
+  "home.defaultUser": "ユーザー",
+  "home.newRoom": "新しいルーム",
+  "home.myRooms": "マイルーム",
+  "home.searchRooms": "ルームを検索",
+  "home.noSearchResults": "検索に一致するルームがありません。",
+  "layout.resizeChatHeight": "チャットの高さを変更",
+  "layout.dockChat": "チャットを横に固定",
+  "layout.floatChat": "チャットをフロート表示"
 }

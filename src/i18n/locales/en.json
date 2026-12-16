@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "not reported",
-  "stream.codec.waiting": "Waiting for video…"
+  "stream.codec.waiting": "Waiting for video…",
+  "home.greeting": "Hello, {{name}}",
+  "home.defaultUser": "User",
+  "home.newRoom": "New Room",
+  "home.myRooms": "My Rooms",
+  "home.searchRooms": "Search rooms",
+  "home.noSearchResults": "No rooms match your search.",
+  "layout.resizeChatHeight": "Resize chat height",
+  "layout.dockChat": "Dock chat beside the stage",
+  "layout.floatChat": "Float chat over the stage"
 }

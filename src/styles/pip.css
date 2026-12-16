@@ -735,17 +735,6 @@
 .tab-btn .chat-unread-badge {
   margin-left: 6px;
 }
-.sidebar-toggle-edge.has-unread .sidebar-edge-toggle-btn {
-  opacity: 1;
-}
-.sidebar-edge-toggle-btn {
-  position: relative;
-}
-.sidebar-edge-toggle-btn .chat-unread-badge {
-  position: absolute;
-  right: 2px;
-  bottom: calc(100% + 4px);
-}
 .settings-sound-events {
   display: flex;
   flex-direction: column;
@@ -815,7 +804,6 @@
 .panel-resize-width {
   top: 0;
   bottom: 0;
-  right: calc(var(--room-sidebar-width, 320px) - 4px);
   width: 8px;
   cursor: ew-resize;
 }
@@ -826,24 +814,12 @@
   height: 8px;
   cursor: ns-resize;
 }
-.panel-resize-width {
-  transition: right var(--transition-normal);
-}
 /* Follow captured pointer gestures immediately while retaining toggle motion. */
-.room-layout:has(> .panel-resize-handle[data-resizing]) > .room-sidebar,
-.room-layout:has(> .panel-resize-handle[data-resizing]) > .sidebar-toggle-edge,
-.room-layout:has(> .panel-resize-handle[data-resizing]) > .panel-resize-width,
 .spotlight-tray-container:has(> .panel-resize-handle[data-resizing]) {
   transition: none;
 }
-.room-layout:has(> .panel-resize-handle[data-resizing]) .sidebar-edge-toggle-btn {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
 @media (prefers-reduced-motion: reduce) {
   .room-sidebar,
-  .sidebar-toggle-edge,
-  .panel-resize-width,
   .spotlight-tray-container,
   .spotlight-tray-strip,
   .btn-toggle-spotlight-tray svg {

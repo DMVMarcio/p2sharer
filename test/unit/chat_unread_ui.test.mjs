@@ -30,7 +30,7 @@ const bundle = await build({
       setup(builder) {
         builder.onResolve({ filter: /services\/room_service/ }, () => ({ path: 'service', namespace: 'fixture' }));
         builder.onResolve(
-          { filter: /\/(StreamHeaderBar|RoomVideoContainer|ChatFileRequests|ChatPane|ParticipantsPane)$/ },
+          { filter: /\/(RoomDock|RoomVideoContainer|ChatFileRequests|ChatPane|ParticipantsPane)$/ },
           (args) => ({ path: args.path.split('/').pop(), namespace: 'fixture' }),
         );
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, (args) => ({
@@ -89,4 +89,27 @@ test('opening participants retains unread messages until the chat tab is selecte
   await act(async () => document.getElementById('tab-btn-chat').click());
   assert.equal(stateStore.unreadChatMessages, 0);
   assert.equal(stateStore.sidebarTab, 'chat');
+});
+
+test('the chat can be docked beside the stage, resized and closed from its own header', async () => {
+  await act(async () =>
+    stateStore.set((state) => {
+      state.isSidebarCollapsed = false;
+      state.isChatDocked = false;
+    }),
+  );
+  const panel = document.getElementById('room-sidebar');
+  assert.ok(panel.classList.contains('is-floating'));
+  assert.equal(panel.querySelectorAll('[role="separator"]').length, 2, 'a floating chat resizes both ways');
+  await act(async () => panel.querySelector('.chat-dock-toggle').click());
+  assert.ok(panel.classList.contains('is-docked'));
+  assert.equal(panel.querySelectorAll('[role="separator"]').length, 1);
+  assert.equal(localStorage.getItem('p2sharer_chat_docked'), 'true');
+  await act(async () => panel.querySelector('.chat-panel-close').click());
+  assert.equal(stateStore.isSidebarCollapsed, true);
+  await act(async () =>
+    stateStore.set((state) => {
+      state.isChatDocked = false;
+    }),
+  );
 });

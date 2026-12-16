@@ -11,7 +11,6 @@ function isWebRuntime(): boolean {
   const isTauriGlobal = typeof g.isTauri === 'function' ? g.isTauri() : Boolean(g.isTauri);
   return !('__TAURI_INTERNALS__' in window || '__TAURI__' in window || isTauriGlobal);
 }
-import { isMobileDevice } from './platform.ts';
 import { detectHardwareAcceleration } from './media/hardware_acceleration.ts';
 import { applyAppearanceAttributes } from './appearance/appearance_preferences.ts';
 
@@ -59,8 +58,10 @@ export class StateStore {
   public currentBackgroundColor: string = 'graphite';
   public animationsEnabled: boolean = true;
   public visualEffectsEnabled: boolean = true;
-  public homeRoomPresencePolling: boolean = typeof localStorage === 'undefined' || localStorage.getItem('p2sharer_home_room_presence_polling') !== 'false';
-  public turnFallbackEnabled: boolean = typeof localStorage === 'undefined' || localStorage.getItem('p2sharer_turn_fallback') !== 'false';
+  public homeRoomPresencePolling: boolean =
+    typeof localStorage === 'undefined' || localStorage.getItem('p2sharer_home_room_presence_polling') !== 'false';
+  public turnFallbackEnabled: boolean =
+    typeof localStorage === 'undefined' || localStorage.getItem('p2sharer_turn_fallback') !== 'false';
 
   public currentFps: number = INITIAL_TRANSMISSION_DEFAULTS.fps;
   public currentBitrate: number = this.getDefaultBitrateForResolution(INITIAL_TRANSMISSION_DEFAULTS.resolution);
@@ -77,7 +78,10 @@ export class StateStore {
   public excludeSubProcessKeys: Set<string> = new Set(DEFAULT_AUDIO_SUB_EXCLUSIONS);
   public includeSubProcessKeys: Set<string> = new Set();
 
-  public isSidebarCollapsed: boolean = isMobileDevice();
+  /** Docked beside the stage, or floating over it (default). */
+  public isChatDocked: boolean =
+    typeof localStorage !== 'undefined' && localStorage.getItem('p2sharer_chat_docked') === 'true';
+  public isSidebarCollapsed: boolean = true;
   public sidebarTab: 'chat' | 'participants' = 'chat';
   public unreadChatMessages = 0;
   public isSpotlightTrayCollapsed: boolean = false;
@@ -135,7 +139,9 @@ export class StateStore {
   public loadFromStorage(): void {
     if (typeof localStorage === 'undefined') return;
     this.allowParticipantCursors = localStorage.getItem('p2sharer_participant_cursors') !== 'false';
-    this.participantDrawingLimit = streamDrawingLimit(Number(localStorage.getItem('p2sharer_drawing_limit') ?? STREAM_DRAWING_MAX));
+    this.participantDrawingLimit = streamDrawingLimit(
+      Number(localStorage.getItem('p2sharer_drawing_limit') ?? STREAM_DRAWING_MAX),
+    );
     this.allowParticipantDrawings = localStorage.getItem('p2sharer_participant_drawings') !== 'false';
     this.allowParticipantPings = localStorage.getItem('p2sharer_participant_pings') !== 'false';
     this.username = localStorage.getItem('p2sharer_username') || '';
@@ -178,14 +184,18 @@ export class StateStore {
     const savedRes = localStorage.getItem('p2sharer_default_res') || INITIAL_TRANSMISSION_DEFAULTS.resolution;
     this.currentResolution = this.parseResolution(savedRes);
     this.currentFps = Number(localStorage.getItem('p2sharer_default_fps') || INITIAL_TRANSMISSION_DEFAULTS.fps);
-    this.currentBitrate = parseInt(localStorage.getItem('p2sharer_default_bitrate') || String(this.getDefaultBitrateForResolution(savedRes)), 10);
+    this.currentBitrate = parseInt(
+      localStorage.getItem('p2sharer_default_bitrate') || String(this.getDefaultBitrateForResolution(savedRes)),
+      10,
+    );
     this.currentQuality = parseInt(localStorage.getItem('p2sharer_default_quality') || '90', 10);
     if (isNaN(this.currentQuality) || this.currentQuality < 50 || this.currentQuality > 100) {
       this.currentQuality = 90;
     }
 
     this.isAudioFilterFullAudio = localStorage.getItem('p2sharer_audio_filter_full') === 'true';
-    this.selectedFilterMode = (localStorage.getItem('p2sharer_audio_filter_mode') as 'exclude' | 'include') || 'exclude';
+    this.selectedFilterMode =
+      (localStorage.getItem('p2sharer_audio_filter_mode') as 'exclude' | 'include') || 'exclude';
     this.excludePids = new Set();
     this.includePids = new Set();
     const rawExclude = localStorage.getItem('p2sharer_audio_exclude_names');
@@ -226,9 +236,7 @@ export class StateStore {
         this.excludeSubProcessKeys = new Set(DEFAULT_AUDIO_SUB_EXCLUSIONS);
       }
     } else {
-      this.excludeSubProcessKeys = rawExclude === null
-        ? new Set(DEFAULT_AUDIO_SUB_EXCLUSIONS)
-        : new Set();
+      this.excludeSubProcessKeys = rawExclude === null ? new Set(DEFAULT_AUDIO_SUB_EXCLUSIONS) : new Set();
     }
 
     try {
@@ -242,9 +250,7 @@ export class StateStore {
 
     const discordVoiceMigrationKey = 'p2sharer_audio_discord_voice_migrated';
     if (localStorage.getItem(discordVoiceMigrationKey) !== 'true') {
-      const hadDiscordWholeApp =
-        this.excludeProcessNames.has('discord') ||
-        this.excludeProcessNames.has('discord.exe');
+      const hadDiscordWholeApp = this.excludeProcessNames.has('discord') || this.excludeProcessNames.has('discord.exe');
 
       if (hadDiscordWholeApp) {
         this.excludeProcessNames.delete('discord');
@@ -360,7 +366,8 @@ export class StateStore {
   }
 
   public getTurnConfig(): TurnConfig {
-    const fallbackEnabled = typeof localStorage === 'undefined' || localStorage.getItem('p2sharer_turn_fallback') !== 'false';
+    const fallbackEnabled =
+      typeof localStorage === 'undefined' || localStorage.getItem('p2sharer_turn_fallback') !== 'false';
     if (typeof localStorage === 'undefined') {
       return { enabled: false, forceRelay: false, fallbackEnabled };
     }
@@ -370,8 +377,8 @@ export class StateStore {
     return {
       enabled: isTurnEnabled && Boolean(rawTurnUrl),
       url: isTurnEnabled ? rawTurnUrl : undefined,
-      username: isTurnEnabled ? (localStorage.getItem('p2sharer_turn_user') || undefined) : undefined,
-      credential: isTurnEnabled ? (localStorage.getItem('p2sharer_turn_cred') || undefined) : undefined,
+      username: isTurnEnabled ? localStorage.getItem('p2sharer_turn_user') || undefined : undefined,
+      credential: isTurnEnabled ? localStorage.getItem('p2sharer_turn_cred') || undefined : undefined,
       forceRelay: isTurnEnabled && localStorage.getItem('p2sharer_turn_force_relay') === 'true',
       fallbackEnabled,
     };

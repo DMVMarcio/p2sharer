@@ -36,6 +36,7 @@ import { Tooltip } from '../../common/overlays/Tooltip';
 import { StreamStatsOverlay } from '../stream/StreamStatsOverlay';
 import type { StreamCodecs } from '../stream/StreamCodecDetails';
 import { sameCodecInfo } from '../../../core/media/codec_info';
+import { AppIcon } from '../../common/AppIcon';
 import {
   Grid2X2,
   Focus,
@@ -46,13 +47,10 @@ import {
   PictureInPicture2,
   RotateCcw,
   Volume2,
+  Volume1,
   VolumeX,
   Square,
   MonitorUp,
-  MonitorCog,
-  Mic,
-  MicOff,
-  HeadphoneOff,
 } from 'lucide-react';
 import { useContextMenu, type ContextMenuAction } from '../../common/overlays/ContextMenu';
 import { getUserVoiceActions } from '../voice/voice_user_actions';
@@ -922,26 +920,84 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         </span>
       )}
 
-      {/* Stats HUD on top of card - only when not in tray, not in PiP, and not in active remote control */}
+      {/* Top HUD: User info pill + Stats pill centered at top */}
       {!inTray && !isPipActive && !remoteControl.active && (
-        <StreamStatsOverlay
-          qualityText={
-            slot.isLocal
-              ? `${currentResolution.label} ${formatFrameRate(currentFps)} FPS`
-              : `${remoteResolution} ${formatFrameRate(liveFps)} FPS`
-          }
-          liveBitrateKbps={liveBitrate}
-          configuredBitrateKbps={currentBitrate}
-          isLocal={slot.isLocal}
-          pingText={pingStr}
-          pingClass={pingClass}
-          transportTag={transportTag}
-          watchers={watchers}
-          codecs={codecs}
-          isHudPinned={isHudPinned}
-          onTogglePinHud={() => setIsHudPinned((p) => !p)}
-          onTooltipOpenChange={handleTooltipOpenChange}
-        />
+        <div className="stream-top-hud">
+          <div className="stream-card-overlay stream-top-user-pill">
+            <ProfileAvatar
+              peerId={slot.ownerPeerId ?? slot.peerId}
+              name={slot.senderName}
+              isLocal={slot.isLocal}
+              color={slot.color}
+              className="stream-profile-avatar"
+            />
+            <span className="stream-user-name">
+              <Nickname name={slot.senderName} peerId={slot.ownerPeerId ?? slot.peerId} isLocal={slot.isLocal} />
+            </span>
+            <PlatformBadge platform={slot.platform ?? (slot.isLocal ? getLocalPlatform() : 'desktop')} size={13} />
+            {slot.isLocal && <span className="badge-you">{t('message.a03099f135b1')}</span>}
+            {userInVoice && (
+              <span className={`participant-voice-badges${userSpeaking ? ' is-speaking' : ''}`}>
+                {userLocallyMuted && (
+                  <Tooltip content={t('voice.statusLocallyMuted')} onOpenChange={handleTooltipOpenChange}>
+                    <span className="participant-voice-badge is-muted" aria-label={t('voice.statusLocallyMuted')}>
+                      <VolumeX size={13} aria-hidden="true" />
+                    </span>
+                  </Tooltip>
+                )}
+                {userDeafened ? (
+                  <Tooltip content={t('voice.statusDeafened')} onOpenChange={handleTooltipOpenChange}>
+                    <span className="participant-voice-badge is-deafened" aria-label={t('voice.statusDeafened')}>
+                      <AppIcon name="headset-off" size={13} />
+                    </span>
+                  </Tooltip>
+                ) : userMuted ? (
+                  <Tooltip content={t('voice.statusMuted')} onOpenChange={handleTooltipOpenChange}>
+                    <span className="participant-voice-badge is-muted" aria-label={t('voice.statusMuted')}>
+                      <AppIcon name="microphone-off" size={13} />
+                    </span>
+                  </Tooltip>
+                ) : (
+                  <Tooltip
+                    content={userSpeaking ? t('voice.statusSpeaking') : t('voice.statusInVoice')}
+                    onOpenChange={handleTooltipOpenChange}
+                  >
+                    <span
+                      className={`participant-voice-badge${userSpeaking ? ' is-speaking' : ''}`}
+                      aria-label={userSpeaking ? t('voice.statusSpeaking') : t('voice.statusInVoice')}
+                    >
+                      <AppIcon name="microphone" size={13} />
+                    </span>
+                  </Tooltip>
+                )}
+              </span>
+            )}
+            {slot.mediaLabel && (
+              <>
+                <span className="stream-hud-divider" aria-hidden="true" />
+                <span className="stream-source-label">{slot.mediaLabel}</span>
+              </>
+            )}
+          </div>
+
+          <StreamStatsOverlay
+            qualityText={
+              slot.isLocal
+                ? `${currentResolution.label} ${formatFrameRate(currentFps)} FPS`
+                : `${remoteResolution} ${formatFrameRate(liveFps)} FPS`
+            }
+            liveBitrateKbps={liveBitrate}
+            configuredBitrateKbps={currentBitrate}
+            isLocal={slot.isLocal}
+            pingText={pingStr}
+            pingClass={pingClass}
+            transportTag={transportTag}
+            watchers={watchers}
+            isHudPinned={isHudPinned}
+            onTogglePinHud={() => setIsHudPinned((p) => !p)}
+            onTooltipOpenChange={handleTooltipOpenChange}
+          />
+        </div>
       )}
 
       {slot.isLocal && slot.isStreaming && localControllers.length > 0 && !inTray && !isPipActive && (
@@ -951,8 +1007,8 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         />
       )}
 
-      {/* Stream stop actions share the tray control recipe. */}
-      {!remoteControl.active && ((!slot.isLocal && !isPipActive) || (slot.isLocal && slot.isStreaming)) && (
+      {/* Tray-only compact stop and user overlay */}
+      {inTray && !remoteControl.active && ((!slot.isLocal && !isPipActive) || (slot.isLocal && slot.isStreaming)) && (
         <button
           type="button"
           className={`btn btn-sm btn-stop-watch-stream ${slot.isLocal ? 'is-local-stop' : ''}`}
@@ -971,88 +1027,27 @@ export const VideoCard: React.FC<VideoCardProps> = ({
 
       {!remoteControl.active && (
         <div className="stream-card-footer">
-          {/* User overlay at bottom-left */}
-          <div className="stream-card-overlay">
-            <ProfileAvatar
-              peerId={slot.ownerPeerId ?? slot.peerId}
-              name={slot.senderName}
-              isLocal={slot.isLocal}
-              color={slot.color}
-              className="stream-profile-avatar"
-            />
-            <span className="stream-user-name">
-              <Nickname name={slot.senderName} peerId={slot.ownerPeerId ?? slot.peerId} isLocal={slot.isLocal} />
-              {slot.mediaLabel ? ` · ${slot.mediaLabel}` : ''}
-            </span>
-            <PlatformBadge platform={slot.platform ?? (slot.isLocal ? getLocalPlatform() : 'desktop')} size={11} />
-            {slot.isLocal && <span className="badge-you">{t('message.a03099f135b1')}</span>}
-            {userInVoice && (
-              <span className={`participant-voice-badges${userSpeaking ? ' is-speaking' : ''}`}>
-                {userLocallyMuted && (
-                  <Tooltip content={t('voice.statusLocallyMuted')} onOpenChange={handleTooltipOpenChange}>
-                    <span className="participant-voice-badge is-muted" aria-label={t('voice.statusLocallyMuted')}>
-                      <VolumeX size={11} aria-hidden="true" />
-                    </span>
-                  </Tooltip>
-                )}
-                {userDeafened ? (
-                  <Tooltip content={t('voice.statusDeafened')} onOpenChange={handleTooltipOpenChange}>
-                    <span className="participant-voice-badge is-deafened" aria-label={t('voice.statusDeafened')}>
-                      <HeadphoneOff size={11} aria-hidden="true" />
-                    </span>
-                  </Tooltip>
-                ) : userMuted ? (
-                  <Tooltip content={t('voice.statusMuted')} onOpenChange={handleTooltipOpenChange}>
-                    <span className="participant-voice-badge is-muted" aria-label={t('voice.statusMuted')}>
-                      <MicOff size={11} aria-hidden="true" />
-                    </span>
-                  </Tooltip>
-                ) : (
-                  <Tooltip
-                    content={userSpeaking ? t('voice.statusSpeaking') : t('voice.statusInVoice')}
-                    onOpenChange={handleTooltipOpenChange}
-                  >
-                    <span
-                      className={`participant-voice-badge${userSpeaking ? ' is-speaking' : ''}`}
-                      aria-label={userSpeaking ? t('voice.statusSpeaking') : t('voice.statusInVoice')}
-                    >
-                      <Mic size={11} aria-hidden="true" />
-                    </span>
-                  </Tooltip>
-                )}
+          {inTray && (
+            <div className="stream-card-overlay">
+              <ProfileAvatar
+                peerId={slot.ownerPeerId ?? slot.peerId}
+                name={slot.senderName}
+                isLocal={slot.isLocal}
+                color={slot.color}
+                className="stream-profile-avatar"
+              />
+              <span className="stream-user-name">
+                <Nickname name={slot.senderName} peerId={slot.ownerPeerId ?? slot.peerId} isLocal={slot.isLocal} />
+                {slot.mediaLabel ? ` · ${slot.mediaLabel}` : ''}
               </span>
-            )}
-          </div>
+              <PlatformBadge platform={slot.platform ?? (slot.isLocal ? getLocalPlatform() : 'desktop')} size={11} />
+              {slot.isLocal && <span className="badge-you">{t('message.a03099f135b1')}</span>}
+            </div>
+          )}
 
-          {/* Bottom-right stream controls: Volume (remote only) + PiP + Fullscreen */}
+          {/* Bottom centered stream controls: Volume circle + Center action pill + Red leave circle */}
           {!inTray && !isPipActive && (
             <div className="stream-controls-group" onClick={(e) => e.stopPropagation()}>
-              {slot.isLocal && showLocalPreview && (
-                <button
-                  type="button"
-                  className="btn-toggle-local-preview active"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowLocalPreview(false);
-                  }}
-                  aria-label={t('message.317f00cc68bc')}
-                >
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                  {t('message.c94490e9bdea')}
-                </button>
-              )}
               {!slot.isLocal && (
                 <div className="stream-volume-controller">
                   <Tooltip
@@ -1066,49 +1061,11 @@ export const VideoCard: React.FC<VideoCardProps> = ({
                       aria-label={isMuted || volume === 0 ? t('message.5cfebda5d336') : t('message.70f507f2963f')}
                     >
                       {isMuted || volume === 0 ? (
-                        <svg
-                          width="15"
-                          height="15"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                          <line x1="23" x2="17" y1="9" y2="15" />
-                          <line x1="17" x2="23" y1="9" y2="15" />
-                        </svg>
+                        <VolumeX size={16} aria-hidden="true" />
                       ) : volume < 50 ? (
-                        <svg
-                          width="15"
-                          height="15"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                        </svg>
+                        <Volume1 size={16} aria-hidden="true" />
                       ) : (
-                        <svg
-                          width="15"
-                          height="15"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                        </svg>
+                        <Volume2 size={16} aria-hidden="true" />
                       )}
                     </button>
                   </Tooltip>
@@ -1131,115 +1088,133 @@ export const VideoCard: React.FC<VideoCardProps> = ({
                 </div>
               )}
 
-              {!slot.isLocal && slot.pointerEligible !== false && (
-                <StreamPointerToggle
-                  enabled={pointer.enabled}
-                  onToggle={pointer.toggle}
-                  onTooltipOpenChange={handleTooltipOpenChange}
-                />
-              )}
+              <div className="stream-controls-pill">
+                {slot.isLocal && showLocalPreview && (
+                  <Tooltip content={t('message.317f00cc68bc')} onOpenChange={handleTooltipOpenChange}>
+                    <button
+                      type="button"
+                      className="btn-stream-pin btn-toggle-local-preview"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setShowLocalPreview(false);
+                      }}
+                      aria-label={t('message.317f00cc68bc')}
+                    >
+                      <EyeOff size={15} aria-hidden="true" />
+                    </button>
+                  </Tooltip>
+                )}
+                {!slot.isLocal && slot.pointerEligible !== false && (
+                  <StreamPointerToggle
+                    enabled={pointer.enabled}
+                    onToggle={pointer.toggle}
+                    onTooltipOpenChange={handleTooltipOpenChange}
+                  />
+                )}
 
-              {isRemoteControlEligible && (
-                <RemoteControlToggle
-                  status={remoteControl.status}
-                  onToggle={remoteControl.toggleRequest}
-                  onTooltipOpenChange={handleTooltipOpenChange}
-                />
-              )}
+                {isRemoteControlEligible && (
+                  <RemoteControlToggle
+                    status={remoteControl.status}
+                    onToggle={remoteControl.toggleRequest}
+                    onTooltipOpenChange={handleTooltipOpenChange}
+                  />
+                )}
 
-              {slot.isLocal && slot.isStreaming && slot.pointerEligible !== false && isTauri() && (
-                <Tooltip content={t('remoteControl.manageAction')} onOpenChange={handleTooltipOpenChange}>
+                {slot.isLocal && slot.isStreaming && slot.pointerEligible !== false && isTauri() && (
+                  <Tooltip content={t('remoteControl.manageAction')} onOpenChange={handleTooltipOpenChange}>
+                    <button
+                      type="button"
+                      className={`btn-stream-pin remote-control-manager-trigger ${localControllers.length > 0 ? 'active' : ''}`}
+                      aria-label={t('remoteControl.manageAction')}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openModal('remoteControlManager');
+                      }}
+                    >
+                      <AppIcon name="square-cursor" size={16} />
+                      {localControllers.length > 0 && (
+                        <span className="remote-control-manager-count">{localControllers.length}</span>
+                      )}
+                    </button>
+                  </Tooltip>
+                )}
+
+                <Tooltip content={t('message.365c67865e1c')} onOpenChange={handleTooltipOpenChange}>
                   <button
                     type="button"
-                    className={`btn-stream-pin remote-control-manager-trigger ${localControllers.length > 0 ? 'active' : ''}`}
-                    aria-label={t('remoteControl.manageAction')}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openModal('remoteControlManager');
+                    className="btn-stream-pip"
+                    id={`btn-stream-pip-${slot.peerId}`}
+                    disabled={!isTauri() && !document.pictureInPictureEnabled}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openPictureInPicture();
                     }}
+                    aria-label={t('message.1f626fd80ce4')}
                   >
-                    <MonitorCog size={14} aria-hidden="true" />
-                    {localControllers.length > 0 && (
-                      <span className="remote-control-manager-count">{localControllers.length}</span>
+                    <AppIcon name="pip-in" size={16} />
+                  </button>
+                </Tooltip>
+
+                {slot.isLocal && slot.mediaId && (
+                  <Tooltip
+                    content={t('message.c0a6f99cb765', { v0: slot.mediaLabel || t('message.2d31efc9c2ed') })}
+                    onOpenChange={handleTooltipOpenChange}
+                  >
+                    <button
+                      type="button"
+                      className="btn-stream-pip"
+                      aria-label={t('message.c0a6f99cb765', { v0: slot.mediaLabel || t('message.2d31efc9c2ed') })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        roomService.capture.editTransmission(slot.mediaId!);
+                        openModal('screenPicker');
+                      }}
+                    >
+                      <AppIcon name="settings" size={16} />
+                    </button>
+                  </Tooltip>
+                )}
+
+                <Tooltip
+                  content={isFullscreen ? t('message.1ea619b7211d') : t('message.1dfa15614e9a')}
+                  onOpenChange={handleTooltipOpenChange}
+                >
+                  <button
+                    type="button"
+                    className="btn-stream-fullscreen"
+                    id={`btn-stream-fullscreen-${slot.peerId}`}
+                    onClick={handleToggleFullscreen}
+                    aria-label={isFullscreen ? t('message.1ea619b7211d') : t('message.1dfa15614e9a')}
+                  >
+                    <AppIcon name={isFullscreen ? 'collapse' : 'expand'} size={16} />
+                  </button>
+                </Tooltip>
+              </div>
+
+              {((!slot.isLocal && !isPipActive) || (slot.isLocal && slot.isStreaming)) && (
+                <Tooltip
+                  content={slot.isLocal ? t('message.6ef17b51fd93') : t('message.470b862fbd07')}
+                  onOpenChange={handleTooltipOpenChange}
+                >
+                  <button
+                    type="button"
+                    className={`btn-stop-watch-stream is-hud-leave ${slot.isLocal ? 'is-local-stop' : ''}`}
+                    onClick={(event) => {
+                      if (slot.isLocal) {
+                        event.stopPropagation();
+                        if (slot.mediaId) void roomService.capture.stopTransmission(slot.mediaId);
+                      } else handleStopWatching(event);
+                    }}
+                    aria-label={slot.isLocal ? t('message.7fd6d14936f2') : t('message.b9a45228925c')}
+                  >
+                    {slot.isLocal ? (
+                      <Square size={14} fill="currentColor" aria-hidden="true" />
+                    ) : (
+                      <AppIcon name="sign-out" size={16} />
                     )}
                   </button>
                 </Tooltip>
               )}
-
-              <Tooltip content={t('message.365c67865e1c')} onOpenChange={handleTooltipOpenChange}>
-                <button
-                  type="button"
-                  className="btn-stream-pip"
-                  id={`btn-stream-pip-${slot.peerId}`}
-                  disabled={!isTauri() && !document.pictureInPictureEnabled}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openPictureInPicture();
-                  }}
-                  aria-label={t('message.1f626fd80ce4')}
-                >
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-                    <rect x="11" y="9" width="9" height="7" rx="1.5" fill="currentColor" fillOpacity="0.25" />
-                  </svg>
-                </button>
-              </Tooltip>
-
-              <Tooltip
-                content={isFullscreen ? t('message.1ea619b7211d') : t('message.1dfa15614e9a')}
-                onOpenChange={handleTooltipOpenChange}
-              >
-                <button
-                  type="button"
-                  className="btn-stream-fullscreen"
-                  id={`btn-stream-fullscreen-${slot.peerId}`}
-                  onClick={handleToggleFullscreen}
-                  aria-label={isFullscreen ? t('message.1ea619b7211d') : t('message.1dfa15614e9a')}
-                >
-                  {isFullscreen ? (
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polyline points="4 14 10 14 10 20" />
-                      <polyline points="20 10 14 10 14 4" />
-                      <line x1="14" x2="21" y1="10" y2="3" />
-                      <line x1="3" x2="10" y1="21" y2="14" />
-                    </svg>
-                  ) : (
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <polyline points="15 3 21 3 21 9" />
-                      <polyline points="9 21 3 21 3 15" />
-                      <line x1="21" x2="14" y1="3" y2="10" />
-                      <line x1="3" x2="10" y1="21" y2="14" />
-                    </svg>
-                  )}
-                </button>
-              </Tooltip>
             </div>
           )}
         </div>

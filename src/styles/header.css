@@ -3,13 +3,13 @@
    ========================================================================== */
 
 .app-header {
-  height: 72px;
+  height: 56px;
   background-color: var(--bg-app);
   border-bottom: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 clamp(20px, 4vw, 64px);
+  padding: 0 clamp(20px, 4vw, 56px);
   flex-shrink: 0;
   z-index: 100;
 }
@@ -203,14 +203,6 @@
   font-size: 11px;
   color: var(--text-muted);
 }
-.home-version {
-  position: fixed;
-  right: 16px;
-  bottom: 8px;
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
-  background: var(--bg-app);
-}
 .app-update-notes {
   max-height: 240px;
   overflow: auto;
@@ -227,18 +219,67 @@
 }
 
 .app-header.is-in-room {
-  height: 64px;
-  padding-inline: 18px;
-  gap: 16px;
-  background-color: color-mix(in srgb, var(--bg-app) 98.5%, #fff);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  height: 56px;
+  padding-inline: clamp(16px, 3vw, 32px);
+  gap: 12px;
+  background-color: var(--bg-app);
 }
 .header-room-info {
+  grid-column: 1;
   flex: 1;
+  justify-self: start;
+  width: 100%;
+}
+.app-header.is-in-room .header-user-info {
+  grid-column: 3;
+  justify-self: end;
+}
+.header-stream-filters {
+  grid-column: 2;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.header-stream-filters .stream-filter-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.header-stream-filters .btn-stream-filter {
+  border: 1px solid var(--border-default);
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 4px 11px;
+  font-size: 11px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+.header-stream-filters .btn-stream-filter:hover {
+  border-color: var(--border-focus);
+  color: var(--text-primary);
+  background: var(--bg-control);
+}
+.header-stream-filters .btn-stream-filter.active {
+  background-color: var(--bg-control-hover);
+  border-color: transparent;
+  color: var(--text-primary);
+}
+@media (max-width: 900px) {
+  .app-header.is-in-room {
+    display: flex;
+    justify-content: space-between;
+  }
 }
 .header-room-name {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   margin-right: 8px;
 }
@@ -247,25 +288,31 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  color: color-mix(in srgb, var(--text-primary) 92%, var(--text-muted));
+  margin-right: 4px;
+  color: var(--text-primary);
+}
+.btn-icon-header.header-room-inline-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  background: transparent;
+  color: var(--text-muted);
+}
+.btn-icon-header.header-room-inline-icon:hover {
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+.btn-icon-header.header-room-save.is-saved {
+  color: var(--accent-color);
+}
+.btn-icon-header.header-room-invite-icon.is-copied {
+  color: var(--success-text);
 }
 .header-room-name .room-lock-icon {
   flex: none;
   color: var(--text-muted);
-}
-.btn.header-room-action {
-  min-width: 112px;
-  width: auto;
-  min-height: 32px;
-  padding: 6px 16px;
-  flex: none;
-  border-radius: var(--radius-full);
-}
-.btn.header-room-action.is-copied {
-  background: var(--success-bg);
-  color: color-mix(in srgb, var(--success-text) 55%, var(--text-primary));
 }
 .header-invite-icon {
   display: grid;
@@ -305,14 +352,6 @@
   opacity: 0.45;
   cursor: default;
 }
-.btn-icon-header.header-leave-room {
-  color: var(--danger-text);
-  background: var(--danger-bg);
-}
-.btn-icon-header.header-leave-room:hover {
-  color: white;
-  background: var(--danger-hover);
-}
 
 .header-pill-label {
   font-size: 10px;
@@ -347,6 +386,28 @@
   height: 7px;
   background-color: var(--accent-color);
   border-radius: var(--radius-full);
+}
+
+.user-pill.is-home-avatar {
+  max-width: 220px;
+  padding: 2px 12px 2px 2px;
+  border-radius: var(--radius-full);
+}
+.user-pill.is-home-avatar .header-profile-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+}
+
+.btn-icon-header.is-home-ghost {
+  background-color: transparent;
+  color: var(--text-muted);
+  width: 36px;
+  height: 36px;
+}
+.btn-icon-header.is-home-ghost:hover {
+  background-color: var(--bg-control);
+  color: var(--text-primary);
 }
 
 .btn-icon-header {

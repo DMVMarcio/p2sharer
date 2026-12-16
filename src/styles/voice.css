@@ -274,10 +274,6 @@
   color: var(--danger-text);
 }
 
-.mobile-dock-btn.is-voice-muted {
-  color: var(--danger-text);
-}
-
 :root[data-reduced-effects='true'] .voice-quick-popover,
 :root[data-reduced-effects='true'] .voice-quick-popover.dropdown-closing,
 [data-animations='off'] .voice-quick-popover,

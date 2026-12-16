@@ -370,7 +370,7 @@ test('stream controls place volume before pointing and distinguish interface vis
       .compareDocumentPosition(controls.querySelector('[aria-label="Apontar na transmissão"]')) &
       dom.window.Node.DOCUMENT_POSITION_FOLLOWING,
   );
-  assert.ok(streamCard.querySelector('.stream-card-stats-hud .btn-stream-pin .lucide-panels-top-left'));
+  assert.ok(streamCard.querySelector('.stream-card-stats-hud .btn-stream-pin svg'));
 });
 
 test('viewer identity badge remains correct when two participants share a username', async () => {

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ListFilter } from 'lucide-react';
+import { AppIcon } from '../../common/AppIcon';
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
 import { useDropdownPresence } from '../../../hooks/presence/useDropdownPresence';
@@ -58,7 +58,7 @@ export const ChatFilterMenu: React.FC<ChatFilterMenuProps> = ({ filters }) => {
           aria-haspopup="dialog"
           onClick={() => setOpen((current) => !current)}
         >
-          <ListFilter size={18} aria-hidden="true" />
+          <AppIcon name="filter" size={18} />
           {hiddenCount > 0 && <span className="chat-filter-dot" aria-hidden="true" />}
         </button>
       </Tooltip>
@@ -73,11 +73,7 @@ export const ChatFilterMenu: React.FC<ChatFilterMenuProps> = ({ filters }) => {
           <div className="chat-filter-header">
             <strong className="chat-filter-title">{t('chat.filter.label')}</strong>
             {hiddenCount > 0 && (
-              <button
-                type="button"
-                className="chat-filter-reset"
-                onClick={() => resetChatFilters()}
-              >
+              <button type="button" className="chat-filter-reset" onClick={() => resetChatFilters()}>
                 {t('chat.filter.showAll')}
               </button>
             )}

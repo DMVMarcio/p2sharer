@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "нет данных",
-  "stream.codec.waiting": "Ожидание видео…"
+  "stream.codec.waiting": "Ожидание видео…",
+  "home.greeting": "Привет, {{name}}",
+  "home.defaultUser": "Пользователь",
+  "home.newRoom": "Новая комната",
+  "home.myRooms": "Мои комнаты",
+  "home.searchRooms": "Поиск комнат",
+  "home.noSearchResults": "Подходящие комнаты не найдены.",
+  "layout.resizeChatHeight": "Изменить высоту чата",
+  "layout.dockChat": "Закрепить чат сбоку",
+  "layout.floatChat": "Сделать чат плавающим"
 }

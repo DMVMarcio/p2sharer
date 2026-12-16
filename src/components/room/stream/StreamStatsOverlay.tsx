@@ -1,8 +1,8 @@
 import { getLanguage, t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
 import React from 'react';
-import { PanelsTopLeft } from 'lucide-react';
 import type { StreamWatcher } from '../../../core/types';
+import { AppIcon } from '../../common/AppIcon';
 import { Tooltip } from '../../common/overlays/Tooltip';
 import { WatchersTooltipContent } from './WatchersTooltipContent';
 import { StreamCodecDetails, type StreamCodecs } from './StreamCodecDetails';
@@ -144,18 +144,7 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = ({
 
       <Tooltip tooltipClassName="bitrate-tooltip" onOpenChange={onTooltipOpenChange} content={bitrateTooltip}>
         <button type="button" className="stat-badge stat-badge-bitrate" onClick={(event) => event.stopPropagation()}>
-          <svg
-            width="11"
-            height="11"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-          </svg>
+          <AppIcon name="signal-status-high" size={13} />
           <span className="stat-bitrate-text">
             {liveBitrateKbps > 0
               ? liveBitrateText
@@ -188,34 +177,32 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = ({
           aria-label={t('message.0b8f4ee757ab')}
           onClick={(event) => event.stopPropagation()}
         >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
-          <span className="stat-watchers-text">
-            {watchers.length === 1 ? t('message.9c8593585d9a') : t('message.338e7425455d', { v0: watchers.length })}
-          </span>
+          <AppIcon name="eye" size={13} />
+          <span className="stat-watchers-text">{watchers.length}</span>
         </button>
       </Tooltip>
 
       {onTogglePinHud && (
-        <Tooltip
-          content={isHudPinned ? t('message.b9125ff913f7') : t('message.7dcee91def76')}
-          onOpenChange={onTooltipOpenChange}
-        >
-          <button
-            type="button"
-            className={`btn-stream-pin ${isHudPinned ? 'active' : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onTogglePinHud();
-            }}
-            aria-label={isHudPinned ? t('message.a66da920f259') : t('message.1efcef298a4c')}
-            aria-pressed={isHudPinned}
+        <>
+          <span className="stream-hud-divider" aria-hidden="true" />
+          <Tooltip
+            content={isHudPinned ? t('message.b9125ff913f7') : t('message.7dcee91def76')}
+            onOpenChange={onTooltipOpenChange}
           >
-            <PanelsTopLeft size={13} aria-hidden="true" />
-          </button>
-        </Tooltip>
+            <button
+              type="button"
+              className={`btn-stream-pin ${isHudPinned ? 'active' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePinHud();
+              }}
+              aria-label={isHudPinned ? t('message.a66da920f259') : t('message.1efcef298a4c')}
+              aria-pressed={isHudPinned}
+            >
+              <AppIcon name="pin" size={13} />
+            </button>
+          </Tooltip>
+        </>
       )}
     </div>
   );

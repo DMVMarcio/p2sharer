@@ -9,6 +9,7 @@ import { usePanelSize } from '../../../hooks/ui/usePanelSize';
 import { PanelResizeHandle } from '../../common/PanelResizeHandle';
 import { useRoom } from '../../../hooks/useRoom';
 import { useStore } from '../../../hooks/useStore';
+import { AppIcon } from '../../common/AppIcon';
 import { PersistentVideoCards } from './PersistentVideoCards';
 import { VideoSlot } from './VideoSlot';
 import { StreamOverlay } from '../stream/StreamOverlay';
@@ -367,7 +368,7 @@ export const RoomVideoContainer: React.FC = () => {
                 )}
               </div>
 
-              {/* Bottom Tray */}
+              {/* Floating Bottom Tray */}
               <div
                 className={`spotlight-tray-container ${isSpotlightTrayCollapsed ? 'collapsed' : ''}`}
                 id="spotlight-tray-container"
@@ -380,18 +381,19 @@ export const RoomVideoContainer: React.FC = () => {
                     {...traySize}
                   />
                 )}
-                <button
-                  className="btn-toggle-spotlight-tray"
-                  id="btn-toggle-spotlight-tray"
-                  aria-expanded={!isSpotlightTrayCollapsed}
-                  aria-controls="spotlight-tray-strip"
-                  aria-label={t('message.b4479dd728f5')}
-                  onClick={toggleSpotlightTray}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
+                <div className="spotlight-tray-header">
+                  <button
+                    type="button"
+                    className="btn-toggle-spotlight-tray"
+                    id="btn-toggle-spotlight-tray"
+                    aria-expanded={!isSpotlightTrayCollapsed}
+                    aria-controls="spotlight-tray-strip"
+                    aria-label={t('message.b4479dd728f5')}
+                    onClick={toggleSpotlightTray}
+                  >
+                    <AppIcon name="chevron-down" size={14} />
+                  </button>
+                </div>
                 <div
                   ref={(node) => {
                     if (layoutMode === 'spotlight') surfaceRef.current = node;

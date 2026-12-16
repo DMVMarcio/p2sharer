@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "non indicato",
-  "stream.codec.waiting": "In attesa del video…"
+  "stream.codec.waiting": "In attesa del video…",
+  "home.greeting": "Ciao, {{name}}",
+  "home.defaultUser": "Utente",
+  "home.newRoom": "Nuova Stanza",
+  "home.myRooms": "Le mie Stanze",
+  "home.searchRooms": "Cerca stanze",
+  "home.noSearchResults": "Nessuna stanza corrisponde alla ricerca.",
+  "layout.resizeChatHeight": "Ridimensiona l'altezza della chat",
+  "layout.dockChat": "Aggancia la chat di lato",
+  "layout.floatChat": "Rendi la chat fluttuante"
 }

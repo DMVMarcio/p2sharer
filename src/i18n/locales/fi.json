@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "ei ilmoitettu",
-  "stream.codec.waiting": "Odotetaan videota…"
+  "stream.codec.waiting": "Odotetaan videota…",
+  "home.greeting": "Hei, {{name}}",
+  "home.defaultUser": "Käyttäjä",
+  "home.newRoom": "Uusi huone",
+  "home.myRooms": "Omat huoneet",
+  "home.searchRooms": "Etsi huoneita",
+  "home.noSearchResults": "Hakuasi vastaavia huoneita ei löytynyt.",
+  "layout.resizeChatHeight": "Muuta chatin korkeutta",
+  "layout.dockChat": "Kiinnitä chat sivulle",
+  "layout.floatChat": "Pidä chat kelluvana"
 }

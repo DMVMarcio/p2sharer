@@ -13,7 +13,8 @@ import { getEmojiPack, subscribeEmojiPack } from '../../../core/emoji/emoji_pref
 import { getTransferSpeedUnit, subscribeTransferSpeedUnit } from '../../../core/network/transfer_speed';
 import { useEmojiSelectionHighlight } from '../../../hooks/ui/useEmojiSelectionHighlight';
 import { useContextMenu } from '../../common/overlays/ContextMenu';
-import { Paperclip, Reply, X } from 'lucide-react';
+import { Reply, X } from 'lucide-react';
+import { AppIcon } from '../../common/AppIcon';
 import { useChatFileInput } from '../../../hooks/room/useChatFileInput';
 import { ChatFileDropOverlay } from './ChatFileDropOverlay';
 import { ChatFileOfferDialog } from './ChatFileOfferDialog';
@@ -465,20 +466,25 @@ export const ChatPane: React.FC = () => {
           </div>
         )}
         <form autoComplete="off" className="chat-input-bar" id="chat-input-form" onSubmit={handleSubmit}>
-          <EmojiComposerInput
-            ref={inputRef}
-            value={inputText}
-            pack={emojiPack}
-            onChange={setInputText}
-            onSend={sendMessage}
-            mentionActive={filteredMentionCandidates.length > 0 && !mentionDismissed}
-            onMentionQueryChange={(query, range) => {
-              setMentionQuery(query);
-              setMentionRange(range);
-              if (query !== null) setMentionDismissed(false);
-            }}
-            onMentionKeyDown={handleMentionKeyDown}
-          />
+          <div className="chat-input-pill">
+            <EmojiComposerInput
+              ref={inputRef}
+              value={inputText}
+              pack={emojiPack}
+              onChange={setInputText}
+              onSend={sendMessage}
+              mentionActive={filteredMentionCandidates.length > 0 && !mentionDismissed}
+              onMentionQueryChange={(query, range) => {
+                setMentionQuery(query);
+                setMentionRange(range);
+                if (query !== null) setMentionDismissed(false);
+              }}
+              onMentionKeyDown={handleMentionKeyDown}
+            />
+            <button type="submit" className="btn-chat-send" aria-label={t('message.c45497103c0e')}>
+              <AppIcon name="send" size={16} />
+            </button>
+          </div>
           <div className="chat-input-actions">
             <div className="chat-input-actions-left">
               <button
@@ -488,20 +494,7 @@ export const ChatPane: React.FC = () => {
                 aria-expanded={pickerTarget === 'compose'}
                 onClick={() => setPickerTarget((current) => (current === 'compose' ? null : 'compose'))}
               >
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-                  <path d="M9 9h.01M15 9h.01" strokeWidth="2.5" />
-                </svg>
+                <AppIcon name="face-smile" size={18} />
               </button>
               <button
                 type="button"
@@ -509,26 +502,13 @@ export const ChatPane: React.FC = () => {
                 aria-label={t('message.0176661d7e81')}
                 onClick={() => void pickFile()}
               >
-                <Paperclip size={18} />
+                <AppIcon name="paper-clip" size={18} />
               </button>
+            </div>
+            <div className="chat-input-actions-right">
+              <ChatTransferCenter />
               <ChatFilterMenu filters={chatFilters} />
             </div>
-            <ChatTransferCenter />
-            <button type="submit" className="btn-chat-send" aria-label={t('message.c45497103c0e')}>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <line x1="22" x2="11" y1="2" y2="13" />
-                <polygon points="22 2 15 22 11 13 2 9 22 2" />
-              </svg>
-            </button>
           </div>
         </form>
       </div>

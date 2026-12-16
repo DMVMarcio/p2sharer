@@ -550,9 +550,7 @@ export class RoomService {
     stateStore.set((state) => {
       state.unreadChatMessages = 0;
       state.sidebarTab = 'chat';
-      if (isMobileDevice()) {
-        state.isSidebarCollapsed = true;
-      }
+      state.isSidebarCollapsed = isMobileDevice() || !state.isChatDocked;
     });
     this.peers = [];
     stateStore.set((s) => {
@@ -1011,9 +1009,7 @@ export class RoomService {
     stateStore.set((state) => {
       state.unreadChatMessages = 0;
       state.sidebarTab = 'chat';
-      if (isMobileDevice()) {
-        state.isSidebarCollapsed = true;
-      }
+      state.isSidebarCollapsed = isMobileDevice() || !state.isChatDocked;
     });
     this.peers = [];
     stateStore.set((s) => {

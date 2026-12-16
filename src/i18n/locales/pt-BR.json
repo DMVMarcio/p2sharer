@@ -2245,5 +2245,14 @@
   "stream.codec.hardware": "GPU",
   "stream.codec.software": "CPU",
   "stream.codec.unreported": "não informado",
-  "stream.codec.waiting": "Aguardando o vídeo…"
+  "stream.codec.waiting": "Aguardando o vídeo…",
+  "home.greeting": "Olá, {{name}}",
+  "home.defaultUser": "Usuário",
+  "home.newRoom": "Nova Sala",
+  "home.myRooms": "Minhas Salas",
+  "home.searchRooms": "Buscar salas",
+  "home.noSearchResults": "Nenhuma sala encontrada para essa busca.",
+  "layout.resizeChatHeight": "Redimensionar a altura do chat",
+  "layout.dockChat": "Fixar o chat ao lado",
+  "layout.floatChat": "Deixar o chat flutuante"
 }

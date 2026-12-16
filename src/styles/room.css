@@ -22,37 +22,6 @@
   flex: 1 1 100% !important;
 }
 
-.room-layout.is-mobile .room-sidebar {
-  position: absolute !important;
-  top: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
-  left: 0 !important;
-  z-index: 50 !important;
-  width: 100% !important;
-  max-width: 100% !important;
-  box-shadow: var(--shadow-lg) !important;
-  transform: translateX(0);
-}
-
-.room-layout.is-mobile .room-sidebar.collapsed {
-  display: none !important;
-  width: 0 !important;
-  transform: translateX(100%) !important;
-  pointer-events: none !important;
-  visibility: hidden !important;
-}
-
-.room-layout.is-mobile .sidebar-toggle-edge,
-.room-layout.is-mobile > .panel-resize-handle {
-  display: none !important;
-}
-
-.room-layout.is-mobile .sidebar-close-btn,
-.room-layout.is-mobile .sidebar-mobile-close-btn {
-  display: inline-flex !important;
-}
-
 .stream-area {
   flex: 1;
   min-width: 0;
@@ -66,18 +35,12 @@
   position: relative;
 }
 
-.stream-header-bar {
-  height: 48px;
-  background-color: var(--bg-surface);
-  border-bottom: 0;
+.stream-filter-strip {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 14px;
+  justify-content: center;
   flex-shrink: 0;
-  gap: 10px;
-  position: relative;
-  z-index: 30;
+  padding: 4px 10px 8px;
+  overflow-x: auto;
 }
 
 /* Stream Header Filter Group */
@@ -120,20 +83,6 @@
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: none;
-}
-
-:is(
-  .btn-stream-filter,
-  .tab-btn,
-  .btn-chat-emoji,
-  .btn-chat-send,
-  .btn-toggle-spotlight-tray,
-  .sidebar-edge-toggle-btn,
-  .participant-card,
-  .stream-card
-):focus-visible {
-  outline: 2px solid var(--text-primary);
-  outline-offset: 2px;
 }
 
 .filter-count-badge {
@@ -205,4 +154,204 @@
 
 .stream-sharing-indicator.active {
   display: inline-block;
+}
+
+/* ==========================================================================
+   BOTTOM HOVER DOCK & FLOATING CHAT FAB
+   ========================================================================== */
+
+.room-dock-shell {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 12px 16px 0;
+  pointer-events: none;
+}
+
+.room-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-lg);
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition:
+    opacity var(--transition-normal),
+    transform var(--transition-normal);
+}
+
+.stream-area:hover .room-dock,
+.stream-area:focus-within .room-dock,
+.room-dock.is-sending,
+.room-dock-shell:has([aria-expanded='true']) .room-dock,
+.room-layout.is-mobile .room-dock {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room-dock {
+    transition: opacity var(--transition-fast);
+    transform: none;
+  }
+}
+
+.room-dock-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.room-dock-btn .stream-sharing-indicator {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.room-dock-btn:hover:not(:disabled) {
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+
+.room-dock-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.room-dock-btn.is-active {
+  color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+}
+
+.room-dock-btn.is-muted,
+.room-dock-btn.is-deafened,
+.room-dock-btn.is-danger {
+  color: var(--danger-text);
+}
+
+.room-dock-btn.is-speaking {
+  color: var(--success-text);
+}
+
+.room-dock-btn.is-leave {
+  color: var(--danger-text);
+}
+
+.room-dock-btn.is-leave:hover {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.room-dock-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  margin-left: -2px;
+  margin-right: 2px;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.room-dock-chevron:hover,
+.room-dock-chevron.active {
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+
+.room-dock-btn:focus-visible,
+.room-dock-chevron:focus-visible,
+.room-chat-fab:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.room-chat-fab-wrap {
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  z-index: 46;
+}
+
+.room-chat-fab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.room-chat-fab:hover {
+  background: var(--bg-control-hover);
+  border-color: var(--border-focus);
+  color: var(--text-primary);
+  transform: translateY(-2px);
+}
+
+.room-chat-fab .chat-unread-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+}
+
+.room-chat-fab-wrap.is-hidden {
+  display: none;
+}
+
+/* Leave the corner free for the chat button when the stage is narrow. */
+.room-layout.is-mobile .room-dock-shell {
+  left: 12px;
+  max-width: calc(100% - 92px);
+  padding-inline: 0;
+  transform: none;
+}
+
+.room-layout.is-mobile .room-dock {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 }

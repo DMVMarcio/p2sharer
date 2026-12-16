@@ -85,14 +85,12 @@
 :root[data-window-hidden='true'] .home-hero::after {
   animation-play-state: paused !important;
 }
-
 :root[data-reduced-motion='true'] .app-workspace.is-home .app-header,
 :root[data-reduced-motion='true'] .participant-card,
 :root[data-reduced-motion='true'] .btn-watch-stream,
 :root[data-reduced-motion='true'] .btn-stop-watch-stream,
 :root[data-reduced-motion='true'] .stat-badge,
 :root[data-reduced-motion='true'] .stream-volume-controller::before,
-:root[data-reduced-motion='true'] .sidebar-edge-toggle-btn,
 :root[data-reduced-motion='true'] .user-card,
 :root[data-reduced-motion='true'] .app-select,
 :root[data-reduced-motion='true'] .app-select-chevron,
@@ -138,12 +136,10 @@
   background-color: rgba(255, 255, 255, 0.28) !important;
   backdrop-filter: none !important;
 }
-
 :root[data-reduced-effects='true'] .stream-card-overlay,
 :root[data-reduced-effects='true'] .btn-stop-watch-stream,
 :root[data-reduced-effects='true'] .stat-badge,
 :root[data-reduced-effects='true'] .stream-zoom-bar,
-:root[data-reduced-effects='true'] .sidebar-edge-toggle-btn,
 :root[data-reduced-effects='true'] .stream-volume-controller::before,
 :root[data-reduced-effects='true'] .badge-live-stream,
 :root[data-reduced-effects='true'] .badge-live-watchers,
