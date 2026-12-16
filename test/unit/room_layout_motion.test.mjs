@@ -53,7 +53,7 @@ test('layout changes move the cards without transforming the slots they are meas
   hidden.style.visibility = 'hidden';
   // Places cards during the commit, as the persistent layers do.
   const Placer = ({ place }) => {
-    React.useLayoutEffect(() => place?.());
+    React.useLayoutEffect(() => void place?.());
     return null;
   };
 
@@ -78,5 +78,81 @@ test('layout changes move the cards without transforming the slots they are meas
     ['room-app-card', 'app:chess', 'move'],
   ]);
   assert.equal(stage.classList.contains('is-layout-moving'), false);
+  await act(async () => root.unmount());
+});
+
+test('a focus swap sinks live cards into the tray but leaves the others resting in it', async () => {
+  const stage = document.getElementById('stage');
+  stage.innerHTML = '<div class="spotlight-featured-area"></div><div class="spotlight-tray-strip"></div>';
+  const [area, tray] = stage.children;
+  Object.defineProperties(tray, { scrollWidth: { value: 900 }, clientWidth: { value: 400 } });
+  const box = (left, top, width, height) => ({
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+  });
+  tray.getBoundingClientRect = () => box(0, 500, 400, 100);
+  const big = box(0, 0, 900, 480);
+  const played = [];
+  window.HTMLElement.prototype.getAnimations = () => [];
+  window.HTMLElement.prototype.animate = function (keyframes) {
+    played.push({ card: this, keyframes });
+    return { finished: new Promise(() => {}), cancel() {} };
+  };
+  const card = (parent, className, peerId, rect) => {
+    const element = document.createElement('div');
+    element.className = className;
+    element.dataset.peerId = peerId;
+    element.rect = rect;
+    element.getBoundingClientRect = () => element.rect;
+    parent.append(element);
+    return element;
+  };
+  const restingAna = card(tray, 'participant-card selected-featured', 'ana', box(0, 500, 160, 100));
+  const restingBen = card(tray, 'participant-card', 'ben', box(320, 500, 160, 100));
+  const featuredAna = card(area, 'participant-card featured', 'ana', big);
+  const live = card(stage, 'stream-card', 'live', box(160, 500, 160, 100));
+
+  const root = createRoot(document.getElementById('root'));
+  const rootRef = { current: stage };
+  const Swap = ({ place }) => {
+    React.useLayoutEffect(() => void place?.());
+    return null;
+  };
+  const render = (layout, place) =>
+    act(async () =>
+      root.render([
+        React.createElement(RoomLayoutMotion, { key: 'motion', layout, rootRef }),
+        React.createElement(Swap, { key: 'swap', place }),
+      ]),
+    );
+  await render('focus:ana');
+
+  let featuredBen;
+  await render('focus:ben', () => {
+    featuredAna.remove();
+    restingAna.classList.remove('selected-featured');
+    restingBen.classList.add('selected-featured');
+    featuredBen = card(area, 'participant-card featured', 'ben', big);
+  });
+  const of = (element) => played.filter((entry) => entry.card === element);
+  assert.equal(of(restingAna).length, 0, 'it never left the tray');
+  const [rise] = of(featuredBen);
+  assert.equal(rise.keyframes[0].clipPath, 'inset(0% 50% 0% 0%)', 'starts as cut as it was in the tray');
+  assert.ok(rise.keyframes[0].zIndex > 33);
+  const ghost = area.firstElementChild;
+  assert.equal(ghost.dataset.peerId, undefined);
+  assert.deepEqual(of(ghost)[0].keyframes, { opacity: [1, 0] });
+  assert.equal(stage.classList.contains('is-layout-moving'), true);
+  assert.equal(stage.classList.contains('is-tray-open-for-motion'), false, 'a scrolled tray keeps its position');
+
+  await render('focus:live', () => (live.rect = big));
+  played.length = 0;
+  await render('focus:ana', () => (live.rect = box(160, 500, 160, 100)));
+  const [sink] = of(live);
+  assert.match(sink.keyframes[0].transform, /translate\(-160px, -500px\)/);
   await act(async () => root.unmount());
 });

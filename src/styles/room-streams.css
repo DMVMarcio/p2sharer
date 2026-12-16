@@ -229,10 +229,22 @@
   animation: spotlightFeaturedEnter 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Cards travelling between grid and focus may leave their containers. */
-.is-layout-moving .spotlight-tray-strip,
+/* Cards travelling between grid, focus and tray may leave their containers. */
 .is-layout-moving .spotlight-featured-area {
   overflow: visible;
+  z-index: 36;
+  pointer-events: none;
+}
+.is-tray-open-for-motion .spotlight-tray-strip {
+  overflow: visible;
+}
+/* Labels sized for the tray would look huge on a card that is still shrinking into it. */
+.room-video-layer > .stream-card.in-tray :is(.stream-card-overlay, .btn-stop-watch-stream) {
+  transition: opacity var(--transition-fast);
+}
+.is-layout-moving .room-video-layer > .stream-card.in-tray :is(.stream-card-overlay, .btn-stop-watch-stream) {
+  opacity: 0;
+  transition: none;
 }
 
 /* Dynamic Peer Entry & Grid Transition Animation (Subtle & Contained) */
@@ -1375,12 +1387,17 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   max-width: 270px;
 }
 
-/* Codec lines stay on one row: the implementation, codec and GPU/CPU read as one value. */
+/* Codec lines stay on one row; where they cannot fit, the whole value drops below its label. */
 .stream-codec-tooltip {
-  max-width: 360px;
+  max-width: min(460px, calc(100vw - 24px));
 }
 
-.stream-codec-tooltip .bitrate-tooltip-value {
+.stream-codec-details .bitrate-tooltip-row {
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+
+.stream-codec-details :is(.bitrate-tooltip-label, .bitrate-tooltip-value) {
   white-space: nowrap;
 }
 
