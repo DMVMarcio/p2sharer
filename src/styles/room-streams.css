@@ -1481,23 +1481,6 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   position: relative;
   bottom: auto;
   right: auto;
-  /* The button is 12px wider than its slider column. */
-  margin-right: 12px;
-}
-
-.stream-controls-group .btn-stream-volume {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  background: var(--stream-hud-bg);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-md);
-}
-
-.stream-controls-group .btn-stream-volume:hover {
-  background: var(--stream-hud-hover);
-  border-color: var(--border-focus);
 }
 
 .btn-stop-watch-stream.is-hud-leave {
@@ -1591,37 +1574,27 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   background-color: #000000 !important;
 }
 
-/* Fixed mute button with one narrow surface expanding upward for the slider. */
+/* The mute button has no surface of its own: one shared surface rests behind it and grows upward. */
 .stream-volume-controller {
+  --volume-size: 40px;
   position: absolute;
   bottom: 10px;
   right: 10px;
   z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 0;
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0;
-  box-sizing: border-box;
-  border: 1px solid transparent;
-  border-radius: var(--radius-full);
-  overflow: visible;
+  width: var(--volume-size);
+  height: var(--volume-size);
   flex-shrink: 0;
 }
 
 .stream-volume-controller::before {
   content: '';
   position: absolute;
-  left: -1px;
-  bottom: -1px;
-  width: 28px;
-  height: 28px;
+  inset: auto 0 0;
+  height: 100%;
   box-sizing: border-box;
-  border-radius: var(--radius-full);
+  border-radius: calc(var(--volume-size) / 2);
   background-color: var(--stream-hud-bg);
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-md);
   pointer-events: none;
   z-index: -1;
@@ -1634,9 +1607,9 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
 .stream-volume-controller:hover::before,
 .stream-volume-controller:has(:focus-visible)::before,
 .stream-volume-controller:has(.stream-volume-range:active)::before {
-  height: 128px;
+  height: 144px;
   background-color: var(--stream-hud-hover);
-  border-color: var(--accent-border);
+  border-color: var(--border-focus);
 }
 
 .btn-stream-volume {
@@ -1646,13 +1619,11 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border-radius: var(--radius-full);
   cursor: pointer;
-  flex-shrink: 0;
   transition: color var(--transition-fast);
 }
 
@@ -1662,16 +1633,14 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
 
 .stream-volume-slider-box {
   position: absolute;
-  bottom: 24px;
-  left: 0;
+  inset: auto 0 100%;
   transform: translateY(6px);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: 26px;
-  height: 102px;
-  padding: 8px 0 6px;
+  height: 104px;
+  padding: 12px 0 4px;
   box-sizing: border-box;
   opacity: 0;
   overflow: hidden;
