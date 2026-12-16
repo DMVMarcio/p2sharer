@@ -22,6 +22,7 @@ import { calculateCardLayout } from '../../../core/room/room_card_layout';
 import { useIsMobile } from '../../../hooks/ui/useIsMobile';
 import { RoomCardFrame, RoomCardPlaceholder } from './RoomCardFrame';
 import { RoomCardLayoutContext, RoomCardLayoutSurface } from './RoomCardLayoutContext';
+import { useTrayWheelScroll } from '../../../hooks/room/useTrayWheelScroll';
 
 export const RoomVideoContainer: React.FC = () => {
   useLocale();
@@ -85,21 +86,6 @@ export const RoomVideoContainer: React.FC = () => {
     setManualRows(null);
   }, [currentRoomCode]);
 
-  useEffect(() => {
-    if (layoutMode !== 'spotlight') return;
-    const el = trayRef.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || el.scrollWidth <= el.clientWidth) return;
-      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (!delta) return;
-      e.preventDefault();
-      e.stopPropagation();
-      el.scrollLeft += delta * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [layoutMode, isSpotlightTrayCollapsed]);
   useLayoutEffect(() => {
     const node = gridViewportRef.current;
     if (!node || layoutMode !== 'grid') return;
@@ -110,6 +96,7 @@ export const RoomVideoContainer: React.FC = () => {
     return () => observer.disconnect();
   }, [layoutMode]);
   const videoContainerRef = useRef<HTMLDivElement | null>(null);
+  useTrayWheelScroll(videoContainerRef, trayRef, layoutMode === 'spotlight');
   const appSlotsRef = useRef(new Map<string, HTMLDivElement>());
   const registerAppSlot = useCallback((key: string, element: HTMLDivElement | null) => {
     if (element) appSlotsRef.current.set(key, element);
@@ -402,14 +389,6 @@ export const RoomVideoContainer: React.FC = () => {
                   id="spotlight-tray-strip"
                   inert={isSpotlightTrayCollapsed}
                   aria-hidden={isSpotlightTrayCollapsed}
-                  onWheel={(e) => {
-                    if (e.ctrlKey) return;
-                    const el = e.currentTarget;
-                    if (el.scrollWidth <= el.clientWidth) return;
-                    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-                    if (!delta) return;
-                    el.scrollLeft += delta * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientWidth : 1);
-                  }}
                 >
                   {entries.map((slot) => renderMovableCard(slot, true))}
                 </div>

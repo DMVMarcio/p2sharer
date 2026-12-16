@@ -72,6 +72,9 @@
   display: grid;
   gap: 12px;
 }
+.modal-card.release-notes-dialog {
+  max-width: 552px;
+}
 .release-notes-timeline {
   display: grid;
   gap: 18px;

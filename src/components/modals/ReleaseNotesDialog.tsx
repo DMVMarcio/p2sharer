@@ -31,7 +31,7 @@ export function ReleaseNotesDialog({ blocked = false }: { blocked?: boolean }) {
     : [{ version: installedVersion, items: installedReleaseNotes(language) }];
   const multiple = sections.length > 1;
 
-  return <ModalDialog title={t('releaseNotes.title')}
+  return <ModalDialog className="release-notes-dialog" title={t('releaseNotes.title')}
     subtitle={multiple ? t('releaseNotes.timelineSubtitle') : t('releaseNotes.subtitle')}
     icon={<Sparkles size={20} aria-hidden="true" />} onClose={releaseNotes.close}
     footer={close => <button type="button" className="btn btn-primary" onClick={close}>{t('releaseNotes.done')}</button>}>
