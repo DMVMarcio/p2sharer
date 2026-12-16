@@ -84,7 +84,8 @@ export class StateStore {
   public isSidebarCollapsed: boolean = true;
   public sidebarTab: 'chat' | 'participants' = 'chat';
   public unreadChatMessages = 0;
-  public isSpotlightTrayCollapsed: boolean = false;
+  /** Entering focus from the grid collapses the tray; opening it lasts until the grid returns. */
+  public isSpotlightTrayCollapsed: boolean = true;
 
   public version: number = 0;
   private listeners: Set<() => void> = new Set();
@@ -117,6 +118,13 @@ export class StateStore {
   public set(updater: (state: StateStore) => void): void {
     updater(this);
     this.notify();
+  }
+
+  /** Shows one card in focus, keeping it there when it is already the focused one. */
+  public focusCard(id: string): void {
+    if (this.layoutMode !== 'spotlight') this.isSpotlightTrayCollapsed = true;
+    this.layoutMode = 'spotlight';
+    this.pinnedPeerId = id;
   }
 
   public isPeerInPip(peerId: string): boolean {

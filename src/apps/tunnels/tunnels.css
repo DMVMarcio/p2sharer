@@ -1,4 +1,4 @@
-.apps-library-banner.tunnels { background: linear-gradient(125deg, #278f9b, #215475 65%, #233247); }
+.room-app-backdrop.tunnels { background: linear-gradient(125deg, #278f9b, #215475 65%, #233247); }
 .room-app-tunnels { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--bg-card); color: var(--text-primary); }
 .tunnel-network-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 16px; background: var(--room-app-panel-bg); font-size: 12px; }
 .tunnel-network-toolbar code { user-select: text; }
@@ -31,9 +31,6 @@
 .tunnel-ping { white-space: nowrap; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .tunnel-upload { color: color-mix(in srgb, var(--accent-color) 65%, var(--text-primary)); }
 .tunnel-download { color: var(--success-text); }
-.tunnel-preview { box-sizing: border-box; width: 100%; height: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; background: var(--room-app-panel-bg); color: var(--text-secondary); text-align: center; }
-.tunnel-preview > svg { color: color-mix(in srgb, var(--accent-color) 65%, var(--text-primary)); }
-.tunnel-preview strong { font-size: 12px; color: var(--text-primary); }
 .tunnel-details > span { font-size: 11px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .tunnel-details code { font-size: 12px; user-select: text; overflow-wrap: anywhere; }
 .tunnel-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

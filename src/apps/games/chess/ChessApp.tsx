@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Clipboard, ClipboardCheck, Crown, Download, SkipBack, SkipForward } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clipboard, ClipboardCheck, Download, SkipBack, SkipForward } from 'lucide-react';
 import { t } from '../../../i18n/index.ts';
 import { useLocale } from '../../../hooks/useLocale.ts';
 import { roomAppsService } from '../../room_apps_service.ts';
@@ -21,12 +21,12 @@ import {
 } from './chess_engine.ts';
 import {
   BoardUndoConsentNotification,
-  ChessPieceSvg,
   CozyBoardGameShell,
   CozyRoomSidePanel,
-  useBoardGamePlayers,
   type CozyStatusTone,
 } from '../BoardGameLobbyView.tsx';
+import { ChessPieceSvg } from '../BoardPieces.tsx';
+import { useBoardGamePlayers } from '../useBoardGamePlayers.ts';
 import { BoardPlanningOverlay, useBoardPlanning } from '../BoardPlanningOverlay.tsx';
 import { boardGameSounds } from '../board_game_sounds.ts';
 import { useBoardReturnAnimation } from '../useBoardReturnAnimation.ts';
@@ -299,15 +299,8 @@ export const ChessApp: React.FC<RoomAppViewProps> = ({ instanceId, compact = fal
     URL.revokeObjectURL(url);
   };
 
-  if (compact) {
-    return (
-      <div className="cozy-compact-preview kind-chess">
-        <Crown size={28} strokeWidth={1.6} aria-hidden="true" />
-        <strong>{t('chess.title')}</strong>
-        <span>{t('games.roomsActiveCount', { count: model.rooms.length })}</span>
-      </div>
-    );
-  }
+  // The card cover previews the matches while the app is out of focus.
+  if (compact) return null;
 
   return (
     <CozyBoardGameShell

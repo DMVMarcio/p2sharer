@@ -1,15 +1,15 @@
 /* Handcrafted Garden & Carved Wood Board Games (Tic-Tac-Toe, Chess, Checkers) */
-.apps-library-banner.tictactoe {
+.room-app-backdrop.tictactoe {
   background:
     repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 8px),
     linear-gradient(125deg, #5d8a4e, #3f6a38 56%, #6d4c33);
 }
-.apps-library-banner.chess {
+.room-app-backdrop.chess {
   background:
     repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 8px),
     linear-gradient(125deg, #8b5e34, #593b22 56%, #2e4a31);
 }
-.apps-library-banner.checkers {
+.room-app-backdrop.checkers {
   background:
     repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 8px),
     linear-gradient(125deg, #a4683b, #694125 56%, #365938);
@@ -97,34 +97,6 @@
   bottom: -140px;
   right: -90px;
   background: rgba(235, 184, 106, 0.14);
-}
-
-/* Compact Preview inside unfocused grid/tray card */
-.cozy-compact-preview {
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 12px;
-  text-align: center;
-  background:
-    var(--wood-grain-fine),
-    linear-gradient(155deg, #325234, #203722);
-  color: #f9f1e2;
-}
-.cozy-compact-preview svg {
-  color: #d6efb8;
-}
-.cozy-compact-preview strong {
-  font-size: 13px;
-}
-.cozy-compact-preview span {
-  font-size: 11px;
-  color: rgba(249, 241, 226, 0.75);
 }
 
 /* =========================================================

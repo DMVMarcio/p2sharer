@@ -1,4 +1,4 @@
-.apps-library-banner.browser { background: linear-gradient(125deg, #316bc9, #614fa5 65%, #242b46); }
+.room-app-backdrop.browser { background: linear-gradient(125deg, #316bc9, #614fa5 65%, #242b46); }
 .room-app-browser { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; color: var(--text-primary); background: var(--bg-card); }
 .browser-chrome { flex-shrink: 0; display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--transition-normal); }
 .browser-chrome.collapsed { grid-template-rows: 0fr; }

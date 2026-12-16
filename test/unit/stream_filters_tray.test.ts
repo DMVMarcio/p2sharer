@@ -213,4 +213,18 @@ describe('Spotlight Tray & Stream Filters Architecture', () => {
       assert.equal(shouldShowLocalBroadcasterTitle(localBroadcastingSlot, false, true), false);
     });
   });
+
+  it('collapses the tray when focus starts and keeps it as the user left it while focus lasts', () => {
+    store.layoutMode = 'grid';
+    store.isSpotlightTrayCollapsed = false;
+    store.focusCard('app:chess');
+    assert.equal(store.layoutMode, 'spotlight');
+    assert.equal(store.isSpotlightTrayCollapsed, true);
+    store.isSpotlightTrayCollapsed = false;
+    store.focusCard('peer-bob');
+    store.focusCard('peer-bob');
+    assert.equal(store.pinnedPeerId, 'peer-bob');
+    assert.equal(store.layoutMode, 'spotlight');
+    assert.equal(store.isSpotlightTrayCollapsed, false);
+  });
 });

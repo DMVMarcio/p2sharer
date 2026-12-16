@@ -153,11 +153,12 @@ export function useRoom() {
     roomService.capture.stopScreenSharing();
   }, []);
 
+  const focusCard = useCallback((id: string) => stateStore.set((s) => s.focusCard(id)), []);
+
   const togglePin = useCallback((peerId: string) => {
     stateStore.set((s) => {
       if (s.layoutMode === 'grid') {
-        s.pinnedPeerId = peerId;
-        s.layoutMode = 'spotlight';
+        s.focusCard(peerId);
       } else {
         if (s.pinnedPeerId === peerId) {
           s.layoutMode = 'grid';
@@ -260,6 +261,7 @@ export function useRoom() {
     stopWatchingStream,
     stopScreenSharing,
     togglePin,
+    focusCard,
     returnToGrid,
     toggleSidebar,
     toggleSpotlightTray,

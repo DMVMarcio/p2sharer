@@ -1,4 +1,4 @@
-.apps-library-banner.whiteboard { background: linear-gradient(125deg, #258e86, #315f90 65%, #2d344f); }
+.room-app-backdrop.whiteboard { background: linear-gradient(125deg, #258e86, #315f90 65%, #2d344f); }
 .whiteboard-app { display: flex; flex-direction: column; height: 100%; min-height: 0; width: 100%; overflow: hidden; }
 .whiteboard-workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .whiteboard-stage { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }

@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleDot } from 'lucide-react';
 import { t } from '../../../i18n/index.ts';
 import { useLocale } from '../../../hooks/useLocale.ts';
 import { roomAppsService } from '../../room_apps_service.ts';
@@ -15,12 +14,12 @@ import {
 } from './checkers_engine.ts';
 import {
   BoardUndoConsentNotification,
-  CheckersPieceSvg,
   CozyBoardGameShell,
   CozyRoomSidePanel,
-  useBoardGamePlayers,
   type CozyStatusTone,
 } from '../BoardGameLobbyView.tsx';
+import { CheckersPieceSvg } from '../BoardPieces.tsx';
+import { useBoardGamePlayers } from '../useBoardGamePlayers.ts';
 import { BoardPlanningOverlay, useBoardPlanning } from '../BoardPlanningOverlay.tsx';
 import { boardGameSounds } from '../board_game_sounds.ts';
 import { useBoardReturnAnimation } from '../useBoardReturnAnimation.ts';
@@ -177,15 +176,8 @@ export const CheckersApp: React.FC<RoomAppViewProps> = ({ instanceId, compact = 
       : t('games.statusTurnSide', { side: game.turn === 'w' ? t('games.lightPieces') : t('games.darkPieces') });
   };
 
-  if (compact) {
-    return (
-      <div className="cozy-compact-preview kind-checkers">
-        <CircleDot size={28} strokeWidth={1.6} aria-hidden="true" />
-        <strong>{t('checkers.title')}</strong>
-        <span>{t('games.roomsActiveCount', { count: model.rooms.length })}</span>
-      </div>
-    );
-  }
+  // The card cover previews the matches while the app is out of focus.
+  if (compact) return null;
 
   return (
     <CozyBoardGameShell

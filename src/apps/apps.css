@@ -4,6 +4,7 @@
 @import './whiteboard/whiteboard.css';
 @import './twitch/twitch.css';
 @import './games/games.css';
+@import './room-app-cover.css';
 
 /* Room App library */
 .modal-card.apps-library-modal { max-width: 800px; }
@@ -12,20 +13,18 @@
   background: var(--bg-card); transition: background-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast); }
 .apps-library-card:hover { background: var(--bg-card-hover); transform: translateY(-2px); }
 .apps-library-banner { height: 116px; flex-shrink: 0; position: relative; display: grid; place-items: center; overflow: hidden;
-  color: #fff; background: linear-gradient(125deg, #334155, #172033); }
-.apps-library-banner.notepad { background: linear-gradient(125deg, #d49d3d, #75542f 65%, #302a27); }
-.apps-library-banner.youtube { background: linear-gradient(125deg, #fa424f, #b81f40 62%, #451b33); }
-.apps-library-banner.twitch { background: linear-gradient(125deg, #9146FF, #6441a5 62%, #18181b); }
-.apps-library-banner.has-image { background-position: center; background-size: cover; }
-.apps-library-banner-glow { position: absolute; width: 170px; height: 170px; right: -25px; top: -95px;
-  border: 1px solid rgba(255,255,255,.28); border-radius: 50%; box-shadow: 0 0 0 34px rgba(255,255,255,.07),
-  0 0 0 72px rgba(255,255,255,.04); }
-.apps-library-banner > svg { z-index: 1; width: 58px; height: 58px; padding: 13px;
+  color: #fff; }
+.room-app-backdrop { background: linear-gradient(125deg, #334155, #172033); }
+.room-app-backdrop.notepad { background: linear-gradient(125deg, #d49d3d, #75542f 65%, #302a27); }
+.room-app-backdrop.youtube { background: linear-gradient(125deg, #fa424f, #b81f40 62%, #451b33); }
+.room-app-backdrop.twitch { background: linear-gradient(125deg, #9146FF, #6441a5 62%, #18181b); }
+.room-app-backdrop.has-image { background-position: center; background-size: cover; }
+.apps-library-banner > svg:not(.room-app-art) { z-index: 1; width: 58px; height: 58px; padding: 13px;
   border: 1px solid rgba(255,255,255,.3); border-radius: 17px; background: rgba(255,255,255,.16);
   filter: drop-shadow(0 8px 18px rgba(0,0,0,.16)); }
-.apps-library-banner.youtube > svg { width: 68px; height: 68px; padding: 0; border: 0;
+.apps-library-banner.youtube > svg:not(.room-app-art) { width: 68px; height: 68px; padding: 0; border: 0;
   border-radius: 0; background: transparent; filter: drop-shadow(0 6px 15px #0005); }
-.apps-library-banner.twitch > svg { width: 68px; height: 68px; padding: 0; border: 0;
+.apps-library-banner.twitch > svg:not(.room-app-art) { width: 68px; height: 68px; padding: 0; border: 0;
   border-radius: 0; background: transparent; filter: drop-shadow(0 6px 15px rgba(145, 70, 255, 0.4)); }
 .apps-library-card-content { flex: 1; display: flex; min-height: 105px; flex-direction: column; align-items: flex-start;
   padding: 14px 16px; gap: 7px; }
@@ -142,19 +141,6 @@
   font-size: 10px; font-weight: 700; }
 .room-app-participant-extra { background: var(--bg-card); color: var(--text-secondary); }
 .room-app-participant:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-.room-app-join-panel { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center;
-  gap: 7px; min-width: 0; padding: 12px; background: var(--bg-surface); color: var(--text-primary); text-align: center; }
-.room-app-join-panel > svg { color: var(--text-secondary); }
-.room-app-kind-youtube .room-app-join-panel > svg { color: #ff0033; }
-.room-app-kind-twitch .room-app-join-panel > svg { color: #9146ff; }
-.room-app-join-panel strong { font-size: 14px; }
-.room-app-join-panel > span { color: var(--text-secondary); font-size: 11px; }
-.room-app-join-panel > button { margin-top: 5px; padding: 6px 11px; border: 0;
-  border-radius: var(--radius-sm); background: var(--bg-control); color: var(--text-primary);
-  font-size: 11px; font-weight: 650; cursor: pointer; }
-.room-app-join-panel > button:hover { background: var(--bg-control-hover); }
-.room-app-card.compact .room-app-join-panel { gap: 5px; padding: 5px; }
-.room-app-card.compact .room-app-join-panel > button { margin-top: 0; }
 
 /* Inner app surfaces remain distinct from the shared card header. */
 .room-app-notepad, .room-app-youtube, .room-app-twitch {

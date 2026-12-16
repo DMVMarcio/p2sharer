@@ -3,6 +3,9 @@ import { isReducedMotion } from '../../../core/appearance/appearance_preferences
 
 const DURATION_MS = 420;
 const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
+const APPEAR_MS = 220;
+/** Invisible rulers for the persistent cards: transforming one would corrupt the place measured from it. */
+const SLOT_SELECTOR = '.room-app-slot, .room-video-slot';
 const MOVING_CLASS = 'is-layout-moving';
 
 interface Props {
@@ -17,6 +20,7 @@ function visibleCards(root: HTMLElement): Array<[string, HTMLElement]> {
   return [...root.querySelectorAll<HTMLElement>('[data-peer-id]')]
     .filter(
       (card) =>
+        !card.matches(SLOT_SELECTOR) &&
         !card.classList.contains('selected-featured') &&
         card.style.visibility !== 'hidden' &&
         !card.parentElement?.closest('[data-peer-id]'),
@@ -29,7 +33,7 @@ function visibleCards(root: HTMLElement): Array<[string, HTMLElement]> {
  * A class component because only getSnapshotBeforeUpdate can read positions before React moves the cards.
  */
 export class RoomLayoutMotion extends React.Component<Props> {
-  private frame = 0;
+  private run = 0;
   private animations: Animation[] = [];
 
   getSnapshotBeforeUpdate(previous: Props): CardRects | null {
@@ -40,13 +44,16 @@ export class RoomLayoutMotion extends React.Component<Props> {
 
   componentDidUpdate(_props: Props, _state: unknown, before: CardRects | null): void {
     if (!before?.size) return;
-    cancelAnimationFrame(this.frame);
-    // Persistent cards receive their measured placement in a second pass, before the next frame.
-    this.frame = requestAnimationFrame(() => this.play(before));
+    const run = ++this.run;
+    // Persistent cards receive their measured placement in a second synchronous pass. Starting right
+    // after it, instead of on the next frame, never paints the cards at their destination first.
+    queueMicrotask(() => {
+      if (run === this.run) this.play(before);
+    });
   }
 
   componentWillUnmount(): void {
-    cancelAnimationFrame(this.frame);
+    this.run++;
     this.animations.forEach((animation) => animation.cancel());
   }
 
@@ -56,7 +63,10 @@ export class RoomLayoutMotion extends React.Component<Props> {
     const tray = root.querySelector<HTMLElement>('.spotlight-tray-strip');
     if (!tray || tray.scrollWidth <= tray.clientWidth) root.classList.add(MOVING_CLASS);
 
-    const cards = visibleCards(root).filter(([id, card]) => before.has(id) && typeof card.animate === 'function');
+    const visible = visibleCards(root).filter(([, card]) => typeof card.animate === 'function');
+    for (const [id, card] of visible)
+      if (!before.has(id)) card.animate({ opacity: [0, 1] }, { duration: APPEAR_MS, easing: 'ease-out' });
+    const cards = visible.filter(([id]) => before.has(id));
     for (const [, card] of cards) card.getAnimations().forEach((animation) => animation.cancel());
     const moves = cards.map(([id, card]) => ({ card, from: before.get(id)!, to: card.getBoundingClientRect() }));
 

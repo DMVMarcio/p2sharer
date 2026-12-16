@@ -3,6 +3,9 @@
   "translations": {
     "en": [
       "**A cleaner welcome home.** Your rooms, quick actions, and a new room search now sit front and center as soon as you open the app.",
+      "**Streams hold up while you game.** While you share, P2Sharer now asks Windows to keep capture and video moving even when a game hogs the processor.",
+      "**Apps with a face of their own.** Each room app gets a colorful illustrated card, and board games show tiny live boards of the matches being played.",
+      "**Screen previews that just show up.** Picking a screen or window to share is faster, and a stubborn preview now retries by itself.",
       "**Less clutter, more room to hang out.** Controls now tuck into a hover dock at the bottom, and chat floats neatly in the corner with quick people avatars.",
       "**Dress up your rooms.** Hosts can give a room its own banner and everyone who joins gets it. Not your style? Swap or remove it just for you.",
       "**Turn a stream up or down with a right-click.** The menu on someone's stream now has a volume slider for the stream, right below their voice.",
@@ -29,6 +32,9 @@
     ],
     "pt-BR": [
       "**Boas-vindas mais diretas.** Suas salas, ações rápidas e uma nova busca ficam logo na cara assim que você abre o app.",
+      "**Transmissão firme durante o jogo.** Enquanto você transmite, o P2Sharer pede ao Windows para manter o vídeo andando mesmo quando um jogo ocupa o processador.",
+      "**Apps com cara própria.** Cada app da sala ganhou um cartão colorido e ilustrado, e os jogos de tabuleiro mostram miniaturas ao vivo das partidas.",
+      "**Prévia que aparece de primeira.** Escolher a tela ou janela para transmitir ficou mais rápido, e uma prévia teimosa agora tenta de novo sozinha.",
       "**Mais espaço na sala.** Os controles agora ficam numa dock discreta que aparece ao passar o mouse, e o chat flutua no canto com os avatares da galera.",
       "**Suas salas de cara nova.** O dono pode dar um banner à sala e quem entra já recebe. Não curtiu? Troque ou remova só para você.",
       "**Volume da transmissão no clique direito.** O menu da tela de alguém agora tem o volume da transmissão, logo abaixo do volume da voz.",
@@ -55,6 +61,9 @@
     ],
     "es": [
       "**Una bienvenida más directa.** Tus salas, acciones rápidas y una nueva búsqueda aparecen al frente apenas abres la app.",
+      "**Transmisiones firmes mientras juegas.** Al compartir, P2Sharer pide a Windows que el video siga fluyendo aunque un juego acapare el procesador.",
+      "**Apps con cara propia.** Cada app de la sala tiene una tarjeta colorida e ilustrada, y los juegos de mesa muestran mini tableros en vivo.",
+      "**Vistas previas que aparecen solas.** Elegir pantalla o ventana es más rápido, y una vista previa terca ahora se reintenta sola.",
       "**Más espacio en la sala.** Los controles ahora viven en un dock inferior al pasar el ratón, y el chat flota en la esquina con los avatares de la sala.",
       "**Dale estilo a tus salas.** El anfitrión puede ponerle un banner y todos los que entran lo reciben. ¿No te gusta? Cámbialo o quítalo solo para ti.",
       "**Volumen de la transmisión con clic derecho.** El menú sobre la pantalla de alguien ahora incluye el volumen de la transmisión, justo debajo de la voz.",
@@ -81,6 +90,9 @@
     ],
     "fr": [
       "**Un accueil plus direct.** Vos salons, actions rapides et une nouvelle recherche sont tout de suite sous la main dès l’ouverture.",
+      "**Des diffusions stables en jeu.** Pendant un partage, P2Sharer demande à Windows de garder la vidéo fluide même si un jeu accapare le processeur.",
+      "**Des apps avec leur style.** Chaque app du salon a une carte colorée et illustrée, et les jeux de plateau montrent des mini-parties en direct.",
+      "**Des aperçus qui s'affichent.** Choisir un écran ou une fenêtre est plus rapide, et un aperçu récalcitrant se relance tout seul.",
       "**Plus d’espace dans le salon.** Les contrôles se rangent dans un dock au survol en bas, et le chat flotte dans le coin avec les avatars du groupe.",
       "**Habillez vos salons.** L'hôte peut choisir une bannière que chacun reçoit en entrant. Pas à votre goût ? Changez-la ou retirez-la juste pour vous.",
       "**Volume du stream au clic droit.** Le menu sur l'écran de quelqu'un propose maintenant le volume du stream, juste sous celui de sa voix.",
@@ -107,6 +119,9 @@
     ],
     "de": [
       "**Direkter ankommen.** Deine Räume, Schnellaktionen und eine neue Raumsuche stehen direkt beim Start im Mittelpunkt.",
+      "**Stabile Streams beim Spielen.** Beim Teilen bittet P2Sharer Windows, das Video am Laufen zu halten, auch wenn ein Spiel den Prozessor belegt.",
+      "**Apps mit eigenem Gesicht.** Jede Raum-App hat eine bunte, illustrierte Karte, und Brettspiele zeigen laufende Partien als Mini-Bretter.",
+      "**Vorschauen, die einfach da sind.** Bildschirm oder Fenster wählen geht schneller, und hakende Vorschauen versuchen es nun selbst erneut.",
       "**Mehr Platz im Raum.** Die Steuerung wandert in ein unteres Hover-Dock, und der Chat schwebt samt Personen-Avataren kompakt in der Ecke.",
       "**Mach deine Räume schick.** Hosts können ein Raumbanner setzen, das alle beim Beitritt erhalten. Nicht dein Stil? Tausche oder entferne es nur für dich.",
       "**Stream-Lautstärke per Rechtsklick.** Das Menü auf einem Stream hat jetzt einen eigenen Lautstärkeregler, direkt unter dem für die Stimme.",
@@ -133,6 +148,9 @@
     ],
     "it": [
       "**Un benvenuto più diretto.** Le tue stanze, le azioni rapide e una nuova ricerca sono subito in primo piano appena apri l’app.",
+      "**Dirette stabili mentre giochi.** Quando condividi, P2Sharer chiede a Windows di far scorrere il video anche se un gioco occupa il processore.",
+      "**App con il loro stile.** Ogni app della stanza ha una scheda colorata e illustrata, e i giochi da tavolo mostrano mini partite dal vivo.",
+      "**Anteprime che compaiono subito.** Scegliere schermo o finestra è più veloce, e un'anteprima testarda ora riprova da sola.",
       "**Più spazio nella stanza.** I controlli ora stanno in un dock inferiore a comparsa e la chat fluttua nell’angolo con gli avatar dei presenti.",
       "**Vesti a nuovo le tue stanze.** L'host può scegliere un banner e chi entra lo riceve. Non ti piace? Cambialo o rimuovilo solo per te.",
       "**Volume della trasmissione col clic destro.** Il menu sullo schermo di qualcuno ora ha il volume della trasmissione, subito sotto quello della voce.",
@@ -159,6 +177,9 @@
     ],
     "zh-CN": [
       "**首页更清爽顺手。** 打开应用就能直接看到你的房间、快捷操作和全新房间搜索。",
+      "**边玩游戏边共享也更稳。** 共享时，P2Sharer 会请 Windows 保持画面流畅，即使游戏占满了处理器。",
+      "**应用有了自己的样子。** 每个房间应用都有彩色插画卡片，棋类游戏还会显示正在进行的迷你棋盘。",
+      "**预览说来就来。** 选择要共享的屏幕或窗口更快了，卡住的预览也会自动重试。",
       "**房间画面更宽敞。** 控制栏收进底部悬停停靠栏，聊天窗口优雅悬浮在右下角并展示成员头像。",
       "**给房间换新装。** 房主可以为房间设置横幅，加入的人都会收到。不喜欢？可以只为自己更换或移除。",
       "**右键即可调节直播音量。** 在别人的画面上打开菜单，语音音量下方现在就有直播音量滑块。",
@@ -185,6 +206,9 @@
     ],
     "zh-TW": [
       "**首頁更清爽順手。** 開啟應用程式就能直接看到你的房間、快捷操作與全新房間搜尋。",
+      "**邊玩遊戲邊分享也更穩。** 分享時，P2Sharer 會請 Windows 保持畫面流暢，即使遊戲占滿了處理器。",
+      "**應用程式有了自己的樣子。** 每個房間應用程式都有彩色插畫卡片，棋類遊戲還會顯示進行中的迷你棋盤。",
+      "**預覽說來就來。** 選擇要分享的螢幕或視窗更快了，卡住的預覽也會自動重試。",
       "**房間畫面更寬敞。** 控制列收進底部懸停停靠列，聊天視窗輕巧懸浮在右下角並顯示成員頭像。",
       "**替房間換上新裝。** 房主可以為房間設定橫幅，加入的人都會收到。不喜歡？可以只為自己更換或移除。",
       "**按右鍵就能調整串流音量。** 在別人的畫面上開啟選單，語音音量下方現在就有串流音量滑桿。",
@@ -211,6 +235,9 @@
     ],
     "ja": [
       "**ホーム画面がすっきり使いやすく。** アプリを開いてすぐ、マイルームやクイック操作、新しいルーム検索にアクセスできます。",
+      "**ゲーム中も配信が安定。** 共有中は、ゲームがプロセッサを独占しても映像が流れ続けるよう Windows に優先を頼みます。",
+      "**アプリに個性が出ました。** ルームの各アプリがカラフルなイラスト付きカードになり、ボードゲームは対局中の盤面をミニ表示します。",
+      "**プレビューがすぐ出ます。** 共有する画面やウィンドウ選びが速くなり、出にくいプレビューは自動で再試行します。",
       "**ルームがもっと広く快適に。** 操作は画面下のホバードックに収まり、チャットは右下に浮かんで参加者のアバターもすぐ見えます。",
       "**ルームをおしゃれに。** ホストがバナーを設定すると、参加した全員に届きます。好みでなければ、自分だけ変更や削除ができます。",
       "**右クリックで配信の音量調整。** 相手の画面のメニューに、声の音量のすぐ下に配信の音量スライダーが加わりました。",
@@ -237,6 +264,9 @@
     ],
     "ko": [
       "**더 깔끔해진 첫 화면.** 앱을 열자마자 내 방, 빠른 작업, 새로운 방 검색을 바로 만날 수 있어요.",
+      "**게임 중에도 안정적인 방송.** 공유하는 동안 게임이 프로세서를 독차지해도 영상이 계속 흐르도록 Windows에 우선권을 요청해요.",
+      "**개성 있는 앱 카드.** 방의 앱마다 알록달록한 그림 카드가 생겼고, 보드게임은 진행 중인 판을 작게 보여줘요.",
+      "**바로 뜨는 미리보기.** 공유할 화면이나 창을 더 빨리 고를 수 있고, 잘 안 뜨는 미리보기는 알아서 다시 시도해요.",
       "**더 넓어진 방 화면.** 컨트롤은 하단 호버 독으로 깔끔하게 모이고, 채팅은 우측 하단에 떠서 참여자 아바타도 한눈에 보여요.",
       "**방을 꾸며 보세요.** 호스트가 방 배너를 정하면 들어오는 모두가 받습니다. 취향이 아니라면 나만 바꾸거나 없앨 수 있어요.",
       "**우클릭으로 방송 볼륨 조절.** 상대 화면의 메뉴에서 음성 볼륨 바로 아래에 방송 볼륨 슬라이더가 생겼습니다.",
@@ -263,6 +293,9 @@
     ],
     "hi": [
       "**स्वागत अब और भी साफ़-सुथरा।** ऐप खोलते ही आपके रूम, क्विक एक्शन और नया रूम सर्च सीधे सामने मिलते हैं।",
+      "**गेम खेलते समय भी स्थिर स्ट्रीम।** शेयर करते समय P2Sharer Windows से कहता है कि गेम प्रोसेसर घेर ले तब भी वीडियो चलता रहे।",
+      "**हर ऐप का अपना रूप।** रूम के हर ऐप को रंगीन, चित्रों वाला कार्ड मिला है, और बोर्ड गेम चल रहे मैचों के छोटे बोर्ड दिखाते हैं।",
+      "**प्रीव्यू जो तुरंत दिखे।** शेयर के लिए स्क्रीन या विंडो चुनना तेज़ हुआ है, और अटका प्रीव्यू अब खुद दोबारा कोशिश करता है।",
       "**रूम में ज़्यादा खुली जगह।** कंट्रोल अब नीचे होवर डॉक में मिलते हैं और चैट कोने में तैरती है, जहाँ लोगों के अवतार भी दिखते हैं।",
       "**अपने रूम सजाएँ।** होस्ट रूम का बैनर लगा सकता है और आने वाले सभी को वह मिलता है। पसंद नहीं? सिर्फ़ अपने लिए बदलें या हटाएँ।",
       "**राइट-क्लिक से स्ट्रीम की आवाज़।** किसी की स्क्रीन के मेन्यू में अब आवाज़ के वॉल्यूम के ठीक नीचे स्ट्रीम का वॉल्यूम भी है।",
@@ -289,6 +322,9 @@
     ],
     "fi": [
       "**Selkeämpi aloitusnäkymä.** Huoneesi, pikatoiminnot ja uusi huonehaku ovat heti edessäsi, kun avaat sovelluksen.",
+      "**Lähetys pysyy vakaana pelatessa.** Jakaessasi P2Sharer pyytää Windowsia pitämään kuvan liikkeessä, vaikka peli varaisi prosessorin.",
+      "**Sovelluksilla on oma ilme.** Jokaisella huoneen sovelluksella on värikäs kuvitettu kortti, ja lautapelit näyttävät käynnissä olevat pelit pieninä.",
+      "**Esikatselu ilmestyy heti.** Näytön tai ikkunan valinta on nopeampaa, ja jumittava esikatselu yrittää nyt itse uudelleen.",
       "**Enemmän tilaa huoneessa.** Ohjaimet siirtyivät alareunan leijuvaan telakkaan, ja chat kelluu kulmassa osallistujien avatarit mukanaan.",
       "**Huoneille uusi ilme.** Isäntä voi antaa huoneelle bannerin, jonka kaikki liittyvät saavat. Eikö miellytä? Vaihda tai poista se vain itseltäsi.",
       "**Lähetyksen äänenvoimakkuus oikealla napsautuksella.** Toisen näytön valikossa on nyt lähetyksen liukusäädin heti puheäänen alla.",
@@ -315,6 +351,9 @@
     ],
     "ru": [
       "**Обновлённый главный экран.** Ваши комнаты, быстрые действия и новый поиск комнат теперь сразу перед глазами при запуске.",
+      "**Стабильная трансляция во время игры.** Во время показа P2Sharer просит Windows не тормозить видео, даже если игра заняла процессор.",
+      "**У приложений своё лицо.** У каждого приложения комнаты яркая карточка с рисунком, а настольные игры показывают мини-доски текущих партий.",
+      "**Предпросмотр появляется сразу.** Выбирать экран или окно теперь быстрее, а упрямый предпросмотр сам пробует ещё раз.",
       "**Больше простора в комнате.** Панель управления теперь прячется в нижней док-панели по наведению, а чат парит в углу с аватарами участников.",
       "**Принарядите свои комнаты.** Хозяин может задать баннер, и его получат все вошедшие. Не по вкусу? Замените или уберите его только у себя.",
       "**Громкость трансляции по правому клику.** В меню чужого экрана теперь есть ползунок громкости трансляции, сразу под громкостью голоса.",

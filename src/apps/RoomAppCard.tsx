@@ -9,7 +9,10 @@ import { useRoom } from '../hooks/useRoom';
 import { ArrowLeft, MoreHorizontal, SquareX, Focus, Play, ExternalLink } from 'lucide-react';
 import { useAppWindow } from './useAppWindow';
 import { isContextMenuEditor, useContextMenu, type ContextMenuAction } from '../components/common/overlays/ContextMenu';
+import type { RoomAppModel } from './models';
+import { RoomAppCover } from './RoomAppCover';
 import { RoomAppIcon } from './RoomAppIcon';
+import { summarizeRoomApp } from './room_app_summary';
 import { ActivityParticipants } from '../components/common/ActivityParticipants';
 import { Tooltip } from '../components/common/overlays/Tooltip';
 import { useRoomCardLayoutActions } from '../components/room/video/RoomCardLayoutContext';
@@ -44,7 +47,7 @@ export const RoomAppCard: React.FC<Props> = ({
   hibernated = false,
 }) => {
   useLocale();
-  const { togglePin, peers, roomSlots, username, returnToGrid } = useRoom();
+  const { focusCard, togglePin, peers, roomSlots, username, returnToGrid } = useRoom();
   const openContextMenu = useContextMenu();
   const layoutActions = useRoomCardLayoutActions();
   const { detached, detach, restore } = useAppWindow(instance);
@@ -62,7 +65,7 @@ export const RoomAppCard: React.FC<Props> = ({
     void roomAppsService
       .join(instance.id)
       .then(() => {
-        if (compact && roomAppsService.isJoined(instance.id)) togglePin(`app:${instance.id}`);
+        if (roomAppsService.isJoined(instance.id)) focusCard(`app:${instance.id}`);
       })
       .catch((error) => showToast(localizeError(error), 4000, 'error'));
   };
@@ -76,6 +79,10 @@ export const RoomAppCard: React.FC<Props> = ({
   const definition = getRoomApp(instance.kind);
   const label = definition?.label || instance.kind;
   const View = viewFor(instance.kind);
+  const model = roomAppsService.getModel<RoomAppModel>(instance.id);
+  const summary = summarizeRoomApp(instance, model, joined);
+  // Apps with nothing to show in miniature keep their view mounted under the cover.
+  const covered = detached || !joined || (compact && (!summary.live || hibernated));
   const actions: ContextMenuAction[] = [];
   if (!joined)
     actions.push({
@@ -176,37 +183,38 @@ export const RoomAppCard: React.FC<Props> = ({
         </div>
       </div>
       <div className="room-app-card-body">
-        {detached ? (
-          <div className="room-app-join-panel">
-            <ExternalLink size={compact ? 25 : 32} />
-            {!compact && (
-              <>
-                <strong>{t('message.36ba6ee88d8d')}</strong>
-                <span>
-                  {label} {t('message.1e4eac46615d')}
-                </span>
-              </>
-            )}
-            <button className="room-app-placeholder-action" onClick={() => void restore().catch(console.warn)}>
-              {t('message.690a35fa4990')}
-            </button>
-          </div>
-        ) : joined ? (
+        {joined && !detached && (
           <Suspense fallback={<div className="room-app-player-placeholder">{t('message.e9be847e98aa')}</div>}>
             {View && !hibernated && <View instanceId={instance.id} compact={compact} />}
           </Suspense>
-        ) : (
-          <div className="room-app-join-panel">
-            <RoomAppIcon kind={instance.kind} size={compact ? 25 : 32} strokeWidth={1.5} />
-            {!compact && (
-              <>
-                <strong>{label}</strong>
-                <span>{t('message.295c3f5d69a8')}</span>
-              </>
-            )}
-            <button onClick={enter}>{t('message.2d903fc4b914')}</button>
-            {!compact && <ActivityParticipants people={people} />}
-          </div>
+        )}
+        {covered && (
+          <RoomAppCover
+            instance={instance}
+            model={model}
+            label={label}
+            text={detached ? `${label} ${t('message.1e4eac46615d')}` : summary.text}
+            people={people}
+            action={
+              detached ? (
+                <button className="room-app-cover-action" onClick={() => void restore().catch(console.warn)}>
+                  {t('message.690a35fa4990')}
+                </button>
+              ) : (
+                !joined && (
+                  <button className="room-app-cover-action" onClick={enter}>
+                    {t('message.2d903fc4b914')}
+                  </button>
+                )
+              )
+            }
+          />
+        )}
+        {compact && !covered && (
+          <span className={`room-app-live-tag room-app-backdrop ${definition?.bannerClass ?? ''}`}>
+            <RoomAppIcon kind={instance.kind} size={14} strokeWidth={2} />
+            <span>{label}</span>
+          </span>
         )}
         {compact && joined && (
           <button

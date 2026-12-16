@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Grid3x3 } from 'lucide-react';
 import { t } from '../../../i18n/index.ts';
 import { useLocale } from '../../../hooks/useLocale.ts';
 import { roomAppsService } from '../../room_apps_service.ts';
@@ -10,10 +9,10 @@ import type { TicTacToeSide } from './tictactoe_engine.ts';
 import {
   CozyBoardGameShell,
   CozyRoomSidePanel,
-  TicTacToePieceSvg,
-  useBoardGamePlayers,
   type CozyStatusTone,
 } from '../BoardGameLobbyView.tsx';
+import { TicTacToePieceSvg } from '../BoardPieces.tsx';
+import { useBoardGamePlayers } from '../useBoardGamePlayers.ts';
 import { BoardPlanningOverlay, useBoardPlanning } from '../BoardPlanningOverlay.tsx';
 import { boardGameSounds } from '../board_game_sounds.ts';
 
@@ -136,15 +135,8 @@ export const TicTacToeApp: React.FC<RoomAppViewProps> = ({ instanceId, compact =
     return person ? t('games.statusTurnNamed', { name: person.name }) : t('games.statusTurnSide', { side: game.turn });
   };
 
-  if (compact) {
-    return (
-      <div className="cozy-compact-preview kind-tictactoe">
-        <Grid3x3 size={28} strokeWidth={1.6} aria-hidden="true" />
-        <strong>{t('tictactoe.title')}</strong>
-        <span>{t('games.roomsActiveCount', { count: model.rooms.length })}</span>
-      </div>
-    );
-  }
+  // The card cover previews the matches while the app is out of focus.
+  if (compact) return null;
 
   return (
     <CozyBoardGameShell

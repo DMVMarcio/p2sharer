@@ -139,10 +139,8 @@ export function TunnelApp({ instanceId, compact = false }: { instanceId: string;
   const avatar = (peer: string, name: string) => <Tooltip content={name}>
     <ProfileAvatar className="room-app-participant" name={name} peerId={peer} tabIndex={0} />
   </Tooltip>;
-  if (compact) return <div className="tunnel-preview">
-    <Network size={32} strokeWidth={1.5} aria-hidden="true" />
-    <strong>{t('tunnels.previewActive', { count: model.active.size + remoteRows.length })}</strong>
-  </div>;
+  // The card cover shows the active tunnels while the app is out of focus.
+  if (compact) return null;
   return <div className={`room-app-tunnels ${compact ? 'compact' : ''}`} onClick={(event) => event.stopPropagation()}>
     {!compact && model.ip && <div className="tunnel-network-toolbar">
       <Network size={16} /><span>{t('virtualNetwork.ip')}</span><code>{model.ip}</code>

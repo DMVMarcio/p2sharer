@@ -4,6 +4,7 @@ import { useLocale } from '../../hooks/useLocale';
 import React, { useEffect, useState } from 'react';
 import { AppWindow, Play, Monitor } from 'lucide-react';
 import { getRoomApp, listRoomApps, onRoomAppRegistryChange } from '../../apps/registry';
+import { RoomAppArt } from '../../apps/RoomAppArt';
 import { RoomAppIcon } from '../../apps/RoomAppIcon';
 import { roomAppsService } from '../../apps/room_apps_service';
 import { ModalDialog } from '../common/overlays/ModalDialog';
@@ -54,10 +55,10 @@ export const AppsModal: React.FC = () => {
             aria-pressed={selectedKind === app.kind}
             onClick={() => { if (!isDesktopOnly) setSelectedKind(app.kind); }}
             title={isDesktopOnly ? t('apps.desktopOnlyNotice') : undefined}>
-            <div className={`apps-library-banner ${app.bannerClass || ''} ${app.bannerImage ? 'has-image' : ''}`}
+            <div className={`apps-library-banner room-app-backdrop ${app.bannerClass || ''} ${app.bannerImage ? 'has-image' : ''}`}
               style={app.bannerImage ? { backgroundImage: `url("${app.bannerImage}")` } : undefined}
               aria-hidden="true">
-              <span className="apps-library-banner-glow" />
+              {!app.bannerImage && <RoomAppArt kind={app.kind} />}
               <RoomAppIcon kind={app.kind} size={34} strokeWidth={1.7} />
               {isDesktopOnly && (
                 <div className="apps-library-card-notice" role="status">

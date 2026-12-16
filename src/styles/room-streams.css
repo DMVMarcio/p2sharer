@@ -343,6 +343,11 @@
     visibility var(--tray-motion);
 }
 
+/* The strip follows the pointer while its handle is dragged. */
+.spotlight-tray-container:has(> .panel-resize-handle[data-resizing]) .spotlight-tray-strip {
+  transition: none;
+}
+
 .spotlight-tray-container.collapsed .spotlight-tray-strip {
   height: 0;
   margin-block: 0;

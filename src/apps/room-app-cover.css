@@ -1,0 +1,417 @@
+/* Decorated card face of an app that is not open in focus. */
+.room-app-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.room-app-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  container: app-cover / size;
+  overflow: hidden;
+  color: #fff;
+}
+
+/* Keeps the text readable over any scene. */
+.room-app-cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(100deg, rgba(8, 10, 14, 0.58), rgba(8, 10, 14, 0.22) 46%, transparent 72%);
+  pointer-events: none;
+}
+
+.room-app-cover-info {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: 18px;
+  width: 46%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.room-app-cover-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+.room-app-cover-info strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.room-app-cover-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.room-app-cover-footer {
+  position: absolute;
+  /* Above the overlay that focuses a joined card. */
+  z-index: 7;
+  left: 18px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.room-app-cover-action {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: #16181d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  transition: background-color var(--transition-fast);
+}
+
+.room-app-cover-action:hover {
+  background: rgba(255, 255, 255, 0.86);
+}
+
+.room-app-cover-action:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* Live miniature of a joined app: a small name tag over its own content. */
+.room-app-live-tag {
+  position: absolute;
+  z-index: 5;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 650;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.room-app-live-tag svg {
+  flex-shrink: 0;
+}
+
+.room-app-live-tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Board games: live boards, or loose pieces while no match is open. */
+.room-app-cover-preview {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 18px;
+  bottom: 0;
+  width: 46%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.board-preview-list {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.board-preview-list figure {
+  --board-size: min(64cqh, 40cqw);
+  flex: none;
+  width: var(--board-size);
+  margin: 0;
+}
+
+/* Further matches peek out from behind the first one. */
+.board-preview-list figure:nth-of-type(1) {
+  order: 3;
+  z-index: 3;
+}
+
+.board-preview-list figure:nth-of-type(2) {
+  order: 2;
+  z-index: 2;
+  margin-right: calc(var(--board-size) * -0.82);
+  transform: scale(0.88) rotate(-3deg);
+}
+
+.board-preview-list figure:nth-of-type(3) {
+  order: 1;
+  z-index: 1;
+  margin-right: calc(var(--board-size) * -0.84);
+  transform: scale(0.76) rotate(-6deg);
+}
+
+.board-preview-list figure:nth-of-type(n + 2) figcaption {
+  visibility: hidden;
+}
+
+.board-preview-list figcaption {
+  margin-top: 7px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 650;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.board-preview-list .is-finished .board-preview {
+  filter: saturate(0.55) brightness(0.82);
+}
+
+.board-preview-more {
+  position: absolute;
+  z-index: 4;
+  top: -8px;
+  right: -8px;
+  padding: 3px 7px;
+  border-radius: var(--radius-full, 999px);
+  background: #fff;
+  color: #3b2413;
+  font-size: 10px;
+  font-weight: 750;
+}
+
+.board-preview {
+  box-sizing: border-box;
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  width: 100%;
+  aspect-ratio: 1;
+  border: max(3px, 0.9cqw) solid #5a3418;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #5a3418;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+}
+
+.board-preview.kind-tictactoe {
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  gap: 3px;
+}
+
+.board-preview > span {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+}
+
+.board-preview > .is-light {
+  background: #ecd3a8;
+}
+
+.board-preview > .is-dark {
+  background: #9c6638;
+}
+
+.board-preview.kind-tictactoe > span {
+  border-radius: 4px;
+  background: #ecd3a8;
+}
+
+.board-preview > .is-last-move {
+  box-shadow: inset 0 0 0 100px rgba(214, 190, 62, 0.42);
+}
+
+.board-preview svg {
+  width: 92%;
+  height: 92%;
+}
+
+.board-preview-token {
+  width: 74%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.board-preview-token.is-w {
+  background: radial-gradient(circle at 30% 30%, #fffbf2, #d9b27a);
+}
+
+.board-preview-token.is-b {
+  background: radial-gradient(circle at 30% 30%, #73482a, #241106);
+}
+
+.board-preview-token.is-king {
+  outline: 1.5px solid #eab308;
+  outline-offset: -2px;
+}
+
+.board-preview-pieces {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 100%;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.4));
+}
+
+.board-preview-pieces > * {
+  flex: none;
+  margin-left: -2cqw;
+}
+
+.board-preview-pieces > * {
+  width: min(16cqw, 42cqh);
+  height: min(16cqw, 42cqh);
+}
+
+.board-preview-pieces > .board-preview-token {
+  width: min(13cqw, 32cqh);
+  height: min(13cqw, 32cqh);
+  box-shadow:
+    inset 0 0 0 0.6cqw rgba(0, 0, 0, 0.16),
+    inset 0 0 0 1.8cqw rgba(255, 255, 255, 0.1);
+}
+
+.board-preview-pieces > .is-king {
+  outline-width: 3px;
+  outline-offset: -5px;
+}
+
+.board-preview-pieces > :nth-child(2) {
+  z-index: 1;
+  transform: scale(1.32) translateY(-6%);
+}
+
+.board-preview-pieces > :nth-child(3) {
+  transform: scale(0.86);
+}
+
+.board-preview-pieces.kind-tictactoe > * {
+  margin-left: 0;
+  color: #f6dfb6;
+}
+
+/* Tray and other small cards: icon and name, centred over the scene. */
+@container app-cover (max-width: 270px) or (max-height: 150px) {
+  .room-app-cover-info {
+    inset: 0;
+    width: auto;
+    padding: 6px;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+  }
+
+  .room-app-cover-icon {
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    border-radius: 10px;
+  }
+
+  .room-app-cover-icon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .room-app-cover-info strong {
+    font-size: 12px;
+  }
+
+  .room-app-cover-text,
+  .room-app-cover-footer .room-app-participants,
+  .room-app-cover-preview {
+    display: none;
+  }
+
+  .room-app-cover-footer {
+    inset: auto 0 8px;
+    justify-content: center;
+  }
+
+  .room-app-cover-footer:has(.room-app-cover-action) {
+    bottom: 7px;
+  }
+
+  .room-app-cover-info:has(+ .room-app-cover-footer .room-app-cover-action) {
+    bottom: 30px;
+  }
+
+  .room-app-cover-action {
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+}
+
+/* An app opened in focus without joining has room for a larger face. */
+@container app-cover (min-width: 720px) and (min-height: 320px) {
+  .room-app-cover-info {
+    top: 40px;
+    left: 44px;
+  }
+
+  .room-app-cover-icon {
+    width: 62px;
+    height: 62px;
+    border-radius: 18px;
+  }
+
+  .room-app-cover-icon svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .room-app-cover-info strong {
+    font-size: 26px;
+  }
+
+  .room-app-cover-text {
+    font-size: 14px;
+  }
+
+  .room-app-cover-footer {
+    left: 44px;
+    bottom: 40px;
+  }
+
+  .room-app-cover-preview {
+    right: 56px;
+  }
+}
