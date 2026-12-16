@@ -105,9 +105,11 @@ impl FileInfo {
 
 #[tauri::command]
 pub async fn pick_chat_file(state: State<'_, ChatFileState>) -> Result<Option<FileInfo>, String> {
-    let path = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().pick_file())
-        .await
-        .map_err(|e| e.to_string())?;
+    let path = tauri::async_runtime::spawn_blocking(|| {
+        crate::file_dialog::run(|| rfd::FileDialog::new().pick_file())
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     let Some(path) = path else { return Ok(None) };
     let source = tauri::async_runtime::spawn_blocking(move || ChatSource::open(path))
         .await
@@ -284,7 +286,9 @@ pub async fn choose_chat_download(
     let destination =
         tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
             if save_as {
-                return Ok(rfd::FileDialog::new().set_file_name(&name).save_file());
+                return Ok(crate::file_dialog::run(|| {
+                    rfd::FileDialog::new().set_file_name(&name).save_file()
+                }));
             }
             let dir = dirs::download_dir()
                 .ok_or("Downloads folder unavailable")?

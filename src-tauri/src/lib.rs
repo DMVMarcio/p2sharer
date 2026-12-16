@@ -12,6 +12,8 @@ mod media_diagnostics;
 pub mod note_files;
 #[path = "integrations/youtube_playlist.rs"]
 pub mod youtube_playlist;
+#[path = "files/file_dialog.rs"]
+mod file_dialog;
 #[path = "files/chat_clipboard.rs"]
 mod chat_clipboard;
 #[path = "files/chat_files.rs"]

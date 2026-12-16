@@ -185,10 +185,10 @@ pub async fn open_note_file(language: Option<String>, library: Option<String>) -
         if library.is_some() && !board { return Err("Invalid document library".into()); }
         let copy = if board { crate::localization::whiteboard_dialog_copy(language.as_deref()) }
             else { crate::localization::note_dialog_copy(language.as_deref()) };
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::file_dialog::run(|| rfd::FileDialog::new()
             .set_title(copy.open_title)
             .add_filter(copy.open_filter, if board { &["p2board"][..] } else { &["html", "md", "txt"][..] })
-            .pick_file() else { return Ok(None); };
+            .pick_file()) else { return Ok(None); };
         let format = path.extension().and_then(|value| value.to_str()).unwrap_or("txt").to_ascii_lowercase();
         read_bounded(&path, MAX_NOTE_BYTES).map(|content| Some((content, format)))
     }).await.map_err(|e| e.to_string())?
@@ -205,11 +205,11 @@ pub async fn save_note_file(content: String, format: String, language: Option<St
         let copy = if board { crate::localization::whiteboard_dialog_copy(language.as_deref()) }
             else { crate::localization::note_dialog_copy(language.as_deref()) };
         let bytes = if png { decode_board_png(&content)? } else { content.into_bytes() };
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::file_dialog::run(|| rfd::FileDialog::new()
             .set_title(copy.save_title)
             .add_filter(match format.as_str() { "png" => "PNG", "svg" => "SVG", "md" => "Markdown", "txt" => if language.as_deref() == Some("pt-BR") { "Texto puro" } else { "Plain text" }, _ => copy.save_filter }, &[&format])
             .set_file_name(format!("{}.{}", copy.file_name.trim_end_matches(".html").trim_end_matches(".p2board"), format))
-            .save_file() else { return Ok(false); };
+            .save_file()) else { return Ok(false); };
         std::fs::write(path, bytes).map(|_| true).map_err(|e| e.to_string())
     }).await.map_err(|e| e.to_string())?
 }

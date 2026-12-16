@@ -30,6 +30,11 @@ the centered square crop frame. `ColorPicker` shares an HSV
 saturation/brightness plane, hue slider, keyboard-accessible channel sliders and
 hex input; conversion functions live in `core/appearance/hsv_color.ts`.
 
+Every `rfd` picker opened from a blocking task must go through `file_dialog::run`
+(`src-tauri/src/files/file_dialog.rs`). Pool threads may already belong to a
+multithreaded COM apartment, where `rfd` fails silently and looks like a cancelled
+picker. Code that initializes COM on a pool thread must also uninitialize it.
+
 `src-tauri/src/files/profile_image.rs` uses the native file picker and keeps original
 image bytes behind temporary random tokens. The frontend receives a bounded,
 data URL containing the original validated raster bytes, preserving animation and

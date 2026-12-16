@@ -226,12 +226,22 @@ pub fn get_audio_session_pids() -> std::collections::HashSet<u32> {
         eRender, eConsole, IMMDeviceEnumerator, MMDeviceEnumerator,
         IAudioSessionManager2, IAudioSessionControl2,
     };
-    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
     use windows::core::Interface;
+
+    // Runs on shared pool threads, so the COM apartment must not outlive this call.
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
 
     let mut pids = std::collections::HashSet::new();
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let _com = ComGuard(CoInitializeEx(None, COINIT_MULTITHREADED).is_ok());
         if let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) {
             if let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eConsole) {
                 if let Ok(session_manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) {

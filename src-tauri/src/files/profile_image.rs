@@ -402,10 +402,11 @@ pub async fn pick_profile_image(
     state: tauri::State<'_, ProfileImageState>,
 ) -> Result<Option<ProfileImageDraft>, String> {
     let picked = tauri::async_runtime::spawn_blocking(|| {
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("Images", &["png", "apng", "jpg", "jpeg", "webp", "gif"])
-            .pick_file()
-        else {
+        let Some(path) = crate::file_dialog::run(|| {
+            rfd::FileDialog::new()
+                .add_filter("Images", &["png", "apng", "jpg", "jpeg", "webp", "gif"])
+                .pick_file()
+        }) else {
             return Ok(None);
         };
         let mut bytes = Vec::new();
@@ -775,10 +776,11 @@ async fn fetch_remote_image_bytes(raw: &str) -> Result<Vec<u8>, String> {
 #[tauri::command]
 pub async fn pick_whiteboard_image() -> Result<Option<WhiteboardImage>, String> {
     tauri::async_runtime::spawn_blocking(|| {
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter("Images", &["png", "apng", "jpg", "jpeg", "webp", "gif"])
-            .pick_file()
-        else {
+        let Some(path) = crate::file_dialog::run(|| {
+            rfd::FileDialog::new()
+                .add_filter("Images", &["png", "apng", "jpg", "jpeg", "webp", "gif"])
+                .pick_file()
+        }) else {
             return Ok(None);
         };
         let mut bytes = Vec::new();

@@ -1087,10 +1087,12 @@ pub async fn export_performance_report(
         .unwrap_or_else(|| format!("p2sharer-performance-{}.json", now_epoch_ms()));
 
     let path = tokio::task::spawn_blocking(move || {
-        rfd::FileDialog::new()
-            .add_filter("JSON", &["json"])
-            .set_file_name(&file_name)
-            .save_file()
+        crate::file_dialog::run(|| {
+            rfd::FileDialog::new()
+                .add_filter("JSON", &["json"])
+                .set_file_name(&file_name)
+                .save_file()
+        })
     })
     .await
     .map_err(|e| format!("Failed to open save dialog: {e}"))?;
