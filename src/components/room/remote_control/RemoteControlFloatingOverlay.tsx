@@ -142,7 +142,7 @@ interface RemoteControlFloatingOverlayProps {
   transportTag?: string;
   watchersCount?: number;
   /** The streamer's encoder and this client's decoder. */
-  codecs?: StreamCodecs;
+  codecs: StreamCodecs;
 }
 
 const PILL_SIZE = 42;
@@ -186,7 +186,7 @@ export function RemoteControlFloatingOverlay({
   pingClass,
   transportTag = '',
   watchersCount = 0,
-  codecs = {},
+  codecs,
 }: RemoteControlFloatingOverlayProps) {
   useLocale();
   const rootRef = useRef<HTMLDivElement>(null);

@@ -17,7 +17,7 @@ interface StreamStatsOverlayProps {
   transportTag?: string;
   watchers: StreamWatcher[];
   /** Encoder (and, for viewers, decoder) shown in the quality badge tooltip. */
-  codecs?: StreamCodecs;
+  codecs: StreamCodecs;
   isHudPinned?: boolean;
   onTogglePinHud?: () => void;
   onTooltipOpenChange?: (open: boolean) => void;
@@ -33,7 +33,7 @@ export const StreamStatsOverlay: React.FC<StreamStatsOverlayProps> = ({
   pingClass,
   transportTag = '',
   watchers,
-  codecs = {},
+  codecs,
   isHudPinned = false,
   onTogglePinHud,
   onTooltipOpenChange,

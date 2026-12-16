@@ -603,7 +603,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       get label() {
         return slot.isLocal ? t('message.6ef17b51fd93') : t('message.470b862fbd07');
       },
-      icon: <Square size={15} />,
+      icon: slot.isLocal ? <Square size={15} /> : <EyeOff size={15} />,
       separator: true,
       onSelect: slot.isLocal
         ? () => {
@@ -1017,6 +1017,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             pingClass={pingClass}
             transportTag={transportTag}
             watchers={watchers}
+            codecs={codecs}
             isHudPinned={isHudPinned}
             onTogglePinHud={() => setIsHudPinned((p) => !p)}
             onTooltipOpenChange={handleTooltipOpenChange}
@@ -1044,7 +1045,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           }}
           aria-label={slot.isLocal ? t('message.7fd6d14936f2') : t('message.b9a45228925c')}
         >
-          <Square size={13} aria-hidden="true" />
+          {slot.isLocal ? <Square size={13} aria-hidden="true" /> : <EyeOff size={13} aria-hidden="true" />}
           {slot.isLocal ? t('message.6ef17b51fd93') : t('message.470b862fbd07')}
         </button>
       )}
@@ -1234,7 +1235,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
                     {slot.isLocal ? (
                       <Square size={14} fill="currentColor" aria-hidden="true" />
                     ) : (
-                      <AppIcon name="sign-out" size={16} />
+                      <EyeOff size={16} aria-hidden="true" />
                     )}
                   </button>
                 </Tooltip>

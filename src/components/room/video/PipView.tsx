@@ -15,6 +15,7 @@ import { useElementFullscreen } from '../../../hooks/media/useElementFullscreen'
 import { useStreamZoom } from '../../../hooks/stream/useStreamZoom';
 import { ZoomControlBar } from '../stream/ZoomControlBar';
 import { StreamStatsOverlay } from '../stream/StreamStatsOverlay';
+import type { StreamCodecs } from '../stream/StreamCodecDetails';
 import { buildIceServers } from '../../../p2p/ice_config';
 import { initFrontendLogger } from '../../../core/logger';
 import { Maximize, PanelsTopLeft, Pin, PictureInPicture2, RotateCcw, VolumeX, Volume2 } from 'lucide-react';
@@ -35,6 +36,7 @@ interface PeerStats {
   watchers: StreamWatcher[];
   configuredBitrateKbps: number;
   transportTag: string;
+  codecs?: StreamCodecs;
 }
 
 export const PipView: React.FC<PipViewProps> = ({ peerId }) => {
@@ -554,6 +556,7 @@ export const PipView: React.FC<PipViewProps> = ({ peerId }) => {
           pingClass={stats.pingMs !== null && stats.pingMs !== undefined ? (stats.pingMs < 80 ? 'ping-good' : stats.pingMs < 180 ? 'ping-medium' : 'ping-poor') : 'ping-medium'}
           transportTag={stats.transportTag}
           watchers={stats.watchers}
+          codecs={stats.codecs ?? {}}
           onTooltipOpenChange={handleTooltipOpenChange}
         />
 

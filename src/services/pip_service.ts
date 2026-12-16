@@ -308,6 +308,7 @@ export class PipService {
             height: stats?.height ? `${stats.height}p` : '1080p',
             watchers: (slot?.watchers ?? []) as StreamWatcher[],
             configuredBitrateKbps: stateStore.currentBitrate,
+            codecs: { encoder: stats?.encoder ?? null, decoder: stats?.decoder ?? null },
             transportTag: signalingStatus?.activeTransport ? ` [${signalingStatus.activeTransport.toUpperCase()}]` : '',
           },
         });
