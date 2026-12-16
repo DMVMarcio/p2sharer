@@ -231,15 +231,6 @@ export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean;
           </span>
         )}
         <TooltipButton
-          tooltip={t('message.76b0fb6ad189')}
-          className="btn-icon-header is-home-ghost"
-          id="btn-open-settings"
-          onClick={() => openModal('settings')}
-          aria-label={t('message.76b0fb6ad189')}
-        >
-          <AppIcon name="settings" size={19} />
-        </TooltipButton>
-        <TooltipButton
           tooltip={username || t('profile.view')}
           className="user-pill is-home-avatar"
           id="user-pill"
@@ -253,6 +244,15 @@ export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean;
           <span id="current-username-display">
             <Nickname name={username || t('message.f53bbaa05fae')} isLocal animated />
           </span>
+        </TooltipButton>
+        <TooltipButton
+          tooltip={t('message.76b0fb6ad189')}
+          className="btn-icon-header is-home-ghost"
+          id="btn-open-settings"
+          onClick={() => openModal('settings')}
+          aria-label={t('message.76b0fb6ad189')}
+        >
+          <AppIcon name="settings" size={19} />
         </TooltipButton>
       </div>
     </header>
