@@ -20,7 +20,8 @@
       "**Sharp streams on tricky networks.** If GPU video can't connect directly, the stream shows up right away and switches to full quality once a direct path appears.",
       "**Room codes work for saved rooms.** Typing a short room code for a room you already saved now enters it instead of failing with an invite error.",
       "**A way out when the app freezes.** If P2Sharer stops responding, it now offers to restart or close, and saves what went wrong so we can hunt it down.",
-      "**Clear message on a version clash.** If an older P2Sharer is still open, the new one tells you to close it instead of closing without a word."
+      "**Clear message on a version clash.** If an older P2Sharer is still open, the new one tells you to close it instead of closing without a word.",
+      "**Big files without the wait.** Pick a huge file and attach it right away: checks run once, with progress, or skip them and whoever downloads gets a heads-up."
     ],
     "pt-BR": [
       "**Seu mouse fica com você.** Depois do Ctrl+Shift+Q, ou com as Configurações abertas, o controle remoto não puxa mais o mouse — clique no stream para voltar.",
@@ -41,7 +42,8 @@
       "**Transmissões nítidas em redes difíceis.** Se o vídeo pela GPU não conecta direto, a tela aparece na hora e volta à qualidade máxima quando surge um caminho direto.",
       "**Código de sala salva funciona.** Digitar o código curto de uma sala que você já salvou agora entra nela, sem erro de convite.",
       "**Uma saída quando o app trava.** Se o P2Sharer parar de responder, ele oferece reiniciar ou fechar e salva o que aconteceu, para a gente caçar o culpado.",
-      "**Aviso claro entre versões.** Se uma versão antiga do P2Sharer estiver aberta, a nova pede para fechá-la em vez de sumir sem explicação."
+      "**Aviso claro entre versões.** Se uma versão antiga do P2Sharer estiver aberta, a nova pede para fechá-la em vez de sumir sem explicação.",
+      "**Arquivo gigante sem chá de cadeira.** Escolheu, já aparece: a verificação roda uma vez só, com progresso. Ou pule, e quem baixar recebe um aviso."
     ],
     "es": [
       "**Tu ratón sigue siendo tuyo.** Tras Ctrl+Shift+Q, o con Ajustes abierto, el control remoto ya no recupera el ratón: haz clic en el stream para volver.",
@@ -62,7 +64,8 @@
       "**Transmisiones nítidas en redes difíciles.** Si el vídeo por GPU no conecta directo, se ve al instante y vuelve a máxima calidad en cuanto hay una ruta directa.",
       "**Códigos de salas guardadas.** Escribir el código corto de una sala que ya guardaste ahora entra en ella, sin error de invitación.",
       "**Una salida cuando la app se congela.** Si P2Sharer deja de responder, te ofrece reiniciar o cerrar y guarda lo ocurrido para que podamos cazar al culpable.",
-      "**Aviso claro entre versiones.** Si hay una versión antigua de P2Sharer abierta, la nueva te pide cerrarla en vez de cerrarse sin avisar."
+      "**Aviso claro entre versiones.** Si hay una versión antigua de P2Sharer abierta, la nueva te pide cerrarla en vez de cerrarse sin avisar.",
+      "**Archivos enormes sin esperas.** Elige uno y aparece al instante: se verifica una sola vez, con progreso. O sáltatelo y quien lo descargue recibirá un aviso."
     ],
     "fr": [
       "**Votre souris reste à vous.** Après Ctrl+Maj+Q, ou avec les Paramètres ouverts, le contrôle à distance ne reprend plus la souris : cliquez sur le flux.",
@@ -83,7 +86,8 @@
       "**Des streams nets sur les réseaux capricieux.** Sans connexion directe pour la vidéo GPU, l'image s'affiche quand même et repasse en pleine qualité dès que possible.",
       "**Codes des salons enregistrés.** Saisir le code court d'un salon déjà enregistré y entre désormais, sans erreur d'invitation.",
       "**Une issue quand l'app se fige.** Si P2Sharer ne répond plus, il propose de redémarrer ou de fermer, et garde la trace du problème pour nous aider à le coincer.",
-      "**Message clair entre versions.** Si une ancienne version de P2Sharer est ouverte, la nouvelle te demande de la fermer au lieu de quitter sans rien dire."
+      "**Message clair entre versions.** Si une ancienne version de P2Sharer est ouverte, la nouvelle te demande de la fermer au lieu de quitter sans rien dire.",
+      "**Gros fichiers, zéro attente.** Choisissez, il s’affiche aussitôt : une seule vérification, avec progression. Ou passez-la, et le destinataire est prévenu."
     ],
     "de": [
       "**Deine Maus bleibt deine.** Nach Strg+Umschalt+Q oder bei offenen Einstellungen holt sich die Fernsteuerung die Maus nicht mehr – klicke zum Fortsetzen ins Bild.",
@@ -104,7 +108,8 @@
       "**Scharfe Streams in kniffligen Netzen.** Ohne direkte GPU-Videoverbindung siehst du den Stream trotzdem sofort, und er wechselt später zur vollen Qualität.",
       "**Codes gespeicherter Räume.** Der kurze Code eines bereits gespeicherten Raums führt jetzt hinein, ohne Einladungsfehler.",
       "**Ein Ausweg, wenn die App einfriert.** Reagiert P2Sharer nicht mehr, kannst du neu starten oder schließen. Die Ursache wird gespeichert, damit wir sie finden.",
-      "**Klarer Hinweis bei Versionskonflikt.** Ist eine ältere P2Sharer-Version offen, bittet die neue dich, sie zu schließen, statt wortlos zu beenden."
+      "**Klarer Hinweis bei Versionskonflikt.** Ist eine ältere P2Sharer-Version offen, bittet die neue dich, sie zu schließen, statt wortlos zu beenden.",
+      "**Riesendateien ohne Warten.** Auswählen, und sie ist da: geprüft wird nur einmal, mit Fortschritt. Oder überspringen, dann gibt’s beim Download einen Hinweis."
     ],
     "it": [
       "**Il mouse resta tuo.** Dopo Ctrl+Maiusc+Q, o con le Impostazioni aperte, il controllo remoto non si riprende più il mouse: clicca sullo stream per tornare.",
@@ -125,7 +130,8 @@
       "**Stream nitidi anche sulle reti difficili.** Se il video via GPU non si collega in diretta, lo vedi subito e passa alla qualità piena appena compare un percorso diretto.",
       "**Codici delle stanze salvate.** Inserire il codice breve di una stanza già salvata ora ti fa entrare, senza errori di invito.",
       "**Una via d'uscita se l'app si blocca.** Se P2Sharer non risponde, ti propone di riavviare o chiudere e salva cosa è successo, così troviamo il colpevole.",
-      "**Avviso chiaro tra versioni.** Se è aperta una versione vecchia di P2Sharer, la nuova ti chiede di chiuderla invece di chiudersi senza dire nulla."
+      "**Avviso chiaro tra versioni.** Se è aperta una versione vecchia di P2Sharer, la nuova ti chiede di chiuderla invece di chiudersi senza dire nulla.",
+      "**File enormi senza attese.** Scegli e compare subito: la verifica si fa una volta sola, con avanzamento. Oppure saltala e chi scarica riceve un avviso."
     ],
     "zh-CN": [
       "**鼠标归你掌控。** 按下 Ctrl+Shift+Q 后或打开设置时，远程控制不再抢回鼠标——点击画面即可继续控制。",
@@ -146,7 +152,8 @@
       "**复杂网络下也能清晰串流。** 当 GPU 视频无法直连时，画面会立即显示，一旦出现直连路径就会自动切回最高画质。",
       "**已保存房间的代码。** 输入已保存房间的短代码，现在会直接进入，不再出现邀请错误。",
       "**应用卡死时有了出路。** 如果 P2Sharer 停止响应，它会让你选择重启或关闭，并保存当时的情况，方便我们揪出原因。",
-      "**版本冲突时给出提示。** 如果旧版 P2Sharer 仍在运行，新版会提示你关闭它，而不是直接无声退出。"
+      "**版本冲突时给出提示。** 如果旧版 P2Sharer 仍在运行，新版会提示你关闭它，而不是直接无声退出。",
+      "**超大文件不用干等。** 选好立刻显示：校验只做一次，还有进度。也可以跳过，下载的人会收到提醒。"
     ],
     "zh-TW": [
       "**滑鼠由你掌控。** 按下 Ctrl+Shift+Q 後或開啟設定時，遠端控制不再搶回滑鼠——點擊畫面即可繼續控制。",
@@ -167,7 +174,8 @@
       "**複雜網路下也能清晰串流。** 當 GPU 視訊無法直連時，畫面會立即顯示，一旦出現直連路徑就會自動切回最高畫質。",
       "**已儲存房間的代碼。** 輸入已儲存房間的短代碼，現在會直接進入，不再出現邀請錯誤。",
       "**應用程式當掉時有了出路。** 如果 P2Sharer 停止回應，它會讓你選擇重新啟動或關閉，並儲存當時的狀況，方便我們揪出原因。",
-      "**版本衝突時給出提示。** 如果舊版 P2Sharer 仍在執行，新版會提示你關閉它，而不是直接無聲退出。"
+      "**版本衝突時給出提示。** 如果舊版 P2Sharer 仍在執行，新版會提示你關閉它，而不是直接無聲退出。",
+      "**超大檔案不用乾等。** 選好立刻顯示：驗證只做一次，還有進度。也可以略過，下載的人會收到提醒。"
     ],
     "ja": [
       "**マウスはあなたのもの。** Ctrl+Shift+Q の後や設定を開いている間、リモート操作がマウスを奪い返さなくなりました。再開は画面をクリック。",
@@ -188,7 +196,8 @@
       "**難しいネットワークでもくっきり配信。** GPU 映像が直接つながらないときもすぐに画面が表示され、直接の経路が見つかり次第、最高画質に切り替わります。",
       "**保存済みルームのコード。** 保存済みルームの短いコードを入力すると、招待エラーにならずに入室できるようになりました。",
       "**アプリが固まっても大丈夫。** P2Sharer が応答しなくなると、再起動か終了を選べるようになり、原因を突き止めるための記録も残します。",
-      "**バージョン競合をお知らせ。** 古い P2Sharer が開いたままだと、新しい版は黙って終了せず、閉じるよう案内します。"
+      "**バージョン競合をお知らせ。** 古い P2Sharer が開いたままだと、新しい版は黙って終了せず、閉じるよう案内します。",
+      "**巨大ファイルも待たせません。** 選んだらすぐ表示。検証は一度だけで進み具合も見えます。スキップもでき、その場合は受け取る人に知らせます。"
     ],
     "ko": [
       "**마우스는 당신 것.** Ctrl+Shift+Q 후나 설정이 열려 있을 때 원격 제어가 더 이상 마우스를 다시 가져가지 않아요. 화면을 클릭하면 재개됩니다.",
@@ -209,7 +218,8 @@
       "**까다로운 네트워크에서도 선명한 방송.** GPU 영상이 직접 연결되지 않아도 화면이 바로 보이고, 직접 경로가 생기면 최고 화질로 전환됩니다.",
       "**저장된 방 코드.** 이미 저장한 방의 짧은 코드를 입력하면 이제 초대 오류 없이 바로 들어갑니다.",
       "**앱이 멈춰도 빠져나올 수 있어요.** P2Sharer가 응답하지 않으면 다시 시작하거나 닫을 수 있고, 원인을 찾을 수 있도록 상황을 저장합니다.",
-      "**버전 충돌 안내.** 이전 버전의 P2Sharer가 열려 있으면 새 버전이 말없이 종료되지 않고 닫으라고 알려 줍니다."
+      "**버전 충돌 안내.** 이전 버전의 P2Sharer가 열려 있으면 새 버전이 말없이 종료되지 않고 닫으라고 알려 줍니다.",
+      "**초대형 파일도 기다림 없이.** 고르면 바로 나타나요. 검증은 한 번만, 진행률과 함께. 건너뛰면 받는 사람에게 알려 줍니다."
     ],
     "hi": [
       "**माउस आपके पास रहता है।** Ctrl+Shift+Q के बाद या सेटिंग्स खुली होने पर रिमोट कंट्रोल अब माउस वापस नहीं खींचता — फिर से चलाने के लिए स्ट्रीम पर क्लिक करें।",
@@ -230,7 +240,8 @@
       "**मुश्किल नेटवर्क पर भी साफ़ स्ट्रीम।** GPU वीडियो सीधे न जुड़े तो भी स्ट्रीम तुरंत दिखती है, और सीधा रास्ता मिलते ही पूरी क्वालिटी पर आ जाती है।",
       "**सेव किए गए रूम के कोड।** पहले से सेव किए गए रूम का छोटा कोड डालने पर अब आमंत्रण त्रुटि के बिना सीधे उसमें प्रवेश होता है।",
       "**ऐप अटके तो निकलने का रास्ता।** P2Sharer जवाब देना बंद करे तो अब वह फिर से शुरू या बंद करने का विकल्प देता है और वजह सहेज लेता है।",
-      "**वर्ज़न टकराव पर साफ़ संदेश।** पुराना P2Sharer खुला हो तो नया बिना बताए बंद होने के बजाय उसे बंद करने को कहता है।"
+      "**वर्ज़न टकराव पर साफ़ संदेश।** पुराना P2Sharer खुला हो तो नया बिना बताए बंद होने के बजाय उसे बंद करने को कहता है।",
+      "**बड़ी फ़ाइलें, बिना इंतज़ार।** चुनते ही दिखेगी: जाँच सिर्फ़ एक बार, प्रगति के साथ। चाहें तो छोड़ दें, डाउनलोड करने वाले को सूचना मिलेगी।"
     ],
     "fi": [
       "**Hiiri pysyy sinulla.** Ctrl+Shift+Q:n jälkeen tai asetusten ollessa auki etäohjaus ei enää nappaa hiirtä takaisin – jatka napsauttamalla kuvaa.",
@@ -251,7 +262,8 @@
       "**Terävät striimit hankalissakin verkoissa.** Jos GPU-video ei yhdistä suoraan, kuva näkyy heti ja vaihtuu täyteen laatuun, kun suora reitti löytyy.",
       "**Tallennettujen huoneiden koodit.** Jo tallennetun huoneen lyhyen koodin syöttäminen vie nyt sisään ilman kutsuvirhettä.",
       "**Ulospääsy, kun sovellus jumittuu.** Jos P2Sharer lakkaa vastaamasta, voit käynnistää sen uudelleen tai sulkea sen. Syy tallentuu, jotta löydämme sen.",
-      "**Selkeä ilmoitus versioristiriidasta.** Jos vanha P2Sharer on auki, uusi pyytää sulkemaan sen eikä vain sulkeudu sanomatta mitään."
+      "**Selkeä ilmoitus versioristiriidasta.** Jos vanha P2Sharer on auki, uusi pyytää sulkemaan sen eikä vain sulkeudu sanomatta mitään.",
+      "**Jättitiedostot ilman odottelua.** Valitse, ja se on heti esillä: tarkistus tehdään vain kerran edistymisen kera. Tai ohita se, niin lataaja saa huomautuksen."
     ],
     "ru": [
       "**Мышь остаётся вашей.** После Ctrl+Shift+Q или при открытых настройках удалённое управление больше не забирает мышь — щёлкните по трансляции, чтобы продолжить.",
@@ -272,7 +284,8 @@
       "**Чёткие трансляции в сложных сетях.** Если видео через видеокарту не идёт напрямую, картинка появится сразу, а полное качество вернётся с прямым путём.",
       "**Коды сохранённых комнат.** Короткий код уже сохранённой комнаты теперь открывает её без ошибки приглашения.",
       "**Выход, если приложение зависло.** Если P2Sharer не отвечает, он предложит перезапуск или закрытие и сохранит причину, чтобы мы её нашли.",
-      "**Понятное сообщение о конфликте версий.** Если открыта старая версия P2Sharer, новая попросит её закрыть, а не молча завершится."
+      "**Понятное сообщение о конфликте версий.** Если открыта старая версия P2Sharer, новая попросит её закрыть, а не молча завершится.",
+      "**Огромные файлы без ожидания.** Выбрали — и файл уже на месте: проверка всего одна, с прогрессом. Или пропустите её, и получатель увидит предупреждение."
     ]
   }
 }

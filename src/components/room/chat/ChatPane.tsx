@@ -545,8 +545,8 @@ export const ChatPane: React.FC = () => {
           key={selectedFile.id}
           file={selectedFile}
           onClose={closeFile}
-          onOffer={async (name, autoAccept) => {
-            await offerFile(selectedFile, name, autoAccept);
+          onOffer={async (name, autoAccept, hash) => {
+            await offerFile({ ...selectedFile, hash }, name, autoAccept);
             markOffered();
           }}
         />

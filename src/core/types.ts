@@ -115,6 +115,7 @@ export interface ChatMessage {
   id: string;
   sender: string;
   text: string;
+  /** `sha256` is empty when the author skipped it on a large file. */
   file?: { name: string; size: number; sha256: string; isImage: boolean };
   timestamp: number;
   logicalOrder?: number;

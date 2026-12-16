@@ -178,6 +178,15 @@ async fn read_file(
     progress(*bytes)
 }
 
+/// Binds the endpoint and reaches a relay ahead of time. Both can take seconds on first use,
+/// which otherwise lands between the author's consent and the first byte.
+#[tauri::command]
+pub async fn warm_iroh_chat_files(app: tauri::AppHandle) -> Result<(), String> {
+    let endpoint = iroh_node::endpoint(&app).await?;
+    let _ = timeout(CONNECT_TIMEOUT, endpoint.online()).await;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn offer_iroh_chat_file(
     app: tauri::AppHandle,

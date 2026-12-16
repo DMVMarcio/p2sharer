@@ -5,6 +5,7 @@ import {
   CHAT_FILE_IN_FLIGHT_CHUNKS,
   CHAT_FILE_IO_BATCH_BYTES,
   MAX_IMAGE_PREVIEW_BYTES,
+  validChatFileHash,
 } from '../core/chat/chat_file_limits.ts';
 import {
   decodeSignedFileChunk,
@@ -29,6 +30,7 @@ import {
   offerIrohFile,
   receiveIrohFile,
   validIrohFileOffer,
+  warmIrohFiles,
   type IrohFileOffer,
 } from '../core/chat/chat_file_iroh.ts';
 import {
@@ -39,6 +41,7 @@ import {
   type FileSession,
   type NativeChatFile,
 } from './chat_file_transfer_types.ts';
+import { FileTransferLog } from './file_transfer_log.ts';
 import type { ChatMessage } from '../core/types.ts';
 import type { PeerAuthenticator } from '../core/network/peer_auth.ts';
 import type { PeerTracker } from './peer_tracker.ts';
@@ -72,6 +75,11 @@ function imageMimeFromName(name: string): string {
   return 'image/bmp';
 }
 
+/** Whether the selected file is still the offered one; an offer without a hash pins only its size. */
+function matchesOffer(source: NativeChatFile, offer: NonNullable<ChatMessage['file']>): boolean {
+  return source.size === offer.size && (!offer.sha256 || source.hash === offer.sha256);
+}
+
 /** Manages consent-based chat file offers, direct TLS/WebRTC chunking, and image previews. */
 export class RoomFileTransferController {
   private fileSources = new Map<string, { file: NativeChatFile; autoAcceptUntil: number }>();
@@ -82,6 +90,7 @@ export class RoomFileTransferController {
   private pendingFileRequests = new Map<string, FileRequest>();
   private requestedImagePreviews = new Set<string>();
   private revokedFileMessages = new Set<string>();
+  private transferLog = new FileTransferLog();
   private host: RoomFileTransferHost;
 
   constructor(host: RoomFileTransferHost) {
@@ -153,8 +162,10 @@ export class RoomFileTransferController {
 
   public async offerFile(file: NativeChatFile, name: string, autoAccept: boolean): Promise<ChatMessage> {
     if (!name || name.length > 180 || /[\\/:*?"<>|\x00-\x1f]/.test(name)) throw new Error('Invalid file name');
+    if (!validChatFileHash(file.hash, file.size)) throw new Error('File hash is required');
     const checked = await invoke<NativeChatFile>('inspect_chat_file', { id: file.id });
-    if (checked.hash !== file.hash || checked.size !== file.size) throw new Error('Source file changed');
+    if (checked.size !== file.size || (file.hash && checked.hash !== file.hash)) throw new Error('Source file changed');
+    warmIrohFiles();
     const id = crypto.randomUUID();
     this.fileSources.set(id, { file, autoAcceptUntil: autoAccept ? Date.now() + 10 * 60_000 : 0 });
     try {
@@ -210,7 +221,7 @@ export class RoomFileTransferController {
     const source = await this.getFileSource(messageId);
     if (!source) throw new Error('Local image source unavailable');
     const checked = await invoke<NativeChatFile>('inspect_chat_file', { id: source.file.id });
-    if (checked.hash !== message.file.sha256 || checked.size !== message.file.size || checked.path !== source.file.path)
+    if (!matchesOffer(checked, message.file) || checked.path !== source.file.path)
       throw new Error('Source file changed or moved');
     return checked;
   }
@@ -232,6 +243,7 @@ export class RoomFileTransferController {
     ) {
       throw new Error('File author is not directly connected');
     }
+    if (this.host.peerSupportsIrohFiles(authorPeerId)) warmIrohFiles();
     const requestId = crypto.randomUUID();
     if (this.fileSessions.size >= 8) throw new Error('Too many active transfers');
     if (
@@ -253,6 +265,7 @@ export class RoomFileTransferController {
       direction: 'receive',
       timings: newFileTimings(),
     });
+    this.transferLog.begin(requestId);
     this.emitFileProgress(requestId, 'pending');
     try {
       await this.sendFilePacket(authorPeerId, { kind: 'request', requestId, messageId });
@@ -323,13 +336,10 @@ export class RoomFileTransferController {
       await this.sendFilePacket(request.peerId, { kind: 'deny', requestId, messageId: request.messageId });
       return;
     }
+    if (!request.preview) this.transferLog.begin(requestId);
     try {
       const checked = await invoke<NativeChatFile>('inspect_chat_file', { id: source.file.id });
-      if (
-        checked.hash !== message.file.sha256 ||
-        checked.size !== message.file.size ||
-        checked.path !== source.file.path
-      ) {
+      if (!matchesOffer(checked, message.file) || checked.path !== source.file.path) {
         throw new Error('Source file changed or moved');
       }
       if (this.revokedFileMessages.has(request.messageId)) throw new Error('File offer was revoked');
@@ -446,7 +456,7 @@ export class RoomFileTransferController {
   ): void {
     const session = this.fileSessions.get(requestId);
     if (!session && (!messageId || !direction || total === undefined)) return;
-    this.host.onFileProgress({
+    const progress: FileProgress = {
       requestId,
       messageId: messageId ?? session!.messageId,
       direction: direction ?? session!.direction,
@@ -461,7 +471,9 @@ export class RoomFileTransferController {
       previewOnly: session?.preview,
       nativeDirect: session ? Boolean(session.direct) : undefined,
       timings: session && !session.direct ? { ...session.timings } : undefined,
-    });
+    };
+    this.transferLog.track(progress, session);
+    this.host.onFileProgress(progress);
   }
 
   private async sendFilePacket(peerId: string, payload: Omit<FilePacket, 'signature'>): Promise<string> {
@@ -665,6 +677,7 @@ export class RoomFileTransferController {
         name: message.file.name,
         preview: Boolean(packet.preview && message.file.isImage && message.file.size <= MAX_IMAGE_PREVIEW_BYTES),
       };
+      if (!request.preview && this.host.peerSupportsIrohFiles(peerId)) warmIrohFiles();
       this.pendingFileRequests.set(packet.requestId, request);
       if (Date.now() < source.autoAcceptUntil) void this.answerFileRequest(packet.requestId, true);
       else this.host.onFileRequest(request);
@@ -812,10 +825,11 @@ export class RoomFileTransferController {
     requestId: string,
     session: FileSession,
     message: ChatMessage,
-    label: string,
+    label: 'Direct' | 'Iroh',
     run: (onProgress: (bytes: number) => void) => Promise<{ bytes: number; error: string | null }>,
   ): Promise<boolean> {
     session.direct = true;
+    session.nativeTransport = label === 'Iroh' ? 'iroh' : 'tls';
     try {
       const result = await run((bytes) => {
         if (this.fileSessions.get(requestId) !== session || bytes < session.offset || bytes > session.total) return;
@@ -846,6 +860,7 @@ export class RoomFileTransferController {
       if (session.offset !== 0) throw error;
       console.debug(`[Files] ${label} connection failed; using WebRTC:`, error);
       session.direct = false;
+      session.nativeTransport = undefined;
       return false;
     }
   }

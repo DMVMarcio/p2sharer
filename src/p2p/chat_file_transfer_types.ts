@@ -6,6 +6,7 @@ export interface NativeChatFile {
   name: string;
   path: string;
   size: number;
+  /** Empty until it is computed, or when the author skips it on a large file. */
   hash: string;
   isImage: boolean;
 }

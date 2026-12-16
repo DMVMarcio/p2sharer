@@ -120,3 +120,56 @@ test('peers advertise and remember Iroh file support through presence', () => {
     dom.cleanup();
   }
 });
+
+test('offering and accepting a file never hashes it again and prepares Iroh ahead of consent', async () => {
+  const dom = setupTestDOM();
+  try {
+    const manager = new GroupRoomManager('Sender', 'file-consent-test', '', false) as any;
+    const files = manager.fileTransfers;
+    const owner = await PeerAuthenticator.create('file-consent-test', 'sender');
+    manager.chatAuth = owner;
+    const source = {
+      id: 'source',
+      name: 'huge.iso',
+      path: 'C:\\huge.iso',
+      size: 70 * 1024 ** 3,
+      hash: '',
+      isImage: false,
+    };
+    const commands: string[] = [];
+    let inspected = source;
+    (window as any).__TAURI_INTERNALS__ = {
+      transformCallback: () => 1,
+      invoke: async (command: string) => {
+        commands.push(command);
+        if (command === 'inspect_chat_file') return inspected;
+        if (command === 'offer_iroh_chat_file') return offer;
+      },
+    };
+    let published: any;
+    manager.fileTransfers.host.publishChatMessage = async (message: any) => (published = message);
+    await assert.rejects(files.offerFile({ ...source, size: 1024 }, 'small.iso', false), /hash is required/);
+    await files.offerFile(source, 'huge.iso', false);
+    assert.equal(published.file.sha256, '');
+    assert.deepEqual(commands, ['inspect_chat_file', 'warm_iroh_chat_files', 'remember_chat_file_source']);
+
+    manager.chatHistory = [{ ...published, authorKey: owner.publicKey }];
+    manager.peerTracker.isVerified = () => true;
+    manager.fileTransfers.host.peerSupportsIrohFiles = () => true;
+    manager.fileTransfers.host.getFileBulk = () => ({ ensure: () => {} });
+    const sent: any[] = [];
+    files.sendFilePacket = async (_peer: string, packet: any) => sent.push(packet);
+    const accept = async (requestId: string) => {
+      files.pendingFileRequests.set(requestId, { requestId, messageId: published.id, peerId: 'receiver' });
+      await files.answerFileRequest(requestId, true);
+      return sent.at(-1).kind;
+    };
+    commands.length = 0;
+    assert.equal(await accept('first'), 'accept');
+    assert.deepEqual(commands, ['inspect_chat_file', 'offer_iroh_chat_file']);
+    inspected = { ...source, size: source.size + 1 };
+    assert.equal(await accept('second'), 'deny');
+  } finally {
+    dom.cleanup();
+  }
+});

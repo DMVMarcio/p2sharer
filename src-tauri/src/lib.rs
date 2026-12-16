@@ -12,8 +12,12 @@ mod media_diagnostics;
 pub mod note_files;
 #[path = "integrations/youtube_playlist.rs"]
 pub mod youtube_playlist;
+#[path = "files/chat_clipboard.rs"]
+mod chat_clipboard;
 #[path = "files/chat_files.rs"]
 pub mod chat_files;
+#[path = "files/chat_file_sources.rs"]
+mod chat_file_sources;
 #[path = "files/chat_file_direct.rs"]
 mod chat_file_direct;
 #[path = "files/chat_file_iroh.rs"]
@@ -131,7 +135,7 @@ mod virtual_network_driver;
 use audio_loopback::{start_audio_capture, stop_audio_capture};
 use logger::{clear_log_file, get_log_file_path, open_latest_log, open_log_folder, write_frontend_log};
 use note_files::{open_note_file, save_note_file, list_saved_notes, read_saved_note, save_library_note, rename_library_note, delete_library_note};
-use chat_files::{ChatFileState, pick_chat_file, inspect_chat_file, read_chat_file_chunk, read_chat_file_bytes, choose_chat_download, write_chat_download_chunk, write_chat_download_bytes, finish_chat_download, cancel_chat_download, read_chat_image_preview, remember_chat_file_source, restore_chat_file_source, reveal_chat_download};
+use chat_files::{ChatFileState, pick_chat_file, read_chat_file_chunk, read_chat_file_bytes, choose_chat_download, write_chat_download_chunk, write_chat_download_bytes, finish_chat_download, cancel_chat_download, read_chat_image_preview, reveal_chat_download};
 use pip_manager::{close_pip_window, open_pip_window, set_pip_always_on_top, set_pip_aspect_ratio};
 use process_manager::{
     list_audio_processes, setup_job_object_for_clean_child_teardown,
@@ -143,7 +147,8 @@ use screen_sources::{
 };
 
 use tauri::{Emitter, Manager};
-use chat_files::{import_chat_files, paste_chat_files, discard_chat_file, copy_chat_image};
+use chat_files::{import_chat_files, discard_chat_file};
+use chat_clipboard::{paste_chat_files, copy_chat_image};
 
 #[tauri::command]
 async fn prepare_app_update(app: tauri::AppHandle, window: tauri::Window, network: tauri::State<'_, virtual_network::VirtualNetworkState>, browser: tauri::State<'_, shared_browser::BrowserState>) -> Result<(), String> {
@@ -170,7 +175,7 @@ fn shutdown_native_subsystems() {
     gamepad::shutdown_gamepads();
     let _ = stop_native_screen_capture();
     let _ = stop_audio_capture();
-    chat_files::sweep_chat_clipboard();
+    chat_clipboard::sweep_chat_clipboard();
 }
 
 #[tauri::command]
@@ -199,7 +204,7 @@ fn exit_application(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     if invitation_routing::forward_startup_invitation() { return; }
     app_data_migration::migrate_legacy_data().expect("Could not migrate previous application data; close older P2Sharer instances and retry");
-    chat_files::sweep_chat_clipboard();
+    chat_clipboard::sweep_chat_clipboard();
     // Bind process to Windows Job Object to guarantee atomic child teardown on exit.
     setup_job_object_for_clean_child_teardown();
 
@@ -435,12 +440,15 @@ pub fn run() {
             import_chat_files,
             paste_chat_files,
             discard_chat_file,
-            inspect_chat_file,
+            chat_file_sources::inspect_chat_file,
+            chat_file_sources::hash_chat_file,
+            chat_file_sources::cancel_chat_file_hash,
             read_chat_file_chunk,
             read_chat_file_bytes,
             chat_file_direct::offer_direct_chat_file,
             chat_file_direct::receive_direct_chat_file,
             chat_file_direct::cancel_direct_chat_file,
+            chat_file_iroh::warm_iroh_chat_files,
             chat_file_iroh::offer_iroh_chat_file,
             chat_file_iroh::receive_iroh_chat_file,
             chat_file_iroh::cancel_iroh_chat_file,
@@ -451,8 +459,8 @@ pub fn run() {
             cancel_chat_download,
             read_chat_image_preview,
             reveal_chat_download,
-            remember_chat_file_source,
-            restore_chat_file_source,
+            chat_file_sources::remember_chat_file_source,
+            chat_file_sources::restore_chat_file_source,
             copy_chat_image
             ];
             handler(invoke)

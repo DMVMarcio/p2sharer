@@ -1,18 +1,21 @@
 import type { NativeChatFile } from '../p2p/chat_file_transfer_types.ts';
+import { validChatFileHash } from '../core/chat/chat_file_limits.ts';
 import { blobToDataUrl } from '../core/ui/image_clipboard.ts';
 
+/** Matches the native inline limit: larger files are hashed by `hashBrowserFile` with progress. */
+const INLINE_HASH_BYTES = 16 * 1024 * 1024;
 export const WEB_FILE_LIMIT = Number.MAX_SAFE_INTEGER;
 
 export function createSha256() {
   const K = new Uint32Array([
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98,
+    0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
+    0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8,
+    0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819,
+    0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a,
+    0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+    0xc67178f2,
   ]);
   let h0 = 0x6a09e667;
   let h1 = 0xbb67ae85;
@@ -118,7 +121,7 @@ export function createSha256() {
       buffer[63] = lowBits & 0xff;
       processBlock(buffer, 0);
       const out = [h0, h1, h2, h3, h4, h5, h6, h7];
-      return out.map(x => x.toString(16).padStart(8, '0')).join('');
+      return out.map((x) => x.toString(16).padStart(8, '0')).join('');
     },
   };
 }
@@ -126,14 +129,14 @@ export function createSha256() {
 export async function computeBlobSha256(
   blob: Blob,
   signal?: AbortSignal,
-  onProgress?: (bytes: number) => void
+  onProgress?: (bytes: number) => void,
 ): Promise<string> {
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   if (blob.size <= 32 * 1024 * 1024) {
     const buffer = await blob.arrayBuffer();
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const digest = await crypto.subtle.digest('SHA-256', buffer);
-    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
   }
   const hasher = createSha256();
   const chunkSize = 4 * 1024 * 1024;
@@ -146,7 +149,7 @@ export async function computeBlobSha256(
     offset += buf.length;
     onProgress?.(offset);
     if (offset % (16 * 1024 * 1024) === 0) {
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
   return hasher.digestHex();
@@ -157,7 +160,8 @@ interface BrowserDownloadEntry {
   size: number;
   hash: string;
   offset: number;
-  hasher: ReturnType<typeof createSha256>;
+  /** Absent when the author skipped the hash of a large file. */
+  hasher?: ReturnType<typeof createSha256>;
   writable?: {
     write(param: { type: 'write'; position: number; data: Uint8Array } | Uint8Array): Promise<void>;
     close(): Promise<void>;
@@ -171,7 +175,7 @@ const downloads = new Map<string, BrowserDownloadEntry>();
 const remembered = new Map<string, NativeChatFile>();
 
 export function pickBrowserFiles(accept = '', multiple = true): Promise<File[]> {
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = accept;
@@ -184,7 +188,7 @@ export function pickBrowserFiles(accept = '', multiple = true): Promise<File[]> 
 }
 
 export function pickBrowserFile(accept = ''): Promise<File | null> {
-  return pickBrowserFiles(accept, false).then(files => files[0] ?? null);
+  return pickBrowserFiles(accept, false).then((files) => files[0] ?? null);
 }
 
 export function downloadBlob(blob: Blob, name: string): void {
@@ -200,7 +204,7 @@ export async function registerBrowserFile(blob: Blob, name: string, signal?: Abo
   if (!blob || !(blob instanceof Blob)) throw new Error('Invalid file');
   if (sources.size >= 128) throw new Error('web.fileLimit');
   const id = crypto.randomUUID();
-  const hash = await computeBlobSha256(blob, signal);
+  const hash = blob.size <= INLINE_HASH_BYTES ? await computeBlobSha256(blob, signal) : '';
   const file: NativeChatFile = {
     id,
     path: id,
@@ -213,10 +217,21 @@ export async function registerBrowserFile(blob: Blob, name: string, signal?: Abo
   return file;
 }
 
+export async function hashBrowserFile(
+  id: string,
+  signal?: AbortSignal,
+  onProgress?: (bytes: number) => void,
+): Promise<string> {
+  const source = sources.get(id);
+  if (!source) throw new Error('Source unavailable');
+  if (!source.file.hash) source.file.hash = await computeBlobSha256(source.blob, signal, onProgress);
+  return source.file.hash;
+}
+
 export async function browserFileCommand(
   command: string,
   args: Record<string, any>,
-  options?: { headers?: Record<string, string> }
+  options?: { headers?: Record<string, string> },
 ): Promise<unknown> {
   const source = sources.get(args.id);
   switch (command) {
@@ -261,10 +276,12 @@ export async function browserFileCommand(
       return (await blobToDataUrl(source.blob)).split(',')[1];
     case 'choose_chat_download': {
       if (!Number.isSafeInteger(args.size) || args.size < 0) throw new Error('Invalid download size');
+      if (!validChatFileHash(args.hash, args.size)) throw new Error('Invalid file metadata');
       if (downloads.size >= 8) throw new Error('Too many active transfers');
 
       let writable: BrowserDownloadEntry['writable'];
-      const picker = typeof window !== 'undefined' ? (window as any).showSaveFilePicker : (globalThis as any).showSaveFilePicker;
+      const picker =
+        typeof window !== 'undefined' ? (window as any).showSaveFilePicker : (globalThis as any).showSaveFilePicker;
       if (typeof picker === 'function') {
         try {
           const handle = await picker({ suggestedName: args.name });
@@ -274,7 +291,7 @@ export async function browserFileCommand(
         }
       }
 
-      const hasher = createSha256();
+      const hasher = args.hash ? createSha256() : undefined;
       downloads.set(args.id, {
         name: args.name,
         size: args.size,
@@ -294,7 +311,7 @@ export async function browserFileCommand(
       const entry = downloads.get(id ?? '');
       const bytes = binary
         ? new Uint8Array(args as unknown as ArrayLike<number>)
-        : Uint8Array.from(atob(args.data), c => c.charCodeAt(0));
+        : Uint8Array.from(atob(args.data), (c) => c.charCodeAt(0));
       if (!entry || offset !== entry.offset || bytes.length > entry.size - offset) {
         throw new Error('Invalid download offset');
       }
@@ -303,7 +320,7 @@ export async function browserFileCommand(
       } else if (entry.chunks) {
         entry.chunks.push(bytes.slice());
       }
-      entry.hasher.update(bytes);
+      entry.hasher?.update(bytes);
       entry.offset += bytes.length;
       return entry.offset;
     }
@@ -314,8 +331,7 @@ export async function browserFileCommand(
         if (entry.writable) {
           await entry.writable.close();
         }
-        const digest = entry.hasher.digestHex();
-        if (digest !== entry.hash) throw new Error('File hash mismatch');
+        if (entry.hasher && entry.hasher.digestHex() !== entry.hash) throw new Error('File hash mismatch');
         if (!entry.writable && entry.chunks) {
           const blob = new Blob(entry.chunks as BlobPart[]);
           downloadBlob(blob, entry.name);

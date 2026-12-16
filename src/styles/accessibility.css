@@ -99,7 +99,6 @@
 :root[data-reduced-motion='true'] .app-select-option,
 :root[data-reduced-motion='true'] .context-menu button,
 :root[data-reduced-motion='true'] .context-menu-row,
-:root[data-reduced-motion='true'] .chat-file-download-menu button,
 :root[data-reduced-motion='true'] .profile-upload-overlay,
 :root[data-reduced-motion='true'] .collapsible-region {
   transition: none !important;

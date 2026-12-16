@@ -42,6 +42,11 @@ export function irohFileSignature(offer: IrohFileOffer): unknown {
   return ['iroh', offer.endpointId, offer.relayUrl, offer.addresses, offer.token];
 }
 
+/** Starts the endpoint before it is needed, so consent is not followed by its setup time. */
+export function warmIrohFiles(): void {
+  if (isNative()) void invoke('warm_iroh_chat_files').catch(() => {});
+}
+
 export function offerIrohFile(id: string, sourceId: string, size: number): Promise<IrohFileOffer> {
   return invoke('offer_iroh_chat_file', { id, sourceId, size });
 }
