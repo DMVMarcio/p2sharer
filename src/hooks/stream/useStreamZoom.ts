@@ -346,7 +346,8 @@ export function useStreamZoom(
   );
 
   return {
-    zoom,
+    // A card in the tray shows no zoom and must stay clickable; its level returns with the focus.
+    zoom: enabled ? zoom : 1.0,
     pan,
     isDragging,
     didDragRef,
