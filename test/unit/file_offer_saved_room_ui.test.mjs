@@ -8,7 +8,9 @@ import React, { act } from 'react';
 import { selfId } from '@trystero-p2p/core';
 
 const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
-for (const key of ['window', 'document', 'HTMLElement', 'Element', 'localStorage']) globalThis[key] = dom.window[key];
+for (const key of ['window', 'document', 'HTMLElement', 'Element', 'Node', 'localStorage'])
+  globalThis[key] = dom.window[key];
+globalThis.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = () => ({ matches: false });
 globalThis.requestAnimationFrame =

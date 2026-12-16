@@ -11,42 +11,8 @@
 
 .voice-control-split {
   display: inline-flex;
-  align-items: stretch;
+  align-items: center;
   flex-shrink: 0;
-}
-
-.voice-control-split .voice-split-main {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-  gap: 5px;
-}
-
-.voice-control-split .voice-split-chevron {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  border-left: 0;
-  padding: 6px 6px;
-  min-width: 24px;
-}
-
-.voice-control-split .voice-split-chevron.active {
-  background: var(--bg-selected);
-  color: var(--text-primary);
-}
-
-.voice-control-split .voice-split-main.is-speaking {
-  border-color: var(--success-border);
-  background: var(--success-bg);
-  color: var(--success-text);
-}
-
-.voice-control-split .voice-split-main.is-muted,
-.voice-control-split .voice-split-main.is-deafened {
-  box-shadow: none;
-}
-
-.voice-disconnect-btn {
-  padding: 6px 9px;
 }
 
 .voice-count-badge {
@@ -77,7 +43,7 @@
   background: var(--bg-card);
   color: var(--text-primary);
   box-shadow: var(--shadow-lg);
-  transform-origin: top right;
+  transform-origin: bottom center;
   animation: dropdownEnter var(--dropdown-enter-duration) cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 

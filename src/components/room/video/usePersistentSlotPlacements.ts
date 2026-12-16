@@ -29,11 +29,13 @@ export function usePersistentSlotPlacements(options: {
     const next: Record<string, PersistentSlotPlacement> = {};
     for (const key of keys) {
       const slot = slotsRef.current.get(resolveSlotKey(key));
-      if (!slot || slot.closest('[inert]')) continue;
+      if (!slot) continue;
       const rect = slot.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
       const viewport = slot.closest<HTMLElement>(VIEWPORT_SELECTOR);
       const bounds = viewport?.getBoundingClientRect() || rootRect;
+      // A collapsing tray is already inert; its cards stay until the closing motion has hidden them.
+      if (slot.closest('[inert]') && bounds.height < 4) continue;
       const clipTop = Math.max(0, bounds.top - rect.top);
       const clipRight = Math.max(0, rect.right - bounds.right);
       const clipBottom = Math.max(0, rect.bottom - bounds.bottom);

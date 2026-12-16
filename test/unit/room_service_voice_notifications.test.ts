@@ -41,4 +41,16 @@ describe('Room service voice notifications', () => {
       unsubscribe();
     }
   });
+  it('keeps the microphone muted outside a room, on join and when changing rooms', () => {
+    const { voice } = RoomService.getInstance();
+    assert.equal(voice.voiceMicMuted, true);
+    voiceManager.enterRoomMuted();
+    voiceManager.toggleMicMute();
+    assert.equal(voice.voiceMicMuted, false);
+    voice.muteForRoomChange();
+    assert.equal(voice.voiceMicMuted, true);
+    voiceManager.toggleMicMute();
+    voice.leaveVoice();
+    assert.equal(voice.voiceMicMuted, true);
+  });
 });

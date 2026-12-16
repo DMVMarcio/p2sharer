@@ -952,15 +952,10 @@
   text-align: center;
 }
 .chat-transfer-menu {
-  position: absolute;
-  z-index: 80;
-  bottom: calc(100% + 11px);
-  left: 50%;
   width: min(290px, calc(100vw - 36px));
   max-height: min(300px, 45vh);
   padding: 10px;
   overflow-y: auto;
-  transform: translateX(-50%);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   background: var(--bg-card);
@@ -1086,10 +1081,6 @@
   pointer-events: none;
 }
 .chat-filter-menu {
-  position: absolute;
-  z-index: 80;
-  bottom: calc(100% + 11px);
-  left: 0;
   width: min(230px, calc(100vw - 36px));
   padding: 10px;
   border: 1px solid var(--border-default);
@@ -1851,11 +1842,6 @@
 }
 
 .emoji-picker {
-  position: absolute;
-  z-index: 50;
-  left: 10px;
-  right: 10px;
-  bottom: calc(100% + 6px);
   height: min(370px, 55vh);
   display: flex;
   flex-direction: column;
@@ -1868,14 +1854,12 @@
   box-shadow: var(--shadow-lg);
 }
 
-.emoji-picker-popover {
+.anchored-popover {
   position: fixed;
   z-index: 1000;
 }
-.emoji-picker-popover .emoji-picker {
-  position: static;
-  width: 100%;
-  height: min(370px, 55vh);
+.emoji-picker-popover {
+  width: min(340px, calc(100vw - 16px));
 }
 
 .emoji-picker-header {

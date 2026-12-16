@@ -7,6 +7,7 @@ import { AppIcon } from '../../common/AppIcon';
 import { isTauri } from '@tauri-apps/api/core';
 import { useRoom } from '../../../hooks/useRoom';
 import { showToast } from '../../../hooks/useToast';
+import { AnchoredPopover } from '../../common/overlays/AnchoredPopover';
 import { Tooltip } from '../../common/overlays/Tooltip';
 import { TooltipButton } from '../../common/overlays/TooltipButton';
 import { formatFileSize } from '../../../core/file_size';
@@ -112,6 +113,7 @@ export function ChatTransferCenter() {
   const presence = useDropdownPresence(open);
   const speedUnit = useSyncExternalStore(subscribeTransferSpeedUnit, getTransferSpeedUnit);
   const root = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const all = Object.values(fileProgress);
   const visible = all
     .filter((item) => item.direction === presence.value)
@@ -119,7 +121,9 @@ export function ChatTransferCenter() {
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(null);
+      const target = event.target as Element;
+      if (root.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setOpen(null);
     };
     const closeEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(null);
@@ -153,89 +157,91 @@ export function ChatTransferCenter() {
         );
       })}
       {presence.value && (
-        <div
-          key={presence.value}
-          className={`chat-transfer-menu ${presence.closing ? 'dropdown-closing' : ''}`}
-          inert={presence.closing}
-          aria-hidden={presence.closing}
-          role="dialog"
-          aria-label={presence.value === 'send' ? t('message.6c67c66d4c9c') : t('message.4e9e0fbfcfb3')}
-        >
-          <strong className="chat-transfer-title">
-            {presence.value === 'send' ? t('message.0b1ee3b4ecdd') : t('common.downloads')}
-          </strong>
-          {visible.length === 0 ? (
-            <p className="chat-transfer-empty">{t('message.eec6ee5a72d8')}</p>
-          ) : (
-            <div className="chat-transfer-list">
-              {visible.map((transfer) => (
-                <div className="chat-transfer-item" key={transfer.requestId}>
-                  <span className="chat-transfer-file-icon" aria-hidden="true">
-                    {transfer.isImage || transfer.previewOnly ? <ImageIcon size={18} /> : <File size={18} />}
-                  </span>
-                  <div className="chat-transfer-item-copy">
-                    <strong>
-                      {transfer.fileName ?? t('message.ba8a452f2f83')}
-                      {transfer.previewOnly ? t('message.169a3563ed9b') : ''}
-                    </strong>
-                    <div className="chat-transfer-peer-row">
-                      <span className="chat-transfer-peer-name">
-                        {presence.value === 'send' ? t('message.237b14cbb480') : t('message.e2eca64bd73c')}{' '}
-                        {transfer.peerName ?? t('message.1e97ddf60a0f')}
-                      </span>
-                      <TransferDetailsHint transfer={transfer} unit={speedUnit} />
+        <AnchoredPopover anchor={root.current} placement="top-end" popoverRef={popoverRef}>
+          <div
+            key={presence.value}
+            className={`chat-transfer-menu ${presence.closing ? 'dropdown-closing' : ''}`}
+            inert={presence.closing}
+            aria-hidden={presence.closing}
+            role="dialog"
+            aria-label={presence.value === 'send' ? t('message.6c67c66d4c9c') : t('message.4e9e0fbfcfb3')}
+          >
+            <strong className="chat-transfer-title">
+              {presence.value === 'send' ? t('message.0b1ee3b4ecdd') : t('common.downloads')}
+            </strong>
+            {visible.length === 0 ? (
+              <p className="chat-transfer-empty">{t('message.eec6ee5a72d8')}</p>
+            ) : (
+              <div className="chat-transfer-list">
+                {visible.map((transfer) => (
+                  <div className="chat-transfer-item" key={transfer.requestId}>
+                    <span className="chat-transfer-file-icon" aria-hidden="true">
+                      {transfer.isImage || transfer.previewOnly ? <ImageIcon size={18} /> : <File size={18} />}
+                    </span>
+                    <div className="chat-transfer-item-copy">
+                      <strong>
+                        {transfer.fileName ?? t('message.ba8a452f2f83')}
+                        {transfer.previewOnly ? t('message.169a3563ed9b') : ''}
+                      </strong>
+                      <div className="chat-transfer-peer-row">
+                        <span className="chat-transfer-peer-name">
+                          {presence.value === 'send' ? t('message.237b14cbb480') : t('message.e2eca64bd73c')}{' '}
+                          {transfer.peerName ?? t('message.1e97ddf60a0f')}
+                        </span>
+                        <TransferDetailsHint transfer={transfer} unit={speedUnit} />
+                      </div>
+                      <small>
+                        {statusText(transfer)}
+                        {transfer.status === 'active' ? (
+                          <>
+                            {' '}
+                            ·{' '}
+                            <span className="chat-transfer-speed">
+                              {formatTransferSpeed(transfer.bytesPerSecond ?? 0, speedUnit)}
+                            </span>
+                          </>
+                        ) : null}
+                      </small>
                     </div>
-                    <small>
-                      {statusText(transfer)}
-                      {transfer.status === 'active' ? (
-                        <>
-                          {' '}
-                          ·{' '}
-                          <span className="chat-transfer-speed">
-                            {formatTransferSpeed(transfer.bytesPerSecond ?? 0, speedUnit)}
-                          </span>
-                        </>
-                      ) : null}
-                    </small>
-                  </div>
-                  {isTauri() &&
-                    transfer.status === 'complete' &&
-                    transfer.direction === 'receive' &&
-                    transfer.saved && (
-                      <TooltipButton
-                        tooltip={t('message.effbe5e6d9fb')}
-                        aria-label={t('message.9392dee15ee6')}
-                        onClick={() =>
-                          void revealSavedFile(transfer.messageId, transfer.requestId).catch(() =>
-                            showToast(t('message.bf86d73f16f0')),
-                          )
-                        }
+                    {isTauri() &&
+                      transfer.status === 'complete' &&
+                      transfer.direction === 'receive' &&
+                      transfer.saved && (
+                        <TooltipButton
+                          tooltip={t('message.effbe5e6d9fb')}
+                          aria-label={t('message.9392dee15ee6')}
+                          onClick={() =>
+                            void revealSavedFile(transfer.messageId, transfer.requestId).catch(() =>
+                              showToast(t('message.bf86d73f16f0')),
+                            )
+                          }
+                        >
+                          <FolderSearch size={15} />
+                        </TooltipButton>
+                      )}
+                    {transfer.status === 'pending' || transfer.status === 'active' ? (
+                      <button
+                        type="button"
+                        aria-label={t('message.01427c7bb274')}
+                        onClick={() => void cancelFileTransfer(transfer.requestId)}
                       >
-                        <FolderSearch size={15} />
-                      </TooltipButton>
+                        <Square size={13} fill="currentColor" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={t('message.fc1dca8fdd97')}
+                        onClick={() => dismissFileProgress(transfer.requestId)}
+                      >
+                        <X size={14} />
+                      </button>
                     )}
-                  {transfer.status === 'pending' || transfer.status === 'active' ? (
-                    <button
-                      type="button"
-                      aria-label={t('message.01427c7bb274')}
-                      onClick={() => void cancelFileTransfer(transfer.requestId)}
-                    >
-                      <Square size={13} fill="currentColor" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={t('message.fc1dca8fdd97')}
-                      onClick={() => dismissFileProgress(transfer.requestId)}
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </AnchoredPopover>
       )}
     </div>
   );

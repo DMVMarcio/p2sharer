@@ -40,7 +40,7 @@ function sameVoicePeers(a: Record<string, VoicePeerState>, b: Record<string, Voi
  */
 export class RoomVoiceControls {
   public inVoice = false;
-  public voiceMicMuted = false;
+  public voiceMicMuted = true;
   public voiceDeafened = false;
   public isLocalSpeaking = false;
   public voiceInputLevelDb = -100;
@@ -134,7 +134,9 @@ export class RoomVoiceControls {
       try {
         const res = await voiceManager.activateMicAndUnmute();
         if (this.host.roomManager !== manager) {
-          voiceManager.leaveVoice();
+          // The room changed while the microphone was opening: the new room starts muted.
+          if (this.host.roomManager) voiceManager.enterRoomMuted();
+          else voiceManager.leaveVoice();
           return;
         }
         if (res.autoUndeafened) {
@@ -235,6 +237,14 @@ export class RoomVoiceControls {
   public getPeerVoiceVolume(peerId: string, publicKey?: string, username?: string): UserVoiceVolumePreference {
     const peer = this.host.peers.find((p) => p.id === peerId);
     return voiceManager.getRemotePeerVolume(peerId, publicKey ?? peer?.publicKey, username ?? peer?.username);
+  }
+
+  /** Closes the microphone as soon as another room is being joined, before its connection is ready. */
+  public muteForRoomChange(): void {
+    if (!voiceManager.inVoice || voiceManager.micMuted) return;
+    const { micMuted, deafened } = voiceManager.toggleMicMute();
+    this.host.roomManager?.setLocalVoiceState({ inVoice: true, muted: micMuted, deafened });
+    this.syncVoiceSnapshot();
   }
 
   /** Enters a newly joined room with the microphone muted. */

@@ -222,7 +222,17 @@
   width: 100%;
   height: 100%;
   border-radius: var(--radius-md);
+}
+
+/* Slots are measured to place the real card, so only cards may be transformed. */
+.spotlight-featured-area > .participant-card {
   animation: spotlightFeaturedEnter 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Cards travelling between grid and focus may leave their containers. */
+.is-layout-moving .spotlight-tray-strip,
+.is-layout-moving .spotlight-featured-area {
+  overflow: visible;
 }
 
 /* Dynamic Peer Entry & Grid Transition Animation (Subtle & Contained) */
@@ -249,17 +259,6 @@
   }
 }
 
-@keyframes viewModeEnter {
-  0% {
-    opacity: 0;
-    transform: scale(0.975);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @keyframes spotlightFeaturedEnter {
   0% {
     opacity: 0;
@@ -272,50 +271,29 @@
 }
 
 .spotlight-tray-container {
+  --tray-motion: 0.46s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   align-self: center;
-  margin: 10px 0 72px;
+  /* With the stage gap, leaves the same 12px above the tray as between it and the room dock. */
+  margin: 4px 0 72px;
   width: auto;
   max-width: min(680px, calc(100% - 32px));
   display: flex;
   flex-direction: column;
-  gap: 6px;
   background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);
   backdrop-filter: blur(14px);
   border: 1px solid var(--border-default);
   border-radius: calc(var(--radius-lg) * 1.15);
-  padding: 8px 14px 12px;
   box-shadow: var(--shadow-lg);
-  transition:
-    padding var(--transition-normal),
-    gap var(--transition-normal),
-    background-color var(--transition-normal),
-    border-color var(--transition-normal);
   flex-shrink: 0;
 }
 
-.spotlight-tray-container.collapsed {
-  padding: 6px 14px;
-  gap: 0;
-}
-
-.spotlight-tray-header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  height: 18px;
-}
-
-.spotlight-tray-container.collapsed .spotlight-tray-header {
-  justify-content: center;
-}
-
 .btn-toggle-spotlight-tray {
-  width: 24px;
-  height: 24px;
+  width: 100%;
+  min-width: 72px;
+  height: 26px;
   flex: none;
-  border-radius: var(--radius-full);
+  border-radius: calc(var(--radius-lg) * 1.15 - 1px);
   background-color: transparent;
   border: 0;
   display: flex;
@@ -323,8 +301,9 @@
   justify-content: center;
   cursor: pointer;
   color: var(--text-muted);
-  transition: all var(--transition-fast);
-  outline: none;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .btn-toggle-spotlight-tray:hover {
@@ -332,12 +311,17 @@
   color: var(--text-primary);
 }
 
+.btn-toggle-spotlight-tray:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
 .spotlight-tray-container.collapsed .btn-toggle-spotlight-tray svg {
   transform: rotate(180deg);
 }
 
 .btn-toggle-spotlight-tray svg {
-  transition: transform var(--transition-normal);
+  transition: transform var(--tray-motion);
 }
 
 .spotlight-tray-strip {
@@ -346,18 +330,22 @@
   height: calc(var(--spotlight-tray-height, 110px) - 8px);
   overflow-x: auto;
   align-items: center;
+  margin: 4px 14px 12px;
   padding: 2px;
   min-height: 0;
   opacity: 1;
   visibility: visible;
   transition:
-    height var(--transition-normal),
-    opacity var(--transition-normal),
-    visibility var(--transition-normal);
+    height var(--tray-motion),
+    margin var(--tray-motion),
+    padding var(--tray-motion),
+    opacity var(--tray-motion),
+    visibility var(--tray-motion);
 }
 
 .spotlight-tray-container.collapsed .spotlight-tray-strip {
   height: 0;
+  margin-block: 0;
   padding: 0;
   overflow: hidden;
   opacity: 0;
@@ -1471,6 +1459,8 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   position: relative;
   bottom: auto;
   right: auto;
+  /* The button is 12px wider than its slider column. */
+  margin-right: 12px;
 }
 
 .stream-controls-group .btn-stream-volume {

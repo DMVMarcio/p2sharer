@@ -3,6 +3,7 @@ import { AppIcon } from '../../common/AppIcon';
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
 import { useDropdownPresence } from '../../../hooks/presence/useDropdownPresence';
+import { AnchoredPopover } from '../../common/overlays/AnchoredPopover';
 import { Tooltip } from '../../common/overlays/Tooltip';
 import {
   countHiddenChatCategories,
@@ -29,12 +30,14 @@ export const ChatFilterMenu: React.FC<ChatFilterMenuProps> = ({ filters }) => {
   const [open, setOpen] = useState(false);
   const presence = useDropdownPresence(open ? true : null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const hiddenCount = countHiddenChatCategories(filters);
 
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
@@ -63,35 +66,37 @@ export const ChatFilterMenu: React.FC<ChatFilterMenuProps> = ({ filters }) => {
         </button>
       </Tooltip>
       {presence.value && (
-        <div
-          className={`chat-filter-menu ${presence.closing ? 'dropdown-closing' : ''}`}
-          inert={presence.closing || undefined}
-          aria-hidden={presence.closing}
-          role="dialog"
-          aria-label={t('chat.filter.label')}
-        >
-          <div className="chat-filter-header">
-            <strong className="chat-filter-title">{t('chat.filter.label')}</strong>
-            {hiddenCount > 0 && (
-              <button type="button" className="chat-filter-reset" onClick={() => resetChatFilters()}>
-                {t('chat.filter.showAll')}
-              </button>
-            )}
+        <AnchoredPopover anchor={rootRef.current} placement="top-end" popoverRef={popoverRef}>
+          <div
+            className={`chat-filter-menu ${presence.closing ? 'dropdown-closing' : ''}`}
+            inert={presence.closing || undefined}
+            aria-hidden={presence.closing}
+            role="dialog"
+            aria-label={t('chat.filter.label')}
+          >
+            <div className="chat-filter-header">
+              <strong className="chat-filter-title">{t('chat.filter.label')}</strong>
+              {hiddenCount > 0 && (
+                <button type="button" className="chat-filter-reset" onClick={() => resetChatFilters()}>
+                  {t('chat.filter.showAll')}
+                </button>
+              )}
+            </div>
+            <div className="chat-filter-options">
+              {FILTER_OPTIONS.map((option) => (
+                <label key={option.key} className="chat-filter-option">
+                  <input
+                    autoComplete="off"
+                    type="checkbox"
+                    checked={filters[option.key]}
+                    onChange={(event) => setChatFilter(option.key, event.target.checked)}
+                  />
+                  <span>{t(option.labelKey)}</span>
+                </label>
+              ))}
+            </div>
           </div>
-          <div className="chat-filter-options">
-            {FILTER_OPTIONS.map((option) => (
-              <label key={option.key} className="chat-filter-option">
-                <input
-                  autoComplete="off"
-                  type="checkbox"
-                  checked={filters[option.key]}
-                  onChange={(event) => setChatFilter(option.key, event.target.checked)}
-                />
-                <span>{t(option.labelKey)}</span>
-              </label>
-            ))}
-          </div>
-        </div>
+        </AnchoredPopover>
       )}
     </div>
   );

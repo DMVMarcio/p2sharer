@@ -6,7 +6,6 @@ import { useLocale } from '../../../hooks/useLocale';
 import React, { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useDropdownPresence } from '../../../hooks/presence/useDropdownPresence';
 import { useRoom } from '../../../hooks/useRoom';
-import { EmojiPicker } from '../../common/emoji/EmojiPicker';
 import { EmojiPickerPopover } from '../../common/emoji/EmojiPickerPopover';
 import { EmojiComposerInput, type EmojiComposerHandle } from '../../common/emoji/EmojiComposerInput';
 import { getEmojiPack, subscribeEmojiPack } from '../../../core/emoji/emoji_preferences';
@@ -86,6 +85,7 @@ export const ChatPane: React.FC = () => {
   const editEmojiButtonRef = useRef<HTMLButtonElement>(null);
   const messageRefs = useRef(new Map<string, HTMLDivElement>());
   const composerRef = useRef<HTMLDivElement>(null);
+  const composeEmojiButtonRef = useRef<HTMLButtonElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const { selectedFile, dragging, close: closeFile, markOffered, pickFile } = useChatFileInput(paneRef);
   useEmojiSelectionHighlight(paneRef);
@@ -450,7 +450,6 @@ export const ChatPane: React.FC = () => {
             onSelect={handleMentionSelect}
           />
         )}
-        {composePicker.value && <EmojiPicker pack={emojiPack} onSelect={insertEmoji} closing={composePicker.closing} />}
         {replyMessage && (
           <div className="chat-composer-reply">
             <Reply size={15} />
@@ -488,6 +487,7 @@ export const ChatPane: React.FC = () => {
           <div className="chat-input-actions">
             <div className="chat-input-actions-left">
               <button
+                ref={composeEmojiButtonRef}
                 type="button"
                 className={`btn-chat-emoji ${pickerTarget === 'compose' ? 'active' : ''}`}
                 aria-label={t('message.393abe74ad54')}
@@ -512,6 +512,14 @@ export const ChatPane: React.FC = () => {
           </div>
         </form>
       </div>
+      {composePicker.value && (
+        <EmojiPickerPopover
+          anchor={composeEmojiButtonRef.current}
+          pack={emojiPack}
+          onSelect={insertEmoji}
+          closing={composePicker.closing}
+        />
+      )}
       {editPicker.value && (
         <EmojiPickerPopover
           anchor={editEmojiButtonRef.current}

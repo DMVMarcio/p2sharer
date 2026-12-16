@@ -19,6 +19,10 @@ clears and removes the auxiliary element without stopping shared remote tracks.
 - `RoomSidebar` floats over the stage by default or docks beside it (`StateStore.isChatDocked`, persisted as `p2sharer_chat_docked`). Both modes resize through `usePanelSize`/`PanelResizeHandle`. Joining a room opens the chat only when it is docked on a desktop layout. Mobile always uses the full-area panel, closed from its own header because it covers the chat button.
 - The spotlight tray stays in the layout flow, so it never covers the featured card or its controls.
 - `stream-top-hud` keeps the broadcaster identity (platform, own badge, voice state, source) visible on cards. Only the stats and controls hide until hover, focus or pin. The quality badge tooltip shows the encoder and decoder.
+- Popups opened from a clipping panel use `AnchoredPopover` / `useAnchoredPosition`, which portal and place them. Never position a menu absolutely inside `RoomSidebar`. Dock menus open above their icon (`placement: 'top-center'` for context menus). The emoji picker opens beside the chat panel and falls back to its button.
+- `useChatOutsideDismiss` minimizes the floating chat on a press in the stage or header and prevents that click from focusing a card. The dock, portaled menus and dialogs keep it open; docked and collapsed chats ignore it.
+- `RoomLayoutMotion` moves cards between their previous and next positions when the grid/focus layout or featured card changes. Elements registered as card slots must never be transformed: `usePersistentSlotPlacements` measures them, and an entry scale makes the real card keep a wrong size until the next measurement.
+- The microphone state is muted outside a room as well as on join, and a microphone that finishes opening after a room change is discarded.
 - `AppIcon` draws the bundled Andrsrxn glyphs in `custom_icons.ts` (MIT) and maps the remaining names to Lucide. Icons are bundled: do not add an icon runtime that fetches glyphs from a network service.
 
 ## Overview

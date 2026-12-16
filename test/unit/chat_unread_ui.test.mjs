@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 import React, { act } from 'react';
 
 const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
-for (const key of ['window', 'document', 'HTMLElement', 'localStorage']) globalThis[key] = dom.window[key];
+for (const key of ['window', 'document', 'HTMLElement', 'Element', 'localStorage']) globalThis[key] = dom.window[key];
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver = class {
   observe() {}
@@ -112,4 +112,35 @@ test('the chat can be docked beside the stage, resized and closed from its own h
       state.isChatDocked = false;
     }),
   );
+});
+
+test('a click in the room minimizes the floating chat, while room controls and dialogs keep it open', async () => {
+  const press = async (target) =>
+    act(async () => target.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, button: 0 })));
+  const dialog = document.body.appendChild(document.createElement('div'));
+  const dock = document.querySelector('.stream-area').appendChild(document.createElement('div'));
+  dock.className = 'room-dock-shell';
+  await act(async () =>
+    stateStore.set((state) => {
+      state.isChatDocked = false;
+      state.isSidebarCollapsed = false;
+    }),
+  );
+  for (const inside of [dialog, dock, document.getElementById('room-sidebar')]) {
+    await press(inside);
+    assert.equal(stateStore.isSidebarCollapsed, false);
+  }
+  await press(document.querySelector('.stream-area'));
+  assert.equal(stateStore.isSidebarCollapsed, true);
+
+  await act(async () =>
+    stateStore.set((state) => {
+      state.isChatDocked = true;
+      state.isSidebarCollapsed = false;
+    }),
+  );
+  await press(document.querySelector('.stream-area'));
+  assert.equal(stateStore.isSidebarCollapsed, false, 'a docked chat covers nothing, so it stays');
+  dialog.remove();
+  dock.remove();
 });

@@ -84,6 +84,7 @@ export const RoomDock: React.FC<{ onLeaveRoom?: () => void }> = ({ onLeaveRoom }
         stopPropagation: () => event.stopPropagation(),
       },
       actions,
+      { toggle: true, placement: 'top-center' },
     );
   };
 
@@ -110,6 +111,7 @@ export const RoomDock: React.FC<{ onLeaveRoom?: () => void }> = ({ onLeaveRoom }
         danger: true,
         onSelect: () => roomService.capture.stopTransmission(slot.mediaId!),
       })),
+      { toggle: true, placement: 'top-center' },
     );
   };
 

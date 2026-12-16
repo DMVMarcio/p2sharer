@@ -338,11 +338,7 @@
 .chat-filter-menu,
 .emoji-picker {
   --dropdown-enter-offset: 4px;
-  transform-origin: bottom center;
-}
-
-.chat-filter-menu {
-  transform-origin: bottom left;
+  transform-origin: bottom right;
 }
 
 .dropdown-closing {

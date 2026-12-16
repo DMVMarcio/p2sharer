@@ -545,6 +545,7 @@ export class RoomService {
     });
 
     soundEffects.playUserJoin();
+    this.voice.muteForRoomChange();
 
     this.chat.reset(false);
     stateStore.set((state) => {

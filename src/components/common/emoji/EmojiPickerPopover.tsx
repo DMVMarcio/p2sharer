@@ -1,8 +1,10 @@
-import { useLayoutEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useMemo, useRef } from 'react';
+import type { Placement } from '@floating-ui/dom';
 import type { EmojiPack } from '../../../core/emoji/emoji_preferences';
-import { calculateTooltipPosition } from '../overlays/tooltip_utils';
+import { AnchoredPopover } from '../overlays/AnchoredPopover';
 import { EmojiPicker } from './EmojiPicker';
+
+const PICKER_WIDTH = 340;
 
 type Props = {
   anchor: HTMLElement | null;
@@ -11,34 +13,24 @@ type Props = {
   closing?: boolean;
 };
 
+/** Opens beside the chat panel, keeping messages readable; falls back to the button when there is no room. */
 export function EmojiPickerPopover({ anchor, pack, onSelect, closing }: Props) {
-  const [position, setPosition] = useState<{ top: number; left: number; width: number } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!anchor) return;
-    const updatePosition = () => {
-      const width = Math.min(340, window.innerWidth - 16);
-      const height = Math.min(370, window.innerHeight * 0.55);
-      const { top, left } = calculateTooltipPosition({
-        triggerRect: anchor.getBoundingClientRect(),
-        tooltipRect: { width, height },
-        viewport: { width: window.innerWidth, height: window.innerHeight },
-        placement: 'auto', padding: 8, gap: 6,
-      });
-      setPosition({ top, left, width });
-    };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    document.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      document.removeEventListener('scroll', updatePosition, true);
-    };
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const target = useMemo((): { element: Element | null; placement: Placement } => {
+    const panel = anchor?.closest('.room-sidebar');
+    return panel && panel.getBoundingClientRect().left >= PICKER_WIDTH + 16
+      ? { element: panel, placement: 'left-end' }
+      : { element: anchor, placement: 'top-start' };
   }, [anchor]);
 
-  if (!position) return null;
-  return createPortal(
-    <div className="emoji-picker-popover" style={position}><EmojiPicker pack={pack} onSelect={onSelect} closing={closing} /></div>,
-    document.body,
+  return (
+    <AnchoredPopover
+      anchor={target.element}
+      placement={target.placement}
+      popoverRef={popoverRef}
+      className="emoji-picker-popover"
+    >
+      <EmojiPicker pack={pack} onSelect={onSelect} closing={closing} />
+    </AnchoredPopover>
   );
 }

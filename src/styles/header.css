@@ -307,8 +307,17 @@
 .btn-icon-header.header-room-save.is-saved {
   color: var(--accent-color);
 }
-.btn-icon-header.header-room-invite-icon.is-copied {
-  color: var(--success-text);
+.btn.header-room-action {
+  width: auto;
+  min-height: 30px;
+  margin-left: 4px;
+  padding: 5px 12px;
+  flex: none;
+  border-radius: var(--radius-full);
+}
+.btn.header-room-action.is-copied {
+  background: var(--success-bg);
+  color: color-mix(in srgb, var(--success-text) 55%, var(--text-primary));
 }
 .header-room-name .room-lock-icon {
   flex: none;

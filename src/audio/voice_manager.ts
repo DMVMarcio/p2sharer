@@ -52,9 +52,10 @@ export class VoiceManager {
   private draftTestPreferences: VoicePreferences | null = null;
 
   public inVoice = false;
-  public micMuted = false;
+  /** Muted outside a room too, so joining never shows or sends an open microphone. */
+  public micMuted = true;
   public deafened = false;
-  public micMutedBeforeDeafen = false;
+  public micMutedBeforeDeafen = true;
   public isLocalSpeaking = false;
   public isTestGateOpen = false;
   public inputLevelDb = -100;
@@ -129,15 +130,11 @@ export class VoiceManager {
   }
 
   private getActiveInputPrefs(): VoicePreferences {
-    return this.micTestActive && this.draftTestPreferences
-      ? this.draftTestPreferences
-      : this.preferences;
+    return this.micTestActive && this.draftTestPreferences ? this.draftTestPreferences : this.preferences;
   }
 
   private getActiveOutputPrefs(): VoicePreferences {
-    return this.micTestActive && this.draftTestPreferences
-      ? this.draftTestPreferences
-      : this.preferences;
+    return this.micTestActive && this.draftTestPreferences ? this.draftTestPreferences : this.preferences;
   }
 
   public getSnapshot(): VoiceManagerSnapshot {
@@ -180,10 +177,7 @@ export class VoiceManager {
       const devices = await listAudioDevices(false);
       const activeIn = this.getActiveInputPrefs();
       const activeOut = this.getActiveOutputPrefs();
-      if (
-        activeIn.inputDeviceId !== 'default' &&
-        !devices.inputs.some((d) => d.deviceId === activeIn.inputDeviceId)
-      ) {
+      if (activeIn.inputDeviceId !== 'default' && !devices.inputs.some((d) => d.deviceId === activeIn.inputDeviceId)) {
         await this.swapMicrophoneInput({ ...activeIn, inputDeviceId: 'default' });
       }
       if (
@@ -199,8 +193,7 @@ export class VoiceManager {
 
   private createAudioContext(forCapture: boolean): AudioContext {
     const AudioCtxClass =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (forCapture) {
       try {
         return new AudioCtxClass({ sampleRate: 48000, latencyHint: 'interactive' });
@@ -276,9 +269,8 @@ export class VoiceManager {
           const data = event.data as { levelDb?: number; gateOpen?: boolean; thresholdDb?: number } | null;
           if (!data) return;
           const nextLevel = typeof data.levelDb === 'number' ? Math.round(data.levelDb) : this.inputLevelDb;
-          const nextThreshold = typeof data.thresholdDb === 'number'
-            ? Math.round(data.thresholdDb)
-            : this.effectiveThresholdDb;
+          const nextThreshold =
+            typeof data.thresholdDb === 'number' ? Math.round(data.thresholdDb) : this.effectiveThresholdDb;
           const gateOpen = Boolean(data.gateOpen);
           const nextSpeaking = gateOpen && this.inVoice && !this.micMuted;
           const changed =
@@ -402,10 +394,7 @@ export class VoiceManager {
       });
     } catch (err) {
       const name = err instanceof DOMException ? err.name : '';
-      if (
-        prefs.inputDeviceId !== 'default' &&
-        (name === 'OverconstrainedError' || name === 'NotFoundError')
-      ) {
+      if (prefs.inputDeviceId !== 'default' && (name === 'OverconstrainedError' || name === 'NotFoundError')) {
         logDiagnostic('WARN', 'voice.input', 'Selected microphone unavailable; falling back to default', {
           deviceId: prefs.inputDeviceId,
         });
@@ -474,11 +463,7 @@ export class VoiceManager {
     }
     if (this.inputGainNode && this.inputCtx) {
       const targetPreGain = this.workletNode ? 1 : (clampVoiceVolume(prefs.inputVolume) / 100) * 2.2;
-      this.inputGainNode.gain.setTargetAtTime(
-        targetPreGain,
-        this.inputCtx.currentTime,
-        0.015,
-      );
+      this.inputGainNode.gain.setTargetAtTime(targetPreGain, this.inputCtx.currentTime, 0.015);
     }
     if (this.workletNode) {
       this.workletNode.port.postMessage({
@@ -579,9 +564,11 @@ export class VoiceManager {
       }
       return;
     }
-    const elWithSink = this.fallbackSinkElement as (HTMLAudioElement & {
-      setSinkId?: (id: string) => Promise<void>;
-    }) | null;
+    const elWithSink = this.fallbackSinkElement as
+      | (HTMLAudioElement & {
+          setSinkId?: (id: string) => Promise<void>;
+        })
+      | null;
     if (elWithSink && typeof elWithSink.setSinkId === 'function') {
       try {
         await elWithSink.setSinkId(sinkId);
@@ -656,9 +643,9 @@ export class VoiceManager {
 
   public leaveVoice(): void {
     this.inVoice = false;
-    this.micMuted = false;
+    this.micMuted = true;
     this.deafened = false;
-    this.micMutedBeforeDeafen = false;
+    this.micMutedBeforeDeafen = true;
     this.isLocalSpeaking = false;
 
     for (const peerId of Array.from(this.remotePeers.keys())) {
@@ -910,12 +897,7 @@ export class VoiceManager {
     this.notify();
   }
 
-  public attachRemoteVoice(
-    peerId: string,
-    stream: MediaStream,
-    publicKey?: string,
-    username?: string,
-  ): void {
+  public attachRemoteVoice(peerId: string, stream: MediaStream, publicKey?: string, username?: string): void {
     const tracks = stream.getAudioTracks().filter((track) => track.readyState !== 'ended');
     if (tracks.length === 0) return;
 
@@ -923,11 +905,7 @@ export class VoiceManager {
     if (!this.masterGainNode) return;
 
     const existing = this.remotePeers.get(peerId);
-    if (
-      existing &&
-      existing.tracks.length === tracks.length &&
-      tracks.every((t) => existing.tracks.includes(t))
-    ) {
+    if (existing && existing.tracks.length === tracks.length && tracks.every((t) => existing.tracks.includes(t))) {
       this.refreshRemotePeerIdentity(peerId, publicKey, username);
       this.outputRecovery?.resume();
       if (existing.pullElement.paused) void existing.pullElement.play()?.catch(() => {});
@@ -1008,11 +986,7 @@ export class VoiceManager {
         entry.volume = saved.volume;
         entry.muted = saved.muted;
         if (this.outputCtx) {
-          entry.gainNode.gain.setTargetAtTime(
-            saved.muted ? 0 : saved.volume / 100,
-            this.outputCtx.currentTime,
-            0.015,
-          );
+          entry.gainNode.gain.setTargetAtTime(saved.muted ? 0 : saved.volume / 100, this.outputCtx.currentTime, 0.015);
         }
       }
     }
@@ -1062,11 +1036,7 @@ export class VoiceManager {
     if (entry && this.outputCtx) {
       entry.volume = saved.volume;
       entry.muted = saved.muted;
-      entry.gainNode.gain.setTargetAtTime(
-        saved.muted ? 0 : saved.volume / 100,
-        this.outputCtx.currentTime,
-        0.015,
-      );
+      entry.gainNode.gain.setTargetAtTime(saved.muted ? 0 : saved.volume / 100, this.outputCtx.currentTime, 0.015);
       if (entry.pullElement.paused && !saved.muted && saved.volume > 0) {
         void entry.pullElement.play()?.catch(() => {});
       }
@@ -1075,11 +1045,7 @@ export class VoiceManager {
     return saved;
   }
 
-  public getRemotePeerVolume(
-    peerId: string,
-    publicKey?: string,
-    username?: string,
-  ): UserVoiceVolumePreference {
+  public getRemotePeerVolume(peerId: string, publicKey?: string, username?: string): UserVoiceVolumePreference {
     const entry = this.remotePeers.get(peerId);
     if (entry && this.manuallyAdjustedPeers.has(peerId)) {
       return { volume: entry.volume, muted: entry.muted };

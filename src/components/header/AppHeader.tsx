@@ -152,11 +152,11 @@ export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean;
                 onClick={() => openModal('roomSecurity')}
                 aria-label={t('message.7efe8d00498f')}
               >
-                <AppIcon name="menu-burger" size={16} />
+                <AppIcon name="sliders" size={16} />
               </TooltipButton>
               <TooltipButton
                 tooltip={t(inviteCopied ? 'header.copied' : 'header.invite')}
-                className={`btn-icon-header header-room-inline-icon header-room-invite-icon${inviteCopied ? ' is-copied' : ''}`}
+                className={`btn btn-secondary btn-sm header-room-action${inviteCopied ? ' is-copied' : ''}`}
                 id="header-room-code-pill"
                 aria-haspopup="menu"
                 onClick={(event) =>
@@ -206,9 +206,10 @@ export const AppHeader: React.FC<{ showUpdate?: boolean; homeScrolled?: boolean;
                 <span className="header-invite-icon" key={inviteCopied ? 'copied' : 'invite'}>
                   <AppIcon name={inviteCopied ? 'check' : 'copy'} size={15} />
                 </span>
-                <span className="sr-only" aria-live="polite">
-                  {inviteCopied ? t('header.copied') : ''}
+                <span className="header-invite-label" aria-live="polite">
+                  {t(inviteCopied ? 'header.copied' : 'header.invite')}
                 </span>
+                <AppIcon name="chevron-down" size={13} />
               </TooltipButton>
             </div>
           </>

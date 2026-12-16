@@ -585,6 +585,9 @@ export const SettingsModal: React.FC = () => {
             {/* TAB 1: PERFIL */}
             {panePresence.value === 'profile' && (
               <div className="settings-tab-pane active" id="settings-pane-profile">
+                <div className="settings-pane-header">
+                  <h3 className="settings-pane-title">{t('message.d16122f3087d')}</h3>
+                </div>
                 <ProfileImageEditor
                   name={nick}
                   draft={profileDraft}

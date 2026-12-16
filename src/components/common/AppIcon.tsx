@@ -11,6 +11,7 @@ import {
   PanelRight,
   Paperclip,
   SendHorizontal,
+  SlidersHorizontal,
   Smile,
   Upload,
   type LucideIcon,
@@ -31,6 +32,7 @@ const LIBRARY_ICONS = {
   'panel-floating': PanelRightDashed,
   'paper-clip': Paperclip,
   send: SendHorizontal,
+  sliders: SlidersHorizontal,
   upload: Upload,
 } satisfies Record<string, LucideIcon>;
 

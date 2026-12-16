@@ -1,9 +1,9 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { Headphones, Mic, Settings2, Square, Volume2 } from 'lucide-react';
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
+import { useAnchoredPosition } from '../../../hooks/ui/useAnchoredPosition';
 import { useDropdownPresence } from '../../../hooks/presence/useDropdownPresence';
 import { modalManager } from '../../../hooks/useModal';
 import { useRoom } from '../../../hooks/useRoom';
@@ -31,8 +31,13 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({ panel, anc
   const presence = useDropdownPresence(popoverState);
   const retained = presence.value;
   const popoverRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
-  const [positioned, setPositioned] = useState(false);
+  // Opens centered over the microphone or headphone icon rather than over its small arrow.
+  const position = useAnchoredPosition({
+    anchor: anchorEl?.closest('.voice-control-split')?.querySelector('.room-dock-btn') ?? anchorEl,
+    floatingRef: popoverRef,
+    placement: 'top',
+    gap: 14,
+  });
   const [devices, setDevices] = useState<AudioDeviceLists>({ inputs: [], outputs: [] });
 
   useEffect(() => {
@@ -52,30 +57,6 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({ panel, anc
       unsub();
     };
   }, [panel]);
-
-  useLayoutEffect(() => {
-    const floating = popoverRef.current;
-    if (!popoverState || !retained || !floating) return;
-    let disposed = false;
-    setPositioned(false);
-    const update = async () => {
-      const pos = await computePosition(popoverState.anchorEl, floating, {
-        strategy: 'fixed',
-        placement: 'bottom-end',
-        middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 })],
-      });
-      if (disposed) return;
-      setPosition({ left: pos.x, top: pos.y });
-      setPositioned(true);
-    };
-    const cleanup = autoUpdate(popoverState.anchorEl, floating, () => {
-      void update();
-    });
-    return () => {
-      disposed = true;
-      cleanup();
-    };
-  }, [popoverState, retained]);
 
   useEffect(() => {
     if (!popoverState) return;
@@ -155,11 +136,7 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({ panel, anc
       className={`voice-quick-popover ${presence.closing ? 'dropdown-closing' : ''}`}
       inert={presence.closing || undefined}
       aria-hidden={presence.closing || undefined}
-      style={{
-        left: position.left,
-        top: position.top,
-        visibility: positioned ? 'visible' : 'hidden',
-      }}
+      style={position}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
     >

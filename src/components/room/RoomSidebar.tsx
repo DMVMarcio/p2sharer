@@ -11,6 +11,7 @@ import { ChatPane } from './chat/ChatPane';
 import { ParticipantsPane } from './ParticipantsPane';
 import { ProfileAvatar } from '../common/profile/ProfileAvatar';
 import { profileImages } from '../../core/profile/profile_image';
+import { useChatOutsideDismiss } from '../../hooks/room/useChatOutsideDismiss';
 import { usePanelSize } from '../../hooks/ui/usePanelSize';
 import { PanelResizeHandle } from '../common/PanelResizeHandle';
 import { AppIcon } from '../common/AppIcon';
@@ -20,6 +21,11 @@ interface Props {
   layoutRef: RefObject<HTMLElement | null>;
   docked: boolean;
 }
+
+const minimizeChat = () =>
+  stateStore.set((state) => {
+    state.isSidebarCollapsed = true;
+  });
 
 export const RoomSidebar: React.FC<Props> = ({ layoutRef, docked }) => {
   useLocale();
@@ -34,6 +40,7 @@ export const RoomSidebar: React.FC<Props> = ({ layoutRef, docked }) => {
   } = useRoom();
   const width = usePanelSize(layoutRef, 'width', 'p2sharer_sidebar_width', 350, 260, docked ? 240 : 40);
   const height = usePanelSize(layoutRef, 'height', 'p2sharer_chat_height', 500, 260, 102, !docked);
+  useChatOutsideDismiss(!docked && !isSidebarCollapsed, minimizeChat);
   const toggleDocked = () => {
     localStorage.setItem('p2sharer_chat_docked', String(!docked));
     stateStore.set((state) => {
