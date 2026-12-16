@@ -9,6 +9,16 @@ function open(): Promise<IDBDatabase> {
   });
 }
 
+/** Lists the stored keys under a prefix, so a family of records can be pruned. */
+export async function browserRecordKeys(prefix: string): Promise<string[]> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('records', 'readonly').objectStore('records').getAllKeys();
+    request.onsuccess = () => resolve(request.result.map(String).filter((key) => key.startsWith(prefix)));
+    request.onerror = () => reject(request.error);
+  });
+}
+
 /** Resolve writes on transaction commit so quota failures never look like a saved document. */
 export async function browserRecord<T>(key: string, mutation?: (previous: T | undefined) => T | undefined): Promise<T | undefined> {
   const db = await open();

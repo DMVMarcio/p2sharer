@@ -6,16 +6,21 @@ import { useFormSubmit } from '../../../hooks/ui/useFormSubmit';
 import { useModal } from '../../../hooks/useModal';
 import { useRoom } from '../../../hooks/useRoom';
 import { showToast } from '../../../hooks/useToast';
+import { stateStore } from '../../../core/state_store';
+import { parseRoomInvite } from '../../../core/room/room_invite';
+import { RoomBannerField, type RoomBannerChoice } from './RoomBannerField';
 
 export const RoomSecurityModal: React.FC = () => {
   useLocale();
   const { closeModal, isClosing } = useModal();
   const { currentRoomCode, currentRoomName, currentRoomPassword,
-    updateRoomName, updateRoomPassword, isRoomHost } = useRoom();
+    updateRoomName, updateRoomPassword, updateRoomBanner, isRoomHost } = useRoom();
 
   const [name, setName] = useState(() => currentRoomName);
   const [password, setPassword] = useState(() => currentRoomPassword);
   const [showPassword, setShowPassword] = useState(false);
+  const [banner, setBanner] = useState<RoomBannerChoice>();
+  const [roomId] = useState(() => parseRoomInvite(stateStore.currentRoomInvite)?.roomId);
 
   const handleSave = async () => {
     if (!isRoomHost) { showToast(t("message.d5b821ebbd15")); return; }
@@ -29,6 +34,10 @@ export const RoomSecurityModal: React.FC = () => {
     }
     if (finalPass !== oldPassword && !await updateRoomPassword(finalPass)) {
       showToast(t("message.7a7e235c15fa"), 3500, 'error'); return;
+    }
+    if (banner !== undefined) {
+      const published = await updateRoomBanner(typeof banner === 'object' ? banner : null).catch(() => false);
+      if (!published) { showToast(t('roomBanner.saveFailed'), 3500, 'error'); return; }
     }
     closeModal();
 
@@ -145,6 +154,8 @@ export const RoomSecurityModal: React.FC = () => {
             </div>
             {!isRoomHost && <p className="field-info-text">{t("message.d5b821ebbd15")}</p>}
           </div>
+          {roomId && isRoomHost && <RoomBannerField roomId={roomId} value={banner} onChange={setBanner}
+            hint={t('roomBanner.hostHint')} disabled={pending} />}
         </div>
 
         <div className="modal-footer">

@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "Aucun salon ne correspond à votre recherche.",
   "layout.resizeChatHeight": "Redimensionner la hauteur du chat",
   "layout.dockChat": "Ancrer le chat sur le côté",
-  "layout.floatChat": "Laisser le chat flottant"
+  "layout.floatChat": "Laisser le chat flottant",
+  "home.loadingRooms": "Chargement de vos salons…",
+  "stream.volumeLabel": "Volume du stream",
+  "roomBanner.label": "Bannière du salon",
+  "roomBanner.hostHint": "Toute personne qui rejoint le salon reçoit cette bannière.",
+  "roomBanner.ownerHint": "Les membres reçoivent cette bannière la prochaine fois que vous entrez dans le salon.",
+  "roomBanner.memberHint": "Ne change que ce que vous voyez sur cet appareil.",
+  "roomBanner.followRoom": "Utiliser la bannière du salon",
+  "roomBanner.saveFailed": "Impossible d'enregistrer la bannière du salon."
 }

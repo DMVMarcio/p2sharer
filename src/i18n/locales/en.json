@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "No rooms match your search.",
   "layout.resizeChatHeight": "Resize chat height",
   "layout.dockChat": "Dock chat beside the stage",
-  "layout.floatChat": "Float chat over the stage"
+  "layout.floatChat": "Float chat over the stage",
+  "home.loadingRooms": "Loading your rooms…",
+  "stream.volumeLabel": "Stream volume",
+  "roomBanner.label": "Room banner",
+  "roomBanner.hostHint": "Everyone who joins the room gets this banner.",
+  "roomBanner.ownerHint": "Members get this banner the next time you enter the room.",
+  "roomBanner.memberHint": "Only changes what you see on this device.",
+  "roomBanner.followRoom": "Use the room's banner",
+  "roomBanner.saveFailed": "Could not save the room banner."
 }

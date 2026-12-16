@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "没有找到匹配的房间。",
   "layout.resizeChatHeight": "调整聊天高度",
   "layout.dockChat": "将聊天固定在侧边",
-  "layout.floatChat": "让聊天悬浮显示"
+  "layout.floatChat": "让聊天悬浮显示",
+  "home.loadingRooms": "正在加载你的房间…",
+  "stream.volumeLabel": "直播音量",
+  "roomBanner.label": "房间横幅",
+  "roomBanner.hostHint": "所有加入房间的人都会收到此横幅。",
+  "roomBanner.ownerHint": "你下次进入房间时，成员会收到此横幅。",
+  "roomBanner.memberHint": "仅改变你在此设备上看到的内容。",
+  "roomBanner.followRoom": "使用房间的横幅",
+  "roomBanner.saveFailed": "无法保存房间横幅。"
 }

@@ -1,3 +1,4 @@
+import type { RoomBannerImage } from '../core/room/room_banner_image.ts';
 import { isMobileDevice } from '../core/platform.ts';
 import { localizeError, t } from '../i18n/index.ts';
 import { streamOwner } from '../core/media/media_streams.ts';
@@ -1040,6 +1041,10 @@ export class RoomService {
 
   public updateRoomName(name: string): Promise<boolean> {
     return this.roomManager?.updateRoomName(name) ?? Promise.resolve(false);
+  }
+
+  public updateRoomBanner(image: RoomBannerImage | null): Promise<boolean> {
+    return this.roomManager?.updateRoomBanner(image) ?? Promise.resolve(false);
   }
 
   public transferOwnership(peerId: string): Promise<boolean> {

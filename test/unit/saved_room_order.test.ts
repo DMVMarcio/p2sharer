@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { orderSavedRooms, readSavedRoomOrder, saveSavedRoomOrder } from '../../src/core/room/saved_room_order.ts';
+import { orderSavedRooms, readSavedRoomOrder, saveSavedRoomOrder, settleSavedRoomOrder } from '../../src/core/room/saved_room_order.ts';
 import { moveOrderedItem } from '../../src/core/ordered_items.ts';
 
 test('manual room order survives metadata changes and appends new rooms', () => {
@@ -12,6 +12,20 @@ test('manual room order survives metadata changes and appends new rooms', () => 
   assert.deepEqual(orderSavedRooms([{ ...rooms[1], customName: 'First alphabetically' }, rooms[2],
     { roomId: 'd', name: 'New' }]).map((room) => room.roomId), ['c', 'b', 'd']);
   assert.deepEqual(rooms.map((room) => room.roomId), ['a', 'b', 'c']);
+});
+
+test('a newly saved room lands last, even among rooms that were never sorted', () => {
+  saveSavedRoomOrder([]);
+  const rooms = ['Mango', 'Banana', 'Cherry'].map((name) => ({ roomId: name.toLowerCase(), name }));
+  assert.deepEqual(settleSavedRoomOrder(rooms).map((room) => room.roomId), ['banana', 'cherry', 'mango']);
+  const added = [{ roomId: 'apple', name: 'Apple' }, ...rooms];
+  assert.deepEqual(settleSavedRoomOrder(added).map((room) => room.roomId), ['banana', 'cherry', 'mango', 'apple']);
+  // A room removed and saved again counts as new.
+  settleSavedRoomOrder(added.filter((room) => room.roomId !== 'banana'));
+  assert.deepEqual(settleSavedRoomOrder(added).at(-1)?.roomId, 'banana');
+  settleSavedRoomOrder([]);
+  assert.equal(readSavedRoomOrder().length, 4);
+  saveSavedRoomOrder([]);
 });
 
 test('legacy rooms sort alphabetically until a manual order is saved', () => {

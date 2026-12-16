@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "Nessuna stanza corrisponde alla ricerca.",
   "layout.resizeChatHeight": "Ridimensiona l'altezza della chat",
   "layout.dockChat": "Aggancia la chat di lato",
-  "layout.floatChat": "Rendi la chat fluttuante"
+  "layout.floatChat": "Rendi la chat fluttuante",
+  "home.loadingRooms": "Caricamento delle tue stanze…",
+  "stream.volumeLabel": "Volume della trasmissione",
+  "roomBanner.label": "Banner della stanza",
+  "roomBanner.hostHint": "Chiunque entri nella stanza riceve questo banner.",
+  "roomBanner.ownerHint": "I membri ricevono questo banner la prossima volta che entri nella stanza.",
+  "roomBanner.memberHint": "Cambia solo ciò che vedi su questo dispositivo.",
+  "roomBanner.followRoom": "Usa il banner della stanza",
+  "roomBanner.saveFailed": "Impossibile salvare il banner della stanza."
 }

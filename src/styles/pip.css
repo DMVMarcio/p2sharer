@@ -242,6 +242,9 @@
   margin-top: 13px;
 }
 .settings-subtabs {
+  display: flex;
+  flex-shrink: 0;
+  box-sizing: border-box;
   height: 40px;
 }
 .settings-subtabs .tab-btn {

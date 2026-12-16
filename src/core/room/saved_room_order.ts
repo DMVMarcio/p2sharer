@@ -26,3 +26,18 @@ export function orderSavedRooms<T extends { roomId: string; name: string; custom
       ? (a.customName ?? a.name).localeCompare(b.customName ?? b.name) : delta;
   });
 }
+
+/**
+ * Orders the saved rooms and records every position, so a room saved later lands after
+ * the ones already on the home page instead of being sorted among unplaced names.
+ */
+export function settleSavedRoomOrder<T extends { roomId: string; name: string; customName?: string }>(rooms: T[]): T[] {
+  const known = readSavedRoomOrder();
+  const ordered = orderSavedRooms(rooms, known);
+  const ids = ordered.map((room) => room.roomId);
+  if (ids.length > 0 && (ids.length !== known.length || ids.some((id, index) => id !== known[index]))) {
+    // A full or blocked storage only loses the remembered order, never the list itself.
+    try { saveSavedRoomOrder(ids); } catch { /* Keep the order for this view. */ }
+  }
+  return ordered;
+}

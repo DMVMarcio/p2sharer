@@ -97,6 +97,25 @@ scrim for readable foreground text. Settings owns banner upload, removal and
 display-option drafts. `ProfileModal` displays the full banner regardless of its
 card visibility/blur settings and uses the shared nickname and avatar components.
 
+## Room banners
+
+Room card banners reuse the profile picker and `ProfileCropDialog`, then
+`core/room/room_banner_image.ts` crops to the card shape and encodes a still JPEG of
+640 by 280, stepping quality down to fit 96 KiB. Animations keep their first frame.
+Receivers check size, JPEG header dimensions and SHA-256 before the image reaches a decoder.
+
+`core/room/room_banners.ts` stores one IndexedDB record per room on every platform, outside
+the encrypted room records. It holds the shared image with its signed descriptor and an optional
+personal override (an image or none). The override wins for display and room updates never
+replace it; clearing it follows the room again. Records of deleted rooms are pruned once per run.
+
+Only the host sets the shared banner: while creating the room, in the room settings, or from the
+saved room editor, where it stays unpublished until the host enters. `RoomAuthority.signBanner`
+signs room, epoch, revision, hash and size. Any admitted member can relay it because receivers
+verify the signature against the host key of that epoch; a new host signs the inherited banner again.
+`p2p/room_banner_sync.ts` uses `room_banner_v1`: peers offer the descriptor, only members missing
+the image request it, and accepted changes are offered onward for members without a host edge.
+
 ## Browser GIF processing
 
 The browser command adapter retains the original validated GIF bytes for selection

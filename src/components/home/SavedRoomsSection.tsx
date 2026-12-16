@@ -1,9 +1,11 @@
 import { t } from '../../i18n';
 import { useLocale } from '../../hooks/useLocale';
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowRight, GripVertical, LockKeyhole, Pencil, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { ArrowRight, GripVertical, LockKeyhole, Pencil, Trash2 } from 'lucide-react';
 import { AppIcon } from '../common/AppIcon';
 import { savedRooms, type SavedRoom } from '../../core/room/saved_rooms';
+import { roomBanners } from '../../core/room/room_banners';
+import { roomBannerHue } from '../../core/room/room_banner_image';
 import { modalManager, useModal } from '../../hooks/useModal';
 import { useRoom } from '../../hooks/useRoom';
 import { useStore } from '../../hooks/useStore';
@@ -13,32 +15,40 @@ import { roomService } from '../../services/room_service';
 import { ActivityParticipants } from '../common/ActivityParticipants';
 import { useContextMenu } from '../common/overlays/ContextMenu';
 import { EditSavedRoomDialog } from '../modals/room/EditSavedRoomDialog';
-import { orderSavedRooms } from '../../core/room/saved_room_order';
+import { orderSavedRooms, settleSavedRoomOrder } from '../../core/room/saved_room_order';
 import { useSortableGrid } from '../../hooks/ui/useSortableGrid';
 import { ModalDialog } from '../common/overlays/ModalDialog';
 import { TooltipButton } from '../common/overlays/TooltipButton';
+import { SavedRoomsSearch } from './SavedRoomsSearch';
+import { SavedRoomsSkeleton } from './SavedRoomsSkeleton';
 
-function roomBannerHue(roomId: string): number {
-  let hash = 0;
-  for (let i = 0; i < roomId.length; i += 1) {
-    hash = (hash * 31 + roomId.charCodeAt(i)) | 0;
-  }
-  return Math.abs(hash) % 360;
+/** Long enough for the last staggered card to settle. */
+const CARD_ENTRANCE_MS = 900;
+
+let bannersPruned = false;
+
+/** Forgets banners of deleted rooms, once per run and away from the first paint. */
+function pruneBannersOnce(records: SavedRoom[]): void {
+  if (bannersPruned || records.length === 0) return;
+  bannersPruned = true;
+  const ids = records.map((room) => room.roomId);
+  void roomBanners.prune(ids).catch((error) => console.warn('[Rooms] Could not prune room banners:', error));
 }
 
 export const SavedRoomsSection: React.FC = () => {
   useLocale();
   const openContextMenu = useContextMenu();
   const [rooms, setRooms] = useState<SavedRoom[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [entering, setEntering] = useState(true);
   const [editingRoom, setEditingRoom] = useState<SavedRoom | null>(null);
   const [removingRoom, setRemovingRoom] = useState<SavedRoom | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const { openModal } = useModal();
   const { username } = useRoom();
   const homeRoomPresencePolling = useStore((s) => s.homeRoomPresencePolling);
   useSyncExternalStore(homeRoomPresence.subscribe, homeRoomPresence.snapshot);
+  useSyncExternalStore(roomBanners.subscribe, roomBanners.snapshot);
 
   useEffect(() => {
     if (!homeRoomPresencePolling) {
@@ -89,9 +99,16 @@ export const SavedRoomsSection: React.FC = () => {
       void savedRooms
         .list()
         .then((records) => {
-          if (!disposed && current === generation) setRooms(orderSavedRooms(records.filter((room) => room.saved)));
+          if (disposed || current !== generation) return;
+          const saved = settleSavedRoomOrder(records.filter((room) => room.saved));
+          for (const room of saved) void roomBanners.ready(room.roomId);
+          pruneBannersOnce(records);
+          setRooms(saved);
         })
-        .catch((error) => console.warn('[Rooms] Could not load saved rooms:', error));
+        .catch((error) => console.warn('[Rooms] Could not load saved rooms:', error))
+        .finally(() => {
+          if (!disposed && current === generation) setLoading(false);
+        });
     };
     reload();
     const unsubscribe = savedRooms.subscribe(reload);
@@ -101,11 +118,12 @@ export const SavedRoomsSection: React.FC = () => {
     };
   }, []);
 
+  // Only the first appearance is staggered; filtering and sorting must stay immediate.
   useEffect(() => {
-    if (searchOpen) {
-      searchInputRef.current?.focus();
-    }
-  }, [searchOpen]);
+    if (loading) return;
+    const timer = window.setTimeout(() => setEntering(false), CARD_ENTRANCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [loading]);
 
   const openSaved = (room: SavedRoom) => {
     if (!username) {
@@ -128,67 +146,19 @@ export const SavedRoomsSection: React.FC = () => {
     }
   };
 
-  const toggleSearch = () => {
-    if (searchOpen) {
-      setSearchQuery('');
-      setSearchOpen(false);
-    } else {
-      setSearchOpen(true);
-    }
-  };
-
   return (
     <section className="saved-rooms-section" aria-labelledby="saved-rooms-title">
       <div className="saved-rooms-heading">
         <div className="saved-rooms-title-group">
           <h2 id="saved-rooms-title">{t('home.myRooms')}</h2>
-          <TooltipButton
-            tooltip={t('home.searchRooms')}
-            aria-label={t('home.searchRooms')}
-            aria-expanded={searchOpen}
-            className={`home-circle-icon-btn saved-rooms-search-toggle ${searchOpen ? 'is-active' : ''}`}
-            onClick={toggleSearch}
-          >
-            <AppIcon name="search" size={14} />
-          </TooltipButton>
+          <SavedRoomsSearch query={searchQuery} onQueryChange={setSearchQuery} />
         </div>
-        {searchOpen && (
-          <div className="saved-rooms-search-box">
-            <input
-              ref={searchInputRef}
-              type="text"
-              autoComplete="off"
-              className="text-input text-input-sm saved-rooms-search-input"
-              placeholder={t('home.searchRooms')}
-              aria-label={t('home.searchRooms')}
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  setSearchQuery('');
-                  setSearchOpen(false);
-                }
-              }}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="saved-rooms-search-clear"
-                aria-label={t('message.0f2bd88ef0ac')}
-                onClick={() => {
-                  setSearchQuery('');
-                  searchInputRef.current?.focus();
-                }}
-              >
-                <X size={13} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
-      {rooms.length === 0 ? (
-        <div className="saved-rooms-empty">
+      {loading ? (
+        <SavedRoomsSkeleton />
+      ) : rooms.length === 0 ? (
+        <div className="saved-rooms-empty is-entering">
           <strong>{t('message.aa2f2b18a6b1')}</strong>
           <p>{t('home.description')}</p>
           <p>{t('home.inviteHint')}</p>
@@ -196,9 +166,13 @@ export const SavedRoomsSection: React.FC = () => {
       ) : visibleRooms.length === 0 ? (
         <p className="saved-rooms-empty">{t('home.noSearchResults')}</p>
       ) : (
-        <div className={`saved-rooms-grid ${sortable.draggingId ? 'is-sorting' : ''}`} ref={sortable.gridRef}>
-          {visibleRooms.map((room) => {
+        <div
+          className={`saved-rooms-grid ${sortable.draggingId ? 'is-sorting' : ''} ${entering && !sortable.draggingId ? 'is-entering' : ''}`}
+          ref={sortable.gridRef}
+        >
+          {visibleRooms.map((room, index) => {
             const hue = roomBannerHue(room.roomId);
+            const bannerUrl = roomBanners.view(room.roomId).url;
             const onlinePeople = homeRoomPresencePolling ? homeRoomPresence.getParticipants(room.roomId) : [];
             const isLoadingPresence = homeRoomPresencePolling
               ? (homeRoomPresence.isLoading?.(room.roomId) ?? false)
@@ -210,7 +184,7 @@ export const SavedRoomsSection: React.FC = () => {
                 data-sortable-id={room.roomId}
                 key={room.roomId}
                 ref={sortable.cardRef(room.roomId)}
-                style={{ '--room-banner-hue': String(hue) } as React.CSSProperties}
+                style={{ '--room-banner-hue': String(hue), '--enter-index': Math.min(index, 8) } as React.CSSProperties}
                 onContextMenu={(event) =>
                   openContextMenu(event, [
                     {
@@ -241,7 +215,17 @@ export const SavedRoomsSection: React.FC = () => {
                   ])
                 }
               >
-                <div className="saved-room-banner">
+                <div className="saved-room-banner room-banner-art">
+                  {bannerUrl && (
+                    <img
+                      key={bannerUrl}
+                      className="saved-room-banner-image"
+                      src={bannerUrl}
+                      alt=""
+                      draggable={false}
+                      decoding="async"
+                    />
+                  )}
                   <div className="saved-room-banner-overlay" aria-hidden="true" />
                   <div className="saved-room-banner-controls">
                     <button

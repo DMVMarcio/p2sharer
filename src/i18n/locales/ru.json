@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "Подходящие комнаты не найдены.",
   "layout.resizeChatHeight": "Изменить высоту чата",
   "layout.dockChat": "Закрепить чат сбоку",
-  "layout.floatChat": "Сделать чат плавающим"
+  "layout.floatChat": "Сделать чат плавающим",
+  "home.loadingRooms": "Загружаем ваши комнаты…",
+  "stream.volumeLabel": "Громкость трансляции",
+  "roomBanner.label": "Баннер комнаты",
+  "roomBanner.hostHint": "Этот баннер получат все, кто войдёт в комнату.",
+  "roomBanner.ownerHint": "Участники получат этот баннер, когда вы в следующий раз войдёте в комнату.",
+  "roomBanner.memberHint": "Меняется только то, что вы видите на этом устройстве.",
+  "roomBanner.followRoom": "Использовать баннер комнаты",
+  "roomBanner.saveFailed": "Не удалось сохранить баннер комнаты."
 }

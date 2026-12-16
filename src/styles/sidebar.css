@@ -1617,6 +1617,12 @@
   line-height: 20px;
 }
 
+/* The pill is the field: the caret marks focus, without a second frame inside it. */
+.chat-input-pill .chat-composer-editor:focus {
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .chat-input-pill .chat-composer-editor p {
   margin: 0;
 }

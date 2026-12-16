@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "Hakuasi vastaavia huoneita ei löytynyt.",
   "layout.resizeChatHeight": "Muuta chatin korkeutta",
   "layout.dockChat": "Kiinnitä chat sivulle",
-  "layout.floatChat": "Pidä chat kelluvana"
+  "layout.floatChat": "Pidä chat kelluvana",
+  "home.loadingRooms": "Ladataan huoneitasi…",
+  "stream.volumeLabel": "Lähetyksen äänenvoimakkuus",
+  "roomBanner.label": "Huoneen banneri",
+  "roomBanner.hostHint": "Kaikki huoneeseen liittyvät saavat tämän bannerin.",
+  "roomBanner.ownerHint": "Jäsenet saavat tämän bannerin, kun seuraavan kerran tulet huoneeseen.",
+  "roomBanner.memberHint": "Muuttaa vain sitä, mitä näet tällä laitteella.",
+  "roomBanner.followRoom": "Käytä huoneen banneria",
+  "roomBanner.saveFailed": "Huoneen banneria ei voitu tallentaa."
 }

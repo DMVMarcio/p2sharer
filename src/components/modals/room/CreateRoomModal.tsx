@@ -11,6 +11,9 @@ import { useRoom } from '../../../hooks/useRoom';
 import { showToast } from '../../../hooks/useToast';
 import { createAuthenticatedInvite, parseRoomInvite } from '../../../core/room/room_invite';
 import { savedRooms } from '../../../core/room/saved_rooms';
+import { roomBanners } from '../../../core/room/room_banners';
+import type { RoomBannerImage } from '../../../core/room/room_banner_image';
+import { RoomBannerField } from './RoomBannerField';
 
 export const CreateRoomModal: React.FC = () => {
   useLocale();
@@ -20,6 +23,7 @@ export const CreateRoomModal: React.FC = () => {
   const [name, setName] = useState(t("message.659cf77f64fc"));
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [banner, setBanner] = useState<RoomBannerImage>();
   const [mode, setMode] = useState('p2p');
   const [interfaces, setInterfaces] = useState<LanInterface[]>([]);
   const [address, setAddress] = useState('');
@@ -57,6 +61,11 @@ export const CreateRoomModal: React.FC = () => {
           saved: true, owned: true, protected: Boolean(finalPass), password: finalPass || undefined, identity });
       } catch (saveError) {
         console.warn('[Rooms] Could not persist created room:', saveError);
+      }
+      // The room publishes it to everyone as soon as the host is inside.
+      if (banner) {
+        await roomBanners.setShared(roomId, banner).catch((bannerError) =>
+          console.warn('[Rooms] Could not store the room banner:', bannerError));
       }
       closeModal();
       joinRoom(invite, finalPass, true);
@@ -152,6 +161,8 @@ export const CreateRoomModal: React.FC = () => {
               </button>
             </div>
           </div>
+          <RoomBannerField value={banner} hint={t('roomBanner.hostHint')} disabled={pending}
+            onChange={(choice) => setBanner(typeof choice === 'object' ? choice : undefined)} />
         </div>
 
         <div className="modal-footer">

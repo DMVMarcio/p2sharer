@@ -4,6 +4,8 @@
     "en": [
       "**A cleaner welcome home.** Your rooms, quick actions, and a new room search now sit front and center as soon as you open the app.",
       "**Less clutter, more room to hang out.** Controls now tuck into a hover dock at the bottom, and chat floats neatly in the corner with quick people avatars.",
+      "**Dress up your rooms.** Hosts can give a room its own banner and everyone who joins gets it. Not your style? Swap or remove it just for you.",
+      "**Turn a stream up or down with a right-click.** The menu on someone's stream now has a volume slider for the stream, right below their voice.",
       "**Your mouse stays yours.** After Ctrl+Shift+Q, or while Settings is open, remote control no longer grabs the mouse back — click the stream to resume.",
       "**Smoother mouse aim on the virtual gamepad.** Slow, precise mouse movements now turn the camera instead of vanishing in the game’s deadzone, and it reacts faster.",
       "**Quicker comebacks after network hiccups.** Switch Wi-Fi, plug in a cable or toggle a VPN and people reconnect in seconds instead of freezing for half a minute.",
@@ -28,6 +30,8 @@
     "pt-BR": [
       "**Boas-vindas mais diretas.** Suas salas, ações rápidas e uma nova busca ficam logo na cara assim que você abre o app.",
       "**Mais espaço na sala.** Os controles agora ficam numa dock discreta que aparece ao passar o mouse, e o chat flutua no canto com os avatares da galera.",
+      "**Suas salas de cara nova.** O dono pode dar um banner à sala e quem entra já recebe. Não curtiu? Troque ou remova só para você.",
+      "**Volume da transmissão no clique direito.** O menu da tela de alguém agora tem o volume da transmissão, logo abaixo do volume da voz.",
       "**Seu mouse fica com você.** Depois do Ctrl+Shift+Q, ou com as Configurações abertas, o controle remoto não puxa mais o mouse — clique no stream para voltar.",
       "**Mira com mouse mais suave no controle virtual.** Movimentos lentos e precisos agora giram a câmera em vez de sumir na zona morta do jogo, e a resposta ficou mais rápida.",
       "**Volta mais rápida depois de quedas de rede.** Trocou de Wi-Fi, ligou o cabo ou a VPN? A galera reconecta em segundos, sem ficar meio minuto congelada.",
@@ -52,6 +56,8 @@
     "es": [
       "**Una bienvenida más directa.** Tus salas, acciones rápidas y una nueva búsqueda aparecen al frente apenas abres la app.",
       "**Más espacio en la sala.** Los controles ahora viven en un dock inferior al pasar el ratón, y el chat flota en la esquina con los avatares de la sala.",
+      "**Dale estilo a tus salas.** El anfitrión puede ponerle un banner y todos los que entran lo reciben. ¿No te gusta? Cámbialo o quítalo solo para ti.",
+      "**Volumen de la transmisión con clic derecho.** El menú sobre la pantalla de alguien ahora incluye el volumen de la transmisión, justo debajo de la voz.",
       "**Tu ratón sigue siendo tuyo.** Tras Ctrl+Shift+Q, o con Ajustes abierto, el control remoto ya no recupera el ratón: haz clic en el stream para volver.",
       "**Puntería con ratón más suave en el mando virtual.** Los movimientos lentos y precisos ya giran la cámara en vez de perderse en la zona muerta del juego.",
       "**Vuelta más rápida tras cortes de red.** ¿Cambiaste de Wi-Fi, conectaste el cable o la VPN? Todos se reconectan en segundos, sin quedarse congelados medio minuto.",
@@ -76,6 +82,8 @@
     "fr": [
       "**Un accueil plus direct.** Vos salons, actions rapides et une nouvelle recherche sont tout de suite sous la main dès l’ouverture.",
       "**Plus d’espace dans le salon.** Les contrôles se rangent dans un dock au survol en bas, et le chat flotte dans le coin avec les avatars du groupe.",
+      "**Habillez vos salons.** L'hôte peut choisir une bannière que chacun reçoit en entrant. Pas à votre goût ? Changez-la ou retirez-la juste pour vous.",
+      "**Volume du stream au clic droit.** Le menu sur l'écran de quelqu'un propose maintenant le volume du stream, juste sous celui de sa voix.",
       "**Votre souris reste à vous.** Après Ctrl+Maj+Q, ou avec les Paramètres ouverts, le contrôle à distance ne reprend plus la souris : cliquez sur le flux.",
       "**Visée à la souris plus fluide sur la manette virtuelle.** Les gestes lents et précis tournent enfin la caméra au lieu de disparaître dans la zone morte du jeu.",
       "**Retour plus rapide après une coupure réseau.** Changement de Wi-Fi, câble branché ou VPN activé ? Tout le monde se reconnecte en quelques secondes, sans geler.",
@@ -100,6 +108,8 @@
     "de": [
       "**Direkter ankommen.** Deine Räume, Schnellaktionen und eine neue Raumsuche stehen direkt beim Start im Mittelpunkt.",
       "**Mehr Platz im Raum.** Die Steuerung wandert in ein unteres Hover-Dock, und der Chat schwebt samt Personen-Avataren kompakt in der Ecke.",
+      "**Mach deine Räume schick.** Hosts können ein Raumbanner setzen, das alle beim Beitritt erhalten. Nicht dein Stil? Tausche oder entferne es nur für dich.",
+      "**Stream-Lautstärke per Rechtsklick.** Das Menü auf einem Stream hat jetzt einen eigenen Lautstärkeregler, direkt unter dem für die Stimme.",
       "**Deine Maus bleibt deine.** Nach Strg+Umschalt+Q oder bei offenen Einstellungen holt sich die Fernsteuerung die Maus nicht mehr – klicke zum Fortsetzen ins Bild.",
       "**Weicheres Zielen mit der Maus am virtuellen Gamepad.** Langsame, präzise Bewegungen drehen jetzt die Kamera, statt in der Totzone des Spiels zu verschwinden.",
       "**Schneller zurück nach Netzaussetzern.** WLAN gewechselt, Kabel eingesteckt oder VPN an? Alle verbinden sich in Sekunden neu, statt eine halbe Minute einzufrieren.",
@@ -124,6 +134,8 @@
     "it": [
       "**Un benvenuto più diretto.** Le tue stanze, le azioni rapide e una nuova ricerca sono subito in primo piano appena apri l’app.",
       "**Più spazio nella stanza.** I controlli ora stanno in un dock inferiore a comparsa e la chat fluttua nell’angolo con gli avatar dei presenti.",
+      "**Vesti a nuovo le tue stanze.** L'host può scegliere un banner e chi entra lo riceve. Non ti piace? Cambialo o rimuovilo solo per te.",
+      "**Volume della trasmissione col clic destro.** Il menu sullo schermo di qualcuno ora ha il volume della trasmissione, subito sotto quello della voce.",
       "**Il mouse resta tuo.** Dopo Ctrl+Maiusc+Q, o con le Impostazioni aperte, il controllo remoto non si riprende più il mouse: clicca sullo stream per tornare.",
       "**Mira col mouse più fluida sul controller virtuale.** I movimenti lenti e precisi ora ruotano la telecamera invece di sparire nella zona morta del gioco.",
       "**Ritorno più rapido dopo i cali di rete.** Cambi Wi-Fi, colleghi il cavo o attivi una VPN? Tutti si riconnettono in pochi secondi, senza restare congelati.",
@@ -148,6 +160,8 @@
     "zh-CN": [
       "**首页更清爽顺手。** 打开应用就能直接看到你的房间、快捷操作和全新房间搜索。",
       "**房间画面更宽敞。** 控制栏收进底部悬停停靠栏，聊天窗口优雅悬浮在右下角并展示成员头像。",
+      "**给房间换新装。** 房主可以为房间设置横幅，加入的人都会收到。不喜欢？可以只为自己更换或移除。",
+      "**右键即可调节直播音量。** 在别人的画面上打开菜单，语音音量下方现在就有直播音量滑块。",
       "**鼠标归你掌控。** 按下 Ctrl+Shift+Q 后或打开设置时，远程控制不再抢回鼠标——点击画面即可继续控制。",
       "**虚拟手柄的鼠标瞄准更顺滑。** 缓慢精细的鼠标移动现在能转动视角，不再被游戏死区吞掉，响应也更快。",
       "**网络波动后恢复更快。** 切换 Wi-Fi、插上网线或开关 VPN 后，大家几秒内就能重新连上，不再卡住半分钟。",
@@ -172,6 +186,8 @@
     "zh-TW": [
       "**首頁更清爽順手。** 開啟應用程式就能直接看到你的房間、快捷操作與全新房間搜尋。",
       "**房間畫面更寬敞。** 控制列收進底部懸停停靠列，聊天視窗輕巧懸浮在右下角並顯示成員頭像。",
+      "**替房間換上新裝。** 房主可以為房間設定橫幅，加入的人都會收到。不喜歡？可以只為自己更換或移除。",
+      "**按右鍵就能調整串流音量。** 在別人的畫面上開啟選單，語音音量下方現在就有串流音量滑桿。",
       "**滑鼠由你掌控。** 按下 Ctrl+Shift+Q 後或開啟設定時，遠端控制不再搶回滑鼠——點擊畫面即可繼續控制。",
       "**虛擬手把的滑鼠瞄準更順暢。** 緩慢精細的滑鼠移動現在能轉動視角，不再被遊戲死區吞掉，反應也更快。",
       "**網路波動後恢復更快。** 切換 Wi-Fi、插上網路線或開關 VPN 後，大家幾秒內就能重新連上，不再卡住半分鐘。",
@@ -196,6 +212,8 @@
     "ja": [
       "**ホーム画面がすっきり使いやすく。** アプリを開いてすぐ、マイルームやクイック操作、新しいルーム検索にアクセスできます。",
       "**ルームがもっと広く快適に。** 操作は画面下のホバードックに収まり、チャットは右下に浮かんで参加者のアバターもすぐ見えます。",
+      "**ルームをおしゃれに。** ホストがバナーを設定すると、参加した全員に届きます。好みでなければ、自分だけ変更や削除ができます。",
+      "**右クリックで配信の音量調整。** 相手の画面のメニューに、声の音量のすぐ下に配信の音量スライダーが加わりました。",
       "**マウスはあなたのもの。** Ctrl+Shift+Q の後や設定を開いている間、リモート操作がマウスを奪い返さなくなりました。再開は画面をクリック。",
       "**仮想ゲームパッドのマウスエイムがなめらかに。** ゆっくり細かい動きもゲームのデッドゾーンに消されずカメラが回り、反応も速くなりました。",
       "**ネットワークが乱れても素早く復帰。** Wi-Fi の切り替えやケーブル接続、VPN のオン・オフ後も、数秒で再接続。30 秒固まることはもうありません。",
@@ -220,6 +238,8 @@
     "ko": [
       "**더 깔끔해진 첫 화면.** 앱을 열자마자 내 방, 빠른 작업, 새로운 방 검색을 바로 만날 수 있어요.",
       "**더 넓어진 방 화면.** 컨트롤은 하단 호버 독으로 깔끔하게 모이고, 채팅은 우측 하단에 떠서 참여자 아바타도 한눈에 보여요.",
+      "**방을 꾸며 보세요.** 호스트가 방 배너를 정하면 들어오는 모두가 받습니다. 취향이 아니라면 나만 바꾸거나 없앨 수 있어요.",
+      "**우클릭으로 방송 볼륨 조절.** 상대 화면의 메뉴에서 음성 볼륨 바로 아래에 방송 볼륨 슬라이더가 생겼습니다.",
       "**마우스는 당신 것.** Ctrl+Shift+Q 후나 설정이 열려 있을 때 원격 제어가 더 이상 마우스를 다시 가져가지 않아요. 화면을 클릭하면 재개됩니다.",
       "**가상 게임패드의 마우스 조준이 더 부드러워졌어요.** 느리고 정밀한 움직임도 게임 데드존에 묻히지 않고 카메라를 돌리며, 반응도 빨라졌어요.",
       "**네트워크가 흔들려도 빠르게 복귀.** Wi-Fi를 바꾸거나 케이블을 꽂거나 VPN을 켜도 몇 초 만에 다시 연결돼요. 30초씩 멈추는 일은 이제 없어요.",
@@ -244,6 +264,8 @@
     "hi": [
       "**स्वागत अब और भी साफ़-सुथरा।** ऐप खोलते ही आपके रूम, क्विक एक्शन और नया रूम सर्च सीधे सामने मिलते हैं।",
       "**रूम में ज़्यादा खुली जगह।** कंट्रोल अब नीचे होवर डॉक में मिलते हैं और चैट कोने में तैरती है, जहाँ लोगों के अवतार भी दिखते हैं।",
+      "**अपने रूम सजाएँ।** होस्ट रूम का बैनर लगा सकता है और आने वाले सभी को वह मिलता है। पसंद नहीं? सिर्फ़ अपने लिए बदलें या हटाएँ।",
+      "**राइट-क्लिक से स्ट्रीम की आवाज़।** किसी की स्क्रीन के मेन्यू में अब आवाज़ के वॉल्यूम के ठीक नीचे स्ट्रीम का वॉल्यूम भी है।",
       "**माउस आपके पास रहता है।** Ctrl+Shift+Q के बाद या सेटिंग्स खुली होने पर रिमोट कंट्रोल अब माउस वापस नहीं खींचता — फिर से चलाने के लिए स्ट्रीम पर क्लिक करें।",
       "**वर्चुअल गेमपैड पर माउस से निशाना अब ज़्यादा स्मूद।** धीमी, बारीक हलचल अब गेम के डेडज़ोन में गुम होने के बजाय कैमरा घुमाती है, और जवाब भी तेज़ है।",
       "**नेटवर्क गड़बड़ी के बाद तेज़ वापसी।** वाई-फ़ाई बदला, केबल लगाई या VPN चालू किया? सब कुछ सेकंडों में फिर जुड़ जाता है, आधा मिनट अटके बिना।",
@@ -268,6 +290,8 @@
     "fi": [
       "**Selkeämpi aloitusnäkymä.** Huoneesi, pikatoiminnot ja uusi huonehaku ovat heti edessäsi, kun avaat sovelluksen.",
       "**Enemmän tilaa huoneessa.** Ohjaimet siirtyivät alareunan leijuvaan telakkaan, ja chat kelluu kulmassa osallistujien avatarit mukanaan.",
+      "**Huoneille uusi ilme.** Isäntä voi antaa huoneelle bannerin, jonka kaikki liittyvät saavat. Eikö miellytä? Vaihda tai poista se vain itseltäsi.",
+      "**Lähetyksen äänenvoimakkuus oikealla napsautuksella.** Toisen näytön valikossa on nyt lähetyksen liukusäädin heti puheäänen alla.",
       "**Hiiri pysyy sinulla.** Ctrl+Shift+Q:n jälkeen tai asetusten ollessa auki etäohjaus ei enää nappaa hiirtä takaisin – jatka napsauttamalla kuvaa.",
       "**Sulavampi hiiritähtäys virtuaaliohjaimella.** Hitaat ja tarkat liikkeet kääntävät nyt kameraa sen sijaan, että katoaisivat pelin kuolleeseen alueeseen.",
       "**Nopeampi paluu verkkokatkosten jälkeen.** Vaihdoitko Wi-Fiä, kytkit kaapelin tai VPN:n? Kaikki yhdistyvät sekunneissa eivätkä jäädy puoleksi minuutiksi.",
@@ -292,6 +316,8 @@
     "ru": [
       "**Обновлённый главный экран.** Ваши комнаты, быстрые действия и новый поиск комнат теперь сразу перед глазами при запуске.",
       "**Больше простора в комнате.** Панель управления теперь прячется в нижней док-панели по наведению, а чат парит в углу с аватарами участников.",
+      "**Принарядите свои комнаты.** Хозяин может задать баннер, и его получат все вошедшие. Не по вкусу? Замените или уберите его только у себя.",
+      "**Громкость трансляции по правому клику.** В меню чужого экрана теперь есть ползунок громкости трансляции, сразу под громкостью голоса.",
       "**Мышь остаётся вашей.** После Ctrl+Shift+Q или при открытых настройках удалённое управление больше не забирает мышь — щёлкните по трансляции, чтобы продолжить.",
       "**Плавнее прицеливание мышью на виртуальном геймпаде.** Медленные точные движения теперь поворачивают камеру, а не тонут в мёртвой зоне игры.",
       "**Быстрое восстановление после сбоев сети.** Сменили Wi-Fi, подключили кабель или VPN? Все переподключаются за секунды, а не зависают на полминуты.",

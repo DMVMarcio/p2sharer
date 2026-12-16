@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "검색과 일치하는 방이 없습니다.",
   "layout.resizeChatHeight": "채팅 높이 조절",
   "layout.dockChat": "채팅을 옆에 고정",
-  "layout.floatChat": "채팅을 띄우기"
+  "layout.floatChat": "채팅을 띄우기",
+  "home.loadingRooms": "방을 불러오는 중…",
+  "stream.volumeLabel": "방송 볼륨",
+  "roomBanner.label": "방 배너",
+  "roomBanner.hostHint": "방에 들어오는 모든 사람이 이 배너를 받습니다.",
+  "roomBanner.ownerHint": "다음에 방에 들어가면 멤버들이 이 배너를 받습니다.",
+  "roomBanner.memberHint": "이 기기에서 보이는 모습만 바뀝니다.",
+  "roomBanner.followRoom": "방 배너 사용",
+  "roomBanner.saveFailed": "방 배너를 저장하지 못했습니다."
 }

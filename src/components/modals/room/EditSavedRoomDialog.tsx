@@ -8,6 +8,8 @@ import { savedRooms, type SavedRoom } from '../../../core/room/saved_rooms';
 import { compareRoomInvites, parseRoomInvite } from '../../../core/room/room_invite';
 import { verifyRoomInvite } from '../../../core/room/room_invite_validation';
 import { showToast } from '../../../hooks/useToast';
+import { roomBanners } from '../../../core/room/room_banners';
+import { RoomBannerField, type RoomBannerChoice } from './RoomBannerField';
 import { useFormSubmit } from '../../../hooks/ui/useFormSubmit';
 
 interface EditSavedRoomDialogProps {
@@ -23,6 +25,7 @@ export const EditSavedRoomDialog: React.FC<EditSavedRoomDialogProps> = ({ room, 
   const [password, setPassword] = useState(room.password ?? '');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [banner, setBanner] = useState<RoomBannerChoice>();
 
   const save = async () => {
     if (busy) return;
@@ -68,6 +71,14 @@ export const EditSavedRoomDialog: React.FC<EditSavedRoomDialogProps> = ({ room, 
           customName: nameCustomized ? nextName : undefined,
           password: nextPassword || undefined,
           protected: Boolean(nextPassword) || current.protected });
+      }
+      if (banner !== undefined) {
+        // The host edits the room's own banner; everyone else only changes what they see.
+        if (room.owned && nextInvite.roomId === room.roomId) {
+          await roomBanners.setShared(room.roomId, typeof banner === 'object' ? banner : null);
+        } else {
+          await roomBanners.setOverride(nextInvite.roomId, banner === 'room' ? undefined : banner);
+        }
       }
       showToast(t("message.029c27a8024d"), 3500, 'success');
       onClose();
@@ -118,6 +129,8 @@ export const EditSavedRoomDialog: React.FC<EditSavedRoomDialogProps> = ({ room, 
               </button>
             </div>
           </div>
+          <RoomBannerField roomId={room.roomId} value={banner} onChange={setBanner} disabled={busy || pending}
+            canFollowRoom={!room.owned} hint={t(room.owned ? 'roomBanner.ownerHint' : 'roomBanner.memberHint')} />
         </div>
         <div className="modal-footer">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t("message.bb9dbb406dcb")}</button>

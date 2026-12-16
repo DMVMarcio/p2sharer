@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "No hay salas que coincidan con tu búsqueda.",
   "layout.resizeChatHeight": "Cambiar la altura del chat",
   "layout.dockChat": "Fijar el chat al lado",
-  "layout.floatChat": "Dejar el chat flotante"
+  "layout.floatChat": "Dejar el chat flotante",
+  "home.loadingRooms": "Cargando tus salas…",
+  "stream.volumeLabel": "Volumen de la transmisión",
+  "roomBanner.label": "Banner de la sala",
+  "roomBanner.hostHint": "Todos los que entren en la sala reciben este banner.",
+  "roomBanner.ownerHint": "Los miembros reciben este banner la próxima vez que entres en la sala.",
+  "roomBanner.memberHint": "Solo cambia lo que ves en este dispositivo.",
+  "roomBanner.followRoom": "Usar el banner de la sala",
+  "roomBanner.saveFailed": "No se pudo guardar el banner de la sala."
 }

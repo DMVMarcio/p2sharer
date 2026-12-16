@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "Keine Räume für deine Suche gefunden.",
   "layout.resizeChatHeight": "Chat-Höhe anpassen",
   "layout.dockChat": "Chat seitlich andocken",
-  "layout.floatChat": "Chat schweben lassen"
+  "layout.floatChat": "Chat schweben lassen",
+  "home.loadingRooms": "Deine Räume werden geladen…",
+  "stream.volumeLabel": "Stream-Lautstärke",
+  "roomBanner.label": "Raumbanner",
+  "roomBanner.hostHint": "Alle, die dem Raum beitreten, erhalten dieses Banner.",
+  "roomBanner.ownerHint": "Mitglieder erhalten dieses Banner, wenn du den Raum das nächste Mal betrittst.",
+  "roomBanner.memberHint": "Ändert nur, was du auf diesem Gerät siehst.",
+  "roomBanner.followRoom": "Banner des Raums verwenden",
+  "roomBanner.saveFailed": "Das Raumbanner konnte nicht gespeichert werden."
 }

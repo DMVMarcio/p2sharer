@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "検索に一致するルームがありません。",
   "layout.resizeChatHeight": "チャットの高さを変更",
   "layout.dockChat": "チャットを横に固定",
-  "layout.floatChat": "チャットをフロート表示"
+  "layout.floatChat": "チャットをフロート表示",
+  "home.loadingRooms": "ルームを読み込んでいます…",
+  "stream.volumeLabel": "配信の音量",
+  "roomBanner.label": "ルームのバナー",
+  "roomBanner.hostHint": "ルームに参加した全員にこのバナーが届きます。",
+  "roomBanner.ownerHint": "次にあなたがルームに入ったとき、メンバーにこのバナーが届きます。",
+  "roomBanner.memberHint": "この端末での表示だけが変わります。",
+  "roomBanner.followRoom": "ルームのバナーを使う",
+  "roomBanner.saveFailed": "ルームのバナーを保存できませんでした。"
 }

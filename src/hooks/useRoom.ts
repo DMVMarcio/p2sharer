@@ -1,3 +1,4 @@
+import type { RoomBannerImage } from '../core/room/room_banner_image';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { roomService } from '../services/room_service';
 import { stateStore } from '../core/state_store';
@@ -132,6 +133,7 @@ export function useRoom() {
     return roomService.updateRoomPassword(newPassword);
   }, []);
   const updateRoomName = useCallback((name: string) => roomService.updateRoomName(name), []);
+  const updateRoomBanner = useCallback((image: RoomBannerImage | null) => roomService.updateRoomBanner(image), []);
   const transferOwnership = useCallback((peerId: string) => roomService.transferOwnership(peerId), []);
   const setAdministrator = useCallback(
     (peerId: string, enabled: boolean) => roomService.setAdministrator(peerId, enabled),
@@ -250,6 +252,7 @@ export function useRoom() {
     deleteChatMessage,
     updateRoomPassword,
     updateRoomName,
+    updateRoomBanner,
     transferOwnership,
     setAdministrator,
     kickPeer,

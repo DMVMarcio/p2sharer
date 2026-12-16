@@ -1,6 +1,9 @@
 import { stateStore } from '../core/state_store.ts';
 import { logDiagnostic } from '../core/logger.ts';
 import { ProfileTransfer } from './profile_transfer.ts';
+import { RoomBannerSync } from './room_banner_sync.ts';
+import { roomBanners } from '../core/room/room_banners.ts';
+import type { RoomBannerImage } from '../core/room/room_banner_image.ts';
 import { profileImages, profileBanners } from '../core/profile/profile_image.ts';
 import { profileStats } from '../core/profile/profile_stats.ts';
 import {
@@ -369,6 +372,8 @@ export class GroupRoomManager {
   private profileTransfer: ProfileTransfer | null = null;
   private bannerAction: any = null;
   private bannerTransfer: ProfileTransfer | null = null;
+  private roomBannerAction: any = null;
+  private roomBannerSync: RoomBannerSync | null = null;
   private profileStatsAction: any = null;
   private unsubscribeProfileStats: (() => void) | undefined;
   private profileStatsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1707,6 +1712,7 @@ export class GroupRoomManager {
     this.presenceAction?.send(this.buildPresencePayload(), { target: peerId });
     void this.profileTransfer?.announce(peerId).catch(() => {});
     void this.bannerTransfer?.announce(peerId).catch(() => {});
+    void this.roomBannerSync?.announce(peerId).catch(() => {});
     this.profileStatsAction?.send(profileStats.sharedSnapshot(), { target: peerId });
     this.pexAction?.send({ peers: this.getPeersPayload() }, { target: peerId });
     this.historyAction?.send({ history: this.chatHistory }, { target: peerId });
@@ -1930,6 +1936,7 @@ export class GroupRoomManager {
     this.bannerAction.onMessage = (packet: unknown, meta: { peerId: string }) => {
       this.receiveProfilePayload(packet, meta.peerId, true);
     };
+    this.setupRoomBanner();
     this.fileAction = this.room.makeAction('chat_file_v2');
     this.profileStatsAction = this.room.makeAction('profile_stats_v1');
     this.profileStatsAction.onMessage = (packet: unknown, meta: { peerId: string }) =>
@@ -2251,6 +2258,7 @@ export class GroupRoomManager {
       this.nativeVideoAction,
       this.profileAction,
       this.bannerAction,
+      this.roomBannerAction,
       this.profileStatsAction,
     ].forEach((action) => {
       if (!action?.onMessage) return;
@@ -2282,6 +2290,25 @@ export class GroupRoomManager {
         return handler(...args);
       };
     });
+  }
+
+  private setupRoomBanner(): void {
+    this.roomBannerSync?.close();
+    this.roomBannerAction = this.room.makeAction('room_banner_v1');
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const manager = this;
+    this.roomBannerSync = new RoomBannerSync({
+      roomId: this.roomId,
+      get authority() {
+        return manager.session.authority;
+      },
+      allowed: (peerId) => this.payloadPeerAllowed(peerId),
+      targets: () => (this.previewOnly ? [] : this.admittedTargets()),
+      send: (packet, peerId) => this.roomBannerAction?.send(packet, { target: peerId }),
+    });
+    this.roomBannerAction.onMessage = (packet: unknown, meta: { peerId: string }) => {
+      void this.roomBannerSync?.receive(packet, meta.peerId).catch(() => {});
+    };
   }
 
   private bindRoomListeners(): void {
@@ -2722,6 +2749,7 @@ export class GroupRoomManager {
     profileStats.forget(peerId);
     this.profileTransfer?.forget(peerId);
     this.bannerTransfer?.forget(peerId);
+    this.roomBannerSync?.forget(peerId);
     this.streamWatch.removePeer(peerId);
     this.nativeVideo?.stop(undefined, peerId);
     this.nativeVideo?.clearBlocked(undefined, peerId);
@@ -3200,6 +3228,14 @@ export class GroupRoomManager {
     return this.admin.updateRoomName(name);
   }
 
+  /** Sets or removes the banner every member receives. */
+  public async updateRoomBanner(image: RoomBannerImage | null): Promise<boolean> {
+    if (!this.session.authority?.isLocalHost() || !this.roomBannerSync) return false;
+    await roomBanners.setShared(this.roomId, image);
+    await this.roomBannerSync.publish();
+    return true;
+  }
+
   public updateRoomPassword(newPassword: string): Promise<boolean> {
     return this.admin.updateRoomPassword(newPassword);
   }
@@ -3256,6 +3292,8 @@ export class GroupRoomManager {
     this.profileTransfer = null;
     this.bannerTransfer?.close();
     this.bannerTransfer = null;
+    this.roomBannerSync?.close();
+    this.roomBannerSync = null;
     this.setLocalVoiceState({ inVoice: false, muted: false, deafened: false }, null);
     this.voice.clear();
     this.stopStream();

@@ -51,6 +51,7 @@ import {
   VolumeX,
   Square,
   MonitorUp,
+  MonitorSpeaker,
 } from 'lucide-react';
 import { useContextMenu, type ContextMenuAction } from '../../common/overlays/ContextMenu';
 import { getUserVoiceActions } from '../voice/voice_user_actions';
@@ -423,13 +424,16 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     stopWatchingStream(slot.peerId);
   };
 
-  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    e.stopPropagation();
-    const val = parseInt(e.target.value, 10);
+  const applyVolume = (val: number) => {
     setVolume(val);
     setIsMuted(val === 0);
     if (val > 0) setLastVolume(val);
     audioContextManager.setPeerVolume(slot.peerId, val, val === 0, volumePrefKey);
+  };
+
+  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    applyVolume(parseInt(e.target.value, 10));
   };
 
   const handleToggleMute = (e?: React.MouseEvent) => {
@@ -469,6 +473,35 @@ export const VideoCard: React.FC<VideoCardProps> = ({
       actions.push(
         ...getUserVoiceActions({ peerId: ownerPeerId, publicKey: slot.ownerPublicKey, username: slot.senderName }),
       );
+      // Picture-in-Picture owns its own volume control while the stream is detached.
+      if (!isPipActive)
+        actions.push(
+          {
+            id: 'stream-volume',
+            get label() {
+              return t('stream.volumeLabel');
+            },
+            icon: <MonitorSpeaker size={15} />,
+            separator: true,
+            slider: {
+              value: isMuted ? 0 : volume,
+              min: 0,
+              max: 100,
+              step: 1,
+              defaultValue: 100,
+              formatValue: (val) => `${val}%`,
+              onChange: applyVolume,
+            },
+          },
+          {
+            id: 'mute',
+            get label() {
+              return isMuted || volume === 0 ? t('message.5cfebda5d336') : t('message.70f507f2963f');
+            },
+            icon: isMuted || volume === 0 ? <Volume2 size={15} /> : <VolumeX size={15} />,
+            onSelect: () => handleToggleMute(),
+          },
+        );
     }
     if (layoutMode === 'spotlight' && inTray && !isSelectedFeatured)
       actions.push({
@@ -527,15 +560,6 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           },
           icon: showLocalPreview ? <EyeOff size={15} /> : <Eye size={15} />,
           onSelect: () => setShowLocalPreview(!showLocalPreview),
-        });
-      else
-        actions.push({
-          id: 'mute',
-          get label() {
-            return isMuted || volume === 0 ? t('message.5cfebda5d336') : t('message.70f507f2963f');
-          },
-          icon: isMuted ? <Volume2 size={15} /> : <VolumeX size={15} />,
-          onSelect: () => handleToggleMute(),
         });
       if (!inTray) {
         actions.push({

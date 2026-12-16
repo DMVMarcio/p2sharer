@@ -2254,5 +2254,13 @@
   "home.noSearchResults": "找不到符合搜尋條件的房間。",
   "layout.resizeChatHeight": "調整聊天高度",
   "layout.dockChat": "將聊天固定在側邊",
-  "layout.floatChat": "讓聊天懸浮顯示"
+  "layout.floatChat": "讓聊天懸浮顯示",
+  "home.loadingRooms": "正在載入你的房間…",
+  "stream.volumeLabel": "串流音量",
+  "roomBanner.label": "房間橫幅",
+  "roomBanner.hostHint": "所有加入房間的人都會收到此橫幅。",
+  "roomBanner.ownerHint": "你下次進入房間時，成員會收到此橫幅。",
+  "roomBanner.memberHint": "僅改變你在此裝置上看到的內容。",
+  "roomBanner.followRoom": "使用房間的橫幅",
+  "roomBanner.saveFailed": "無法儲存房間橫幅。"
 }

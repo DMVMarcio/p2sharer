@@ -21,6 +21,16 @@ export interface HostCommand {
   signature: string;
 }
 
+/** The host's signed choice of room banner; an empty hash means the room has none. */
+export interface RoomBannerDescriptor {
+  roomId: string;
+  epoch: number;
+  revision: number;
+  hash: string;
+  size: number;
+  signature: string;
+}
+
 export interface AdminAdmission {
   roomId: string;
   epoch: number;
@@ -41,6 +51,9 @@ const commandData = (value: HostCommand) => [
 const adminAdmissionData = (value: AdminAdmission) => [
   value.roomId, value.epoch, value.targetPeerId, value.targetKey,
   value.adminKey, value.grant.sequence,
+];
+const bannerData = (value: RoomBannerDescriptor) => [
+  value.roomId, value.epoch, value.revision, value.hash, value.size,
 ];
 
 export class RoomAuthority {
@@ -146,6 +159,27 @@ export class RoomAuthority {
     this.seenCommands.add(identifier);
     this.commandSequence = Math.max(this.commandSequence, command.sequence);
     return true;
+  }
+
+  /** The signing key that owned the room during an epoch, when its transfer is known. */
+  private keyAt(epoch: number): string | undefined {
+    return epoch === 0 ? this.rootKey : this.chain.find((transfer) => transfer.epoch === epoch)?.nextKey;
+  }
+
+  async signBanner(hash: string, size: number, previousRevision = 0): Promise<RoomBannerDescriptor> {
+    const revision = Math.max(this.nextSnapshotRevision(), previousRevision + 1);
+    const descriptor: RoomBannerDescriptor = {
+      roomId: this.roomId, epoch: this.epoch, revision, hash, size, signature: '',
+    };
+    descriptor.signature = await this.auth.signControl('room-banner', bannerData(descriptor));
+    return descriptor;
+  }
+
+  /** Any member may relay a banner, so it stands on the signature of that epoch's host. */
+  async verifyBanner(descriptor: RoomBannerDescriptor): Promise<boolean> {
+    const key = this.keyAt(descriptor.epoch);
+    return Boolean(key && descriptor.roomId === this.roomId && descriptor.epoch <= this.epoch &&
+      await this.auth.verifyControl('room-banner', bannerData(descriptor), descriptor.signature, key));
   }
 
   async verifyGrant(command: HostCommand): Promise<boolean> {
