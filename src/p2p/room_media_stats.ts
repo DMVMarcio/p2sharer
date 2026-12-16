@@ -55,7 +55,10 @@ export class RoomMediaStatsController {
   private lastLocalStats: { bytesSent: number; timestamp: number } | null = null;
   private peerStatsCache = new Map<string, CachedStats>();
   private localStatsCache: CachedStats | null = null;
-  private mediaStatsSamples = new Map<string, { bytes: number; at: number; nativeFrames?: number }>();
+  private mediaStatsSamples = new Map<
+    string,
+    { bytes: number; at: number; nativeFrames?: number; framesDecoded: number; processingSeconds: number }
+  >();
   /** Encoder per local media id, as last shared with viewers. */
   private localEncoders = new Map<string, CodecInfo>();
   /** Streamers' encoders keyed by stream slot (`owner/mediaId`). */
@@ -291,6 +294,8 @@ export class RoomMediaStatsController {
     let timestamp = 0;
     let connections = 0;
     let nativeFrames: number | undefined;
+    let framesDecoded = 0;
+    let processingSeconds = 0;
     let browserCodec: CodecInfo | null = null;
     try {
       for (const [owner, peer] of Object.entries(this.host.getPeers() ?? {})) {
@@ -311,6 +316,8 @@ export class RoomMediaStatsController {
           if (report.frameWidth) result.width = report.frameWidth;
           if (report.frameHeight) result.height = report.frameHeight;
           bytes += (slot.isLocal ? report.bytesSent : report.bytesReceived) || 0;
+          framesDecoded += report.framesDecoded || 0;
+          processingSeconds += report.totalProcessingDelay || 0;
           timestamp = Math.max(timestamp, report.timestamp || 0);
         });
         connections++;
@@ -343,6 +350,9 @@ export class RoomMediaStatsController {
         result.bitrateKbps = Math.round(
           ((bytes - previous.bytes) * 8) / (timestamp - previous.at) / Math.max(1, connections),
         );
+        const frames = framesDecoded - previous.framesDecoded;
+        const processing = processingSeconds - previous.processingSeconds;
+        if (frames > 0 && processing > 0) result.videoDelayMs = Math.round((processing * 1000) / frames);
         if (
           nativeFrames !== undefined &&
           previous.nativeFrames !== undefined &&
@@ -354,7 +364,7 @@ export class RoomMediaStatsController {
         }
       }
       if (timestamp && (!previous || timestamp - previous.at >= 500))
-        this.mediaStatsSamples.set(key, { bytes, at: timestamp, nativeFrames });
+        this.mediaStatsSamples.set(key, { bytes, at: timestamp, nativeFrames, framesDecoded, processingSeconds });
       if (!slot.isLocal) {
         result.decoder = await completeHiddenDecoder(browserCodec);
         result.encoder = this.remoteEncoders.get(key) ?? null;

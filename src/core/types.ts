@@ -101,6 +101,8 @@ export interface PeerStatsInfo {
   encoder?: import('./media/codec_info').CodecInfo | null;
   /** Video decoder this client uses for a received stream. */
   decoder?: import('./media/codec_info').CodecInfo | null;
+  /** Average time a received frame spent buffered and decoding since the previous sample. */
+  videoDelayMs?: number | null;
 }
 
 export interface ChatReplyReference {

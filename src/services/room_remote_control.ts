@@ -28,7 +28,11 @@ import {
   type RemoteInputEvent,
   type VirtualGamepadSlot,
 } from '../core/stream/remote_control.ts';
+import { InputEchoMeter, type EchoSummary } from '../core/stream/remote_control_latency.ts';
+import { logDiagnostic } from '../core/logger.ts';
 import { showToast } from '../hooks/useToast.ts';
+
+const LATENCY_LOG_INTERVAL_MS = 10_000;
 
 /** What remote control needs from the room service. */
 export interface RoomRemoteControlHost {
@@ -75,6 +79,7 @@ export class RoomRemoteControl {
     }
   >();
   private readonly host: RoomRemoteControlHost;
+  private latency: { slotPeerId: string; meter: InputEchoMeter; loggedAt: number } | null = null;
 
   constructor(host: RoomRemoteControlHost) {
     this.host = host;
@@ -372,6 +377,9 @@ export class RoomRemoteControl {
         return;
       }
       if (!targetKey || !stateStore.subscribedStreams.has(targetKey)) return;
+      if (this.latency?.slotPeerId === targetKey && packet.actorPeerId !== 'host') {
+        this.latency.meter.echoed(packet.x, packet.y, performance.now());
+      }
       this.remoteCursorStates = {
         ...this.remoteCursorStates,
         [targetKey]: {
@@ -581,6 +589,36 @@ export class RoomRemoteControl {
       { type: 'input', mediaId: current.mediaId, event },
       current.hostPeerId,
     );
+    if (event.kind === 'mouseMove') this.measureLatency(slotPeerId, event.x, event.y);
+  }
+
+  private measureLatency(slotPeerId: string, x: number, y: number): void {
+    const now = performance.now();
+    if (this.latency?.slotPeerId !== slotPeerId) {
+      this.latency = { slotPeerId, meter: new InputEchoMeter(), loggedAt: now };
+    }
+    this.latency.meter.sent(x, y, now);
+    if (now - this.latency.loggedAt < LATENCY_LOG_INTERVAL_MS) return;
+    this.latency.loggedAt = now;
+    const echo = this.latency.meter.take();
+    if (echo) void this.logLatency(slotPeerId, echo);
+  }
+
+  /**
+   * The response on screen takes the echo plus the time the video waits and decodes here. Capture
+   * and encoding on the host are not visible from this side, so the total is a lower bound.
+   */
+  private async logLatency(slotPeerId: string, echo: EchoSummary): Promise<void> {
+    const stats = await this.host.roomManager?.getPeerStats(slotPeerId).catch(() => null);
+    const videoDelayMs = stats?.videoDelayMs ?? null;
+    logDiagnostic('INFO', 'remoteControl.latency', 'Viewer input latency', {
+      samples: echo.samples,
+      echoMedianMs: echo.medianMs,
+      echoP95Ms: echo.p95Ms,
+      networkRttMs: stats?.pingMs ?? null,
+      videoDelayMs,
+      minimumToScreenMs: videoDelayMs === null ? null : echo.medianMs + videoDelayMs,
+    });
   }
 
   public requestRemoteControlElevation(slotPeerId: string): void {

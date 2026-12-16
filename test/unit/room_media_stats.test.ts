@@ -112,6 +112,11 @@ test("a viewer sees the streamer's announced encoder and its own decoder", async
   assert.deepEqual(result?.encoder, { codec: 'AV1', implementation: 'NVIDIA NVENC', hardware: true });
   assert.deepEqual(result?.decoder, { codec: 'H.264', implementation: 'Direct3D 11', hardware: true });
 
+  const inbound = receiverStats.get('in') as Record<string, number>;
+  Object.assign(inbound, { framesDecoded: 70, totalProcessingDelay: 1.2, bytesReceived: 90_000, timestamp: 1001 });
+  stats['peerStatsCache'].clear();
+  assert.equal((await stats.peerStats(slot.peerId))?.videoDelayMs, 20, '1.2 s spread over 60 new frames');
+
   stats.removePeer('streamer');
   const afterLeave = await stats.peerStats(slot.peerId);
   assert.equal(afterLeave?.encoder, null, 'a departed streamer leaves no encoder behind');
