@@ -367,6 +367,7 @@ export const ChatPane: React.FC = () => {
         if (latest.current.editingId === id) setEditingId(null);
         setPickerTarget(null);
       },
+      copyHash: (hash) => latest.current.copyText(hash),
       download: (id, saveAs) => latest.current.startDownload(id, saveAs),
       reveal: (messageId, requestId) => latest.current.revealDownload(messageId, requestId),
       preview: (id) => {
@@ -465,7 +466,14 @@ export const ChatPane: React.FC = () => {
           </div>
         )}
         <form autoComplete="off" className="chat-input-bar" id="chat-input-form" onSubmit={handleSubmit}>
-          <div className="chat-input-pill">
+          <div
+            className="chat-input-pill"
+            onMouseDown={(event) => {
+              if ((event.target as Element).closest('button, .chat-composer-editor')) return;
+              event.preventDefault();
+              inputRef.current?.focus();
+            }}
+          >
             <EmojiComposerInput
               ref={inputRef}
               value={inputText}

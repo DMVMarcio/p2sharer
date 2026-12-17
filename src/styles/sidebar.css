@@ -718,25 +718,69 @@
 .chat-file-progress-button:hover .chat-file-progress-stop {
   color: var(--danger-text);
 }
+/* A message with a visible image has no bubble: the picture itself is the message. */
+.chat-msg-bubble.chat-msg-image {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.chat-file-image {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
+.chat-msg.is-own .chat-file-image {
+  margin-left: auto;
+}
 .chat-file-image-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  max-height: 220px;
-  margin-bottom: 7px;
+  display: block;
+  max-width: 100%;
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--bg-card);
+  border-radius: 12px;
+  background: transparent;
   cursor: zoom-in;
 }
 .chat-file-image-button img {
   display: block;
   max-width: 100%;
-  max-height: 220px;
+  max-height: 280px;
   object-fit: contain;
+}
+.chat-msg-highlighted .chat-file-image-button {
+  box-shadow: 0 0 0 2px var(--accent-color);
+}
+.chat-file-image .chat-file-download-wrap {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+.chat-file-image:hover .chat-file-download-wrap,
+.chat-file-image:has(:focus-visible) .chat-file-download-wrap,
+.chat-file-image .chat-file-download-wrap.is-busy {
+  opacity: 1;
+}
+.chat-file-image .chat-file-download-wrap > * {
+  border-radius: 50%;
+  background: var(--stream-hud-bg);
+  box-shadow: var(--shadow-md);
+}
+.chat-file-image-status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+@media (hover: none) {
+  .chat-file-image .chat-file-download-wrap {
+    opacity: 1;
+  }
 }
 .chat-file-preview-placeholder {
   display: flex;
@@ -1229,7 +1273,7 @@
   background: var(--bg-card-hover);
   color: var(--text-primary);
 }
-.chat-msg-highlighted .chat-msg-bubble {
+.chat-msg-highlighted .chat-msg-bubble:not(.chat-msg-image) {
   border-color: var(--accent-color);
   box-shadow: 0 0 0 2px var(--accent-subtle);
 }
@@ -1597,15 +1641,11 @@
   align-items: center;
   gap: 8px;
   padding: 6px 6px 6px 14px;
-  border-radius: var(--radius-full);
+  /* Half of the one-line height: round with one line, still a box when the text grows. */
+  border-radius: 23px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-input);
-}
-
-.chat-input-pill .chat-composer-field {
-  min-width: 0;
-  display: flex;
-  align-items: center;
+  cursor: text;
 }
 
 .chat-input-pill .chat-composer-editor,

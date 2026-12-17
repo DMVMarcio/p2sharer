@@ -1,3 +1,4 @@
+import { volumeWheelRef } from '../../core/ui/volume_wheel';
 import { localizeError, localizeText, t } from '../../i18n';
 import { useLocale } from '../../hooks/useLocale';
 import { useElementFullscreen } from '../../hooks/media/useElementFullscreen';
@@ -308,6 +309,7 @@ export const TwitchPipView: React.FC<{ instanceId: string }> = ({ instanceId }) 
             </TooltipButton>
 
             <input
+              ref={volumeWheelRef}
               autoComplete="off"
               type="range"
               min={0}

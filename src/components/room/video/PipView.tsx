@@ -12,6 +12,7 @@ import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { StreamWatcher } from '../../../core/types';
 import { stateStore } from '../../../core/state_store';
 import { useElementFullscreen } from '../../../hooks/media/useElementFullscreen';
+import { volumeWheelRef } from '../../../core/ui/volume_wheel';
 import { useStreamZoom } from '../../../hooks/stream/useStreamZoom';
 import { ZoomControlBar } from '../stream/ZoomControlBar';
 import { StreamStatsOverlay } from '../stream/StreamStatsOverlay';
@@ -564,7 +565,7 @@ export const PipView: React.FC<PipViewProps> = ({ peerId }) => {
         <div className="stream-controls-group">
           {/* Audio Volume Controller */}
           {!isLocal && (
-            <div className={`stream-volume-controller ${isMuted ? 'muted' : ''}`}>
+            <div className={`stream-volume-controller ${isMuted ? 'muted' : ''}`} ref={volumeWheelRef}>
               <Tooltip content={isMuted ? t("message.d99ff5fe7c0d") : t("message.712929976510")} onOpenChange={handleTooltipOpenChange}>
                 <button
                   type="button"

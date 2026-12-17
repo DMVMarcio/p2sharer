@@ -1,4 +1,4 @@
-import React, { type RefObject } from 'react';
+import React, { useRef, type RefObject } from 'react';
 import { selfId } from '@trystero-p2p/core';
 import { Smile } from 'lucide-react';
 import { t } from '../../../i18n';
@@ -17,13 +17,14 @@ import { SystemNoticeText } from './SystemNoticeText';
 import { ChatMessageMenu } from './ChatMessageMenu';
 import { getChatMessageActions, type ChatMessageActionsProps } from './chat_message_actions';
 import { EditedMessageMarker } from './EditedMessageMarker';
-import { ChatFileAttachment } from './ChatFileAttachment';
+import { ChatFileAttachment, type ChatFileAttachmentHandle } from './ChatFileAttachment';
 
 /** Stable callbacks shared by every row; the pane keeps them pointing at its latest state. */
 export interface ChatRowHandlers {
   reply: (id: string) => void;
   copyText: (text: string) => void;
   copyImage: (url: string) => void;
+  copyHash: (hash: string) => void;
   edit: (message: ChatMessage) => void;
   remove: (id: string) => void;
   download: (id: string, saveAs: boolean) => void;
@@ -84,6 +85,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   speedUnit,
   handlers,
 }: Props) {
+  const attachmentRef = useRef<ChatFileAttachmentHandle>(null);
   const timeStr = new Date(msg.timestamp).toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
 
   if (msg.isSystem || msg.sender === 'Sistema') {
@@ -115,7 +117,10 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
     onEdit: () => handlers.edit(msg),
     onDelete: () => handlers.remove(msg.id),
     isFile: Boolean(msg.file),
-    onSaveAs: () => handlers.download(msg.id, true),
+    // A visible image has no file row below it, so its file actions live in the menu.
+    onSave: imagePreview ? () => attachmentRef.current?.download(false) : undefined,
+    onSaveAs: () => attachmentRef.current?.download(true),
+    onCopyHash: imagePreview && msg.file?.sha256 ? () => handlers.copyHash(msg.file!.sha256) : undefined,
   };
 
   return (
@@ -161,7 +166,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
         <ChatMessageMenu {...messageActions} />
       </div>
       <div className="chat-msg-bubble-row">
-        <div className={`chat-msg-bubble${msg.file ? '' : ' chat-msg-text'}`}>
+        <div className={`chat-msg-bubble${imagePreview ? ' chat-msg-image' : msg.file ? '' : ' chat-msg-text'}`}>
           {msg.replyTo && !repliedMessage?.deletedAt && (
             <button type="button" className="chat-msg-reply" onClick={() => handlers.jump(msg.replyTo!.id)}>
               <span>{msg.replyTo.sender}</span>
@@ -199,10 +204,11 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
             </div>
           ) : msg.file ? (
             <ChatFileAttachment
+              ref={attachmentRef}
               message={msg}
               speedUnit={speedUnit}
               transfers={transfers}
-              preview={preview}
+              preview={imagePreview}
               savedRequestId={savedRequestId}
               onRequest={(saveAs) => handlers.download(msg.id, saveAs)}
               onPreview={() => handlers.preview(msg.id)}

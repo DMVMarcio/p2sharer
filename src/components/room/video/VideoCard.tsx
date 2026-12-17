@@ -26,6 +26,7 @@ import { RoomSlotInfo } from '../../../core/types';
 import { useRoom } from '../../../hooks/useRoom';
 import { useStore } from '../../../hooks/useStore';
 import { useElementFullscreen } from '../../../hooks/media/useElementFullscreen';
+import { volumeWheelRef } from '../../../core/ui/volume_wheel';
 import { useStreamZoom } from '../../../hooks/stream/useStreamZoom';
 import { audioContextManager } from '../../../audio/audio_context_manager';
 import { getStreamVolumePreferenceKey } from '../../../core/media/stream_volume_preferences';
@@ -1074,7 +1075,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           {!inTray && !isPipActive && (
             <div className="stream-controls-group" onClick={(e) => e.stopPropagation()}>
               {!slot.isLocal && (
-                <div className="stream-volume-controller">
+                <div className="stream-volume-controller" ref={volumeWheelRef}>
                   <Tooltip
                     content={isMuted || volume === 0 ? t('message.5cfebda5d336') : t('message.70f507f2963f')}
                     onOpenChange={handleTooltipOpenChange}

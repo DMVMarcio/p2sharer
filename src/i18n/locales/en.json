@@ -688,7 +688,7 @@
   "message.0156c3e1a240": "Drawing limit:",
   "message.e13520183b92": "Video encoder:",
   "message.2e0fd9488d50": "Automatic (recommended)",
-  "message.f574fa78f3a3": "Generic (default)",
+  "message.f574fa78f3a3": "Generic (compatibility)",
   "message.dc0fc785c2e0": "Mouse cursor capture",
   "message.792b3073212b": "Show the mouse cursor by default when starting a stream",
   "message.da60254327a5": "P2P connection and TURN relay",

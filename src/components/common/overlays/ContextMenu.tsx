@@ -1,3 +1,4 @@
+import { volumeWheelRef } from '../../../core/ui/volume_wheel';
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
@@ -299,6 +300,7 @@ export function ContextMenuProvider({ children, getActions = () => [] }: {
             <div
               key={action.id}
               role="none"
+              ref={volumeWheelRef}
               className={`context-menu-slider-item ${action.separator ? 'context-menu-separated' : ''}`}
             >
               <div className="context-menu-slider-header">

@@ -9,6 +9,8 @@ export interface NativeEncoderSupport {
   supported_codecs?: VideoCodecId[];
 }
 const STORAGE_KEY = 'p2sharer_video_encoder';
+// Set once a choice is saved under the corrected label: "Generic" used to be shown as the default.
+const ENCODER_CONFIRMED_KEY = 'p2sharer_video_encoder_confirmed';
 const WINDOW_DXGI_FALLBACK_KEY = 'p2sharer_window_dxgi_fallback';
 const VIDEO_CODEC_KEY = 'p2sharer_video_codec';
 export function normalizeEncoderPreference(value: string | null, nvencAvailable?: boolean): EncoderPreference {
@@ -19,12 +21,14 @@ export function normalizeEncoderPreference(value: string | null, nvencAvailable?
 export function getEncoderPreference(nvencAvailable?: boolean): EncoderPreference {
   if (typeof localStorage === 'undefined') return 'auto';
   const saved = localStorage.getItem(STORAGE_KEY);
-  const value = normalizeEncoderPreference(saved, nvencAvailable);
+  const mislabeled = saved === 'generic' && localStorage.getItem(ENCODER_CONFIRMED_KEY) === null;
+  const value = mislabeled ? 'auto' : normalizeEncoderPreference(saved, nvencAvailable);
   if (saved !== null && saved !== value) localStorage.setItem(STORAGE_KEY, value);
   return value;
 }
 export function saveEncoderPreference(value: EncoderPreference): void {
   localStorage.setItem(STORAGE_KEY, normalizeEncoderPreference(value));
+  localStorage.setItem(ENCODER_CONFIRMED_KEY, 'true');
 }
 export function getWindowDxgiFallbackPreference(): boolean {
   if (typeof localStorage === 'undefined') return true;

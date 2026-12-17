@@ -1,3 +1,4 @@
+import { volumeWheelRef } from '../../core/ui/volume_wheel';
 import { t } from '../../i18n';
 import { useLocale } from '../../hooks/useLocale';
 import React from 'react';
@@ -52,7 +53,7 @@ export const YouTubeControls: React.FC<Props> = ({ hasVideo, playing, hasPreviou
         <span className="youtube-time-readout">{formatMediaTime(position)} <span>/</span> {formatMediaTime(timelineDuration)}</span>
         {live && <span className="youtube-live-label">{t("message.b7c19868a9a8")}</span>}
       </div>
-      <div className="youtube-volume-control">
+      <div className="youtube-volume-control" ref={volumeWheelRef}>
         <TooltipButton tooltip={captions ? t("message.44cac55cd399") : t("message.ca0e837b4bbe")}
           className={`youtube-control-button ${captions ? 'youtube-captions-active' : ''}`}
           aria-pressed={captions} onClick={onToggleCaptions}>

@@ -191,6 +191,7 @@ test('own sent images expose Save and Save As while own non-image files retain t
     onReveal: () => {},
   };
   await render(React.createElement(ChatFileAttachment, props));
+  assert.equal(document.querySelector('.chat-file-card-row'), null, 'a visible image carries no file row');
   await click(document.querySelector('.chat-file-image-button'));
   assert.equal(document.querySelector('.chat-image-viewer').parentElement, document.body);
   assert.ok(document.querySelector('.chat-image-viewer').contains(document.activeElement));
@@ -214,8 +215,10 @@ test('own sent images expose Save and Save As while own non-image files retain t
 
 test('an unverified file asks before downloading and cancelling requests nothing', async () => {
   const requests = [];
+  const handle = React.createRef();
   await render(
     React.createElement(ChatFileAttachment, {
+      ref: handle,
       message: {
         id: 'unverified',
         authorId: 'other-peer',
@@ -240,6 +243,10 @@ test('an unverified file asks before downloading and cancelling requests nothing
     await settleExit();
     assert.equal(document.querySelector('[role="dialog"]'), null);
   };
+  await act(async () => handle.current.download(true));
+  assert.ok(document.querySelector('[role="dialog"]').textContent.includes('Bob'), 'the message menu warns too');
+  await click([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === 'Cancelar'));
+  await settleExit();
   await choose('Cancelar');
   assert.deepEqual(requests, []);
   await choose('Baixar mesmo assim');

@@ -1,3 +1,4 @@
+import { volumeWheelRef } from '../../../core/ui/volume_wheel';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Headphones, Mic, Settings2, Square, Volume2 } from 'lucide-react';
@@ -172,6 +173,7 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({ panel, anc
               <span className="voice-slider-value">{prefs.inputVolume}%</span>
             </div>
             <input
+              ref={volumeWheelRef}
               autoComplete="off"
               type="range"
               id="voice-quick-input-volume"
@@ -289,6 +291,7 @@ export const VoiceQuickPopover: React.FC<VoiceQuickPopoverProps> = ({ panel, anc
               <span className="voice-slider-value">{prefs.outputVolume}%</span>
             </div>
             <input
+              ref={volumeWheelRef}
               autoComplete="off"
               type="range"
               id="voice-quick-output-volume"

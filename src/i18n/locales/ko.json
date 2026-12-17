@@ -688,7 +688,7 @@
   "message.0156c3e1a240": "추첨 한도:",
   "message.e13520183b92": "비디오 인코더:",
   "message.2e0fd9488d50": "자동(권장)",
-  "message.f574fa78f3a3": "일반(기본값)",
+  "message.f574fa78f3a3": "일반(호환성)",
   "message.dc0fc785c2e0": "마우스 커서 캡처",
   "message.792b3073212b": "스트림을 시작할 때 기본적으로 마우스 커서 표시",
   "message.da60254327a5": "P2P 연결 및 TURN 릴레이",

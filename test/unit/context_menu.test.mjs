@@ -111,6 +111,9 @@ test('message actions respect authorship and attachment behavior', () => {
   assert.deepEqual(ids({ own: true }), ['reply', 'copy', 'edit', 'delete']);
   assert.deepEqual(ids({ own: false, isFile: true }), ['reply', 'save']);
   assert.deepEqual(ids({ own: true, isFile: true }), ['reply', 'delete']);
+  const image = { isFile: true, onSave() {}, onCopyImage() {}, onCopyHash() {} };
+  assert.deepEqual(ids({ ...image, own: false }), ['reply', 'download', 'save', 'copy-image', 'copy-hash']);
+  assert.deepEqual(ids({ ...image, own: true }), ['reply', 'download', 'save', 'copy-image', 'copy-hash', 'delete']);
 });
 
 test('fullscreen menus stay inside the fullscreen surface and dismiss on scrolling', async () => {

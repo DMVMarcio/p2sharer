@@ -3,7 +3,7 @@ import { useModalDialogBehavior } from '../../common/overlays/useModalDialogBeha
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
 import { isTauri } from '@tauri-apps/api/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Copy, Download, File, FolderInput, FolderSearch, Image as ImageIcon, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { ChatMessage } from '../../../core/types';
 import type { FileProgress } from '../../../p2p/chat_file_transfer_types';
@@ -19,7 +19,13 @@ import { calculateFocalZoom, clampZoom } from '../stream/zoom_utils';
 import { useContextMenu, type ContextMenuAction } from '../../common/overlays/ContextMenu';
 import { copyImageToClipboard } from '../../../core/ui/image_clipboard';
 
+/** Lets the message menu start the same download, with its unverified file warning. */
+export interface ChatFileAttachmentHandle {
+  download: (saveAs: boolean) => void;
+}
+
 interface Props {
+  ref?: Ref<ChatFileAttachmentHandle>;
   message: ChatMessage;
   transfers: FileProgress[];
   preview?: string;
@@ -32,6 +38,7 @@ interface Props {
 }
 
 export function ChatFileAttachment({
+  ref,
   message,
   transfers,
   preview,
@@ -73,6 +80,7 @@ export function ChatFileAttachment({
     if (!file.sha256 && !own) setUnverifiedSaveAs(saveAs);
     else onRequest(saveAs);
   };
+  useImperativeHandle(ref, () => ({ download }));
   // Messages contain their own painting, so an inline popup would be clipped by the row.
   const openDownloadMenu = (event: React.MouseEvent) =>
     openContextMenu(
@@ -167,133 +175,150 @@ export function ChatFileAttachment({
     stage.addEventListener('wheel', wheel, { passive: false });
     return () => stage.removeEventListener('wheel', wheel);
   }, [viewer, zoom, pan]);
-  return (
-    <div className="chat-file-card">
-      {file.isImage && image && (
+  const downloadControls = (
+    <div className={`chat-file-download-wrap ${receiving ? 'is-busy' : ''}`}>
+      {isTauri() && savedRequestId && (
+        <Tooltip content={t('message.effbe5e6d9fb')}>
+          <button
+            type="button"
+            className="chat-file-reveal-button"
+            aria-label={t('message.9392dee15ee6')}
+            onClick={() => onReveal(savedRequestId)}
+          >
+            <FolderSearch size={16} />
+          </button>
+        </Tooltip>
+      )}
+      {receiving ? (
+        <FileProgressRing
+          pending={receiving.status === 'pending'}
+          progress={receiving.total ? receiving.bytes / receiving.total : 0}
+          label={t('message.cdd64d8d4333')}
+          onCancel={() => onCancel(receiving.requestId)}
+        />
+      ) : (
         <button
-          className="chat-file-image-button"
-          onClick={() => {
-            setZoom(1);
-            setPan({ x: 0, y: 0 });
-            setViewer(true);
-          }}
-          aria-label={t('message.2582c6fedfcd', { v0: file.name })}
+          type="button"
+          className="chat-file-download-button"
+          aria-label={t('common.download')}
+          aria-haspopup="menu"
+          onClick={openDownloadMenu}
         >
-          <img src={image} alt={file.name} />
+          <Download size={17} />
         </button>
       )}
-      {file.isImage && !image && (
-        <div className="chat-file-preview-placeholder">
-          {previewTransfer ? (
-            <FileProgressRing
-              pending={previewTransfer.status === 'pending'}
-              progress={previewTransfer.total ? previewTransfer.bytes / previewTransfer.total : 0}
-              label={t('message.edace2c64f82')}
-              onCancel={() => onCancel(previewTransfer.requestId)}
-            />
-          ) : !own && file.size <= MAX_IMAGE_PREVIEW_BYTES ? (
-            <button
-              type="button"
-              className="chat-file-preview-request"
-              aria-label={t('message.17131e2f53da', { v0: file.name })}
-              onClick={onPreview}
-            >
-              <Download size={20} />
-            </button>
-          ) : (
-            <ImageIcon size={22} aria-hidden="true" />
-          )}
-          <span>
-            {previewTransfer?.status === 'pending'
-              ? t('message.a6c8547e96c9')
-              : previewTransfer?.status === 'active'
-                ? t('message.98f989e0af58', { v0: formatTransferSpeed(previewTransfer.bytesPerSecond ?? 0, speedUnit) })
-                : file.size > MAX_IMAGE_PREVIEW_BYTES
-                  ? t('message.03d8e08e0311')
-                  : t('message.bff0b2e21dd8')}
-          </span>
-        </div>
+    </div>
+  );
+  const transferStatus = (
+    <>
+      {receiving && (
+        <small>
+          {receiving.status === 'pending'
+            ? t('message.a6c8547e96c9')
+            : t('message.913cec09c978', {
+                v0: Math.round(receiving.total ? (receiving.bytes / receiving.total) * 100 : 100),
+                v1: formatFileSize(receiving.bytes),
+                v2: formatFileSize(receiving.total),
+                v3: formatTransferSpeed(receiving.bytesPerSecond ?? 0, speedUnit),
+              })}
+        </small>
       )}
-      <div className="chat-file-card-row">
-        {file.isImage ? <ImageIcon size={19} /> : <File size={19} />}
-        <div className="chat-file-card-info">
-          <strong>{file.name}</strong>
-          <span className="chat-file-meta">
-            {formatFileSize(file.size)} ·{' '}
-            {file.sha256 ? (
-              <>
-                <span className="chat-file-hash">{file.sha256.slice(0, 16)}…</span>
-                <Tooltip content={file.sha256} compact={false} tooltipClassName="chat-file-hash-tooltip">
-                  <button
-                    type="button"
-                    className="chat-file-copy-hash"
-                    aria-label={t('message.255207d17041')}
-                    onClick={copyHash}
-                  >
-                    <Copy size={12} />
-                  </button>
-                </Tooltip>
-              </>
-            ) : (
-              t('chat.fileUnverified')
-            )}
-          </span>
-          {receiving && (
-            <small>
-              {receiving.status === 'pending'
-                ? t('message.a6c8547e96c9')
-                : t('message.913cec09c978', {
-                    v0: Math.round(receiving.total ? (receiving.bytes / receiving.total) * 100 : 100),
-                    v1: formatFileSize(receiving.bytes),
-                    v2: formatFileSize(receiving.total),
-                    v3: formatTransferSpeed(receiving.bytesPerSecond ?? 0, speedUnit),
-                  })}
-            </small>
-          )}
-          {sending.map((transfer) => (
-            <small key={transfer.requestId}>
-              {t('message.237b14cbb480')} {transfer.peerName ?? t('common.participant')} ·{' '}
-              {formatFileSize(transfer.bytes)} {t('message.959a45d44e6f')} {formatFileSize(transfer.total)} ·{' '}
-              {formatTransferSpeed(transfer.bytesPerSecond ?? 0, speedUnit)}
-            </small>
-          ))}
-          {!receiving && savedRequestId && <small>{t('message.0d0123be2282')}</small>}
-        </div>
-        {(!own || file.isImage) && (
-          <div className="chat-file-download-wrap">
-            {isTauri() && savedRequestId && (
-              <Tooltip content={t('message.effbe5e6d9fb')}>
+      {sending.map((transfer) => (
+        <small key={transfer.requestId}>
+          {t('message.237b14cbb480')} {transfer.peerName ?? t('common.participant')} · {formatFileSize(transfer.bytes)}{' '}
+          {t('message.959a45d44e6f')} {formatFileSize(transfer.total)} ·{' '}
+          {formatTransferSpeed(transfer.bytesPerSecond ?? 0, speedUnit)}
+        </small>
+      ))}
+      {!receiving && savedRequestId && <small>{t('message.0d0123be2282')}</small>}
+    </>
+  );
+  return (
+    <div className="chat-file-card">
+      {image && file.isImage ? (
+        <>
+          <div className="chat-file-image">
+            <button
+              className="chat-file-image-button"
+              onClick={() => {
+                setZoom(1);
+                setPan({ x: 0, y: 0 });
+                setViewer(true);
+              }}
+              aria-label={t('message.2582c6fedfcd', { v0: file.name })}
+            >
+              <img src={image} alt={file.name} />
+            </button>
+            {downloadControls}
+          </div>
+          {(receiving || sending.length > 0) && <div className="chat-file-image-status">{transferStatus}</div>}
+        </>
+      ) : (
+        <>
+          {file.isImage && (
+            <div className="chat-file-preview-placeholder">
+              {previewTransfer ? (
+                <FileProgressRing
+                  pending={previewTransfer.status === 'pending'}
+                  progress={previewTransfer.total ? previewTransfer.bytes / previewTransfer.total : 0}
+                  label={t('message.edace2c64f82')}
+                  onCancel={() => onCancel(previewTransfer.requestId)}
+                />
+              ) : !own && file.size <= MAX_IMAGE_PREVIEW_BYTES ? (
                 <button
                   type="button"
-                  className="chat-file-reveal-button"
-                  aria-label={t('message.9392dee15ee6')}
-                  onClick={() => onReveal(savedRequestId)}
+                  className="chat-file-preview-request"
+                  aria-label={t('message.17131e2f53da', { v0: file.name })}
+                  onClick={onPreview}
                 >
-                  <FolderSearch size={16} />
+                  <Download size={20} />
                 </button>
-              </Tooltip>
-            )}
-            {receiving ? (
-              <FileProgressRing
-                pending={receiving.status === 'pending'}
-                progress={receiving.total ? receiving.bytes / receiving.total : 0}
-                label={t('message.cdd64d8d4333')}
-                onCancel={() => onCancel(receiving.requestId)}
-              />
-            ) : (
-              <button
-                type="button"
-                className="chat-file-download-button"
-                aria-label={t('common.download')}
-                aria-haspopup="menu"
-                onClick={openDownloadMenu}
-              >
-                <Download size={17} />
-              </button>
-            )}
+              ) : (
+                <ImageIcon size={22} aria-hidden="true" />
+              )}
+              <span>
+                {previewTransfer?.status === 'pending'
+                  ? t('message.a6c8547e96c9')
+                  : previewTransfer?.status === 'active'
+                    ? t('message.98f989e0af58', {
+                        v0: formatTransferSpeed(previewTransfer.bytesPerSecond ?? 0, speedUnit),
+                      })
+                    : file.size > MAX_IMAGE_PREVIEW_BYTES
+                      ? t('message.03d8e08e0311')
+                      : t('message.bff0b2e21dd8')}
+              </span>
+            </div>
+          )}
+          <div className="chat-file-card-row">
+            {file.isImage ? <ImageIcon size={19} /> : <File size={19} />}
+            <div className="chat-file-card-info">
+              <strong>{file.name}</strong>
+              <span className="chat-file-meta">
+                {formatFileSize(file.size)} ·{' '}
+                {file.sha256 ? (
+                  <>
+                    <span className="chat-file-hash">{file.sha256.slice(0, 16)}…</span>
+                    <Tooltip content={file.sha256} compact={false} tooltipClassName="chat-file-hash-tooltip">
+                      <button
+                        type="button"
+                        className="chat-file-copy-hash"
+                        aria-label={t('message.255207d17041')}
+                        onClick={copyHash}
+                      >
+                        <Copy size={12} />
+                      </button>
+                    </Tooltip>
+                  </>
+                ) : (
+                  t('chat.fileUnverified')
+                )}
+              </span>
+              {transferStatus}
+            </div>
+            {(!own || file.isImage) && downloadControls}
           </div>
-        )}
-      </div>
+        </>
+      )}
       {unverifiedSaveAs !== null && (
         <ChatUnverifiedFileDialog
           sender={message.sender}

@@ -41,6 +41,27 @@ test('encoder preferences recover after GPU changes and preserve generic selecti
   }
 });
 
+test('an encoder saved under the old "Generic (default)" label returns to Automatic once', () => {
+  const values = new Map<string, string>([['p2sharer_video_encoder', 'generic']]);
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    },
+  });
+  try {
+    assert.equal(getEncoderPreference(), 'auto');
+    assert.equal(values.get('p2sharer_video_encoder'), 'auto');
+    saveEncoderPreference('generic');
+    assert.equal(getEncoderPreference(), 'generic');
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
 test('hardware receive codec probe excludes software-only AV1 and resolves room common codec', async () => {
   const prevReceiver = Object.getOwnPropertyDescriptor(globalThis, 'RTCRtpReceiver');
   const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');

@@ -688,7 +688,7 @@
   "message.0156c3e1a240": "图纸限制：",
   "message.e13520183b92": "视频编码器：",
   "message.2e0fd9488d50": "自动（推荐）",
-  "message.f574fa78f3a3": "通用（默认）",
+  "message.f574fa78f3a3": "通用（兼容）",
   "message.dc0fc785c2e0": "鼠标光标捕获",
   "message.792b3073212b": "启动流时默认显示鼠标光标",
   "message.da60254327a5": "P2P连接和TURN中继",

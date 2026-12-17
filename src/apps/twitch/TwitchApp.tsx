@@ -1,3 +1,4 @@
+import { volumeWheelRef } from '../../core/ui/volume_wheel';
 import { t } from '../../i18n/index.ts';
 import { useLocale } from '../../hooks/useLocale';
 import { useElementFullscreen } from '../../hooks/media/useElementFullscreen';
@@ -480,7 +481,7 @@ export const TwitchApp: React.FC<Props> = ({ instanceId, compact = false }) => {
           )}
 
           {/* Volume */}
-          <div className="twitch-volume-wrapper">
+          <div className="twitch-volume-wrapper" ref={volumeWheelRef}>
             <TooltipButton
               tooltip={muted || volume === 0 ? t('twitch.unmute') : t('twitch.mute')}
               className="twitch-btn"

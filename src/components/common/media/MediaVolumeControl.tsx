@@ -1,4 +1,5 @@
 import { Volume1, Volume2, VolumeX } from 'lucide-react';
+import { volumeWheelRef } from '../../../core/ui/volume_wheel';
 import { TooltipButton } from '../overlays/TooltipButton';
 
 interface Props {
@@ -14,7 +15,7 @@ interface Props {
 /** A single speaker control with the stream cards' mute/restore semantics. */
 export function MediaVolumeControl({ volume, muted, onVolumeChange, onToggleMute, label, muteLabel, unmuteLabel }: Props) {
   const silent = muted || volume === 0;
-  return <div className="media-volume-control" role="group" aria-label={label} onClick={event => event.stopPropagation()}>
+  return <div ref={volumeWheelRef} className="media-volume-control" role="group" aria-label={label} onClick={event => event.stopPropagation()}>
     <TooltipButton className="btn btn-secondary btn-sm media-volume-toggle" tooltip={silent ? unmuteLabel : muteLabel}
       aria-pressed={silent} onClick={onToggleMute}>
       {silent ? <VolumeX size={15} /> : volume < 0.5 ? <Volume1 size={15} /> : <Volume2 size={15} />}

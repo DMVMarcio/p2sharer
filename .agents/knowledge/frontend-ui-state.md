@@ -216,7 +216,15 @@ Text annotations use `StreamDrawingTextEditor`, a borderless native textarea anc
 
 The default-on `StateStore.rememberTransmissionSettings` preference is persisted under `p2sharer_remember_transmission_settings`. Settings exposes it beside transmission defaults and applies it only on Save. `saveTransmissionDefaults` centralizes persistence of resolution, FPS, bitrate, image quality, and cursor capture. The picker saves screen/window defaults only after a successful start or edit; cancellation and capture failure leave both saved defaults and the previous runtime configuration intact. The capture service accepts an explicit bitrate so starting a capture does not require changing global defaults beforehand. When remembering is off, picker changes still configure that capture but do not replace stored defaults. Camera choices remain independent per-picker drafts constrained by the device; editing retains exact active camera constraints without updating global defaults.
 
-`core/media/encoder_preferences.ts` centralizes validated encoder persistence and stale hardware selection recovery. Hardware options require a native probe; Automatic and Generic remain available. Settings drafts survive local tab changes and apply on Save. Encoder changes affect future screen/window captures, preserving active sessions and the camera path.
+`core/media/encoder_preferences.ts` centralizes validated encoder persistence and stale hardware selection recovery. Hardware options require a native probe; Automatic and Generic remain available. Settings drafts survive local tab changes and apply on Save. Encoder changes affect future screen/window captures, preserving active sessions and the camera path. Generic is labelled as the compatibility choice: it used to read "default", so a stored Generic without the `p2sharer_video_encoder_confirmed` mark returns once to Automatic, and any explicit choice sets the mark.
+
+## Volume wheel
+
+Attach `volumeWheelRef` (`core/ui/volume_wheel.ts`) to the element that wraps a volume range input. It steps the input by 5 through its own `input` event, so each control keeps its persistence and limits, and it consumes the wheel so the stream below neither zooms nor scrolls.
+
+## Chat images
+
+A visible image preview in `ChatFileAttachment` renders without the file card. Download controls appear in the image corner on hover or keyboard focus, and the message context menu offers the same download actions through `ChatFileAttachmentHandle`, including the unverified-file warning.
 
 ## Local transmission previews
 
