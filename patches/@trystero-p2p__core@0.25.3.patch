@@ -1,5 +1,5 @@
 diff --git a/dist/action-wire.mjs b/dist/action-wire.mjs
-index 992caaaef5e9f1e0bcfb5e348bc9138667f8242b..944fcd910e44956be3e4b0e95471bd5bea76f0cc 100644
+index 992caaaef5e9f1e0bcfb5e348bc9138667f8242b..fc13f4db80cb9f51d262c7b2374119326d3324ae 100644
 --- a/dist/action-wire.mjs
 +++ b/dist/action-wire.mjs
 @@ -13,7 +13,7 @@ const twoByteMax = 65535;
@@ -11,14 +11,39 @@ index 992caaaef5e9f1e0bcfb5e348bc9138667f8242b..944fcd910e44956be3e4b0e95471bd5b
  const toByteArray = (value) => value instanceof ArrayBuffer ? new Uint8Array(value) : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
  const waitForBufferedAmountLow = (channel, timeoutMs = backpressureWaitTimeoutMs) => {
  	if (channel.readyState !== "open" || channel.bufferedAmount <= channel.bufferedAmountLowThreshold) return Promise.resolve(channel.readyState === "open");
-@@ -116,10 +116,11 @@ const createActionWireManager = ({ getPeer, getPeerIds, canReceiveFromPeer, thro
+@@ -42,6 +42,23 @@ const waitForBufferedAmountLow = (channel, timeoutMs = backpressureWaitTimeoutMs
+ 		if (channel.bufferedAmount <= channel.bufferedAmountLowThreshold) finish(true);
+ 	});
+ };
++// One waiter per channel listens for a drain and the rest queue behind it. Waking every
++// waiter on every drain is quadratic, and a long queue froze the whole interface.
++const channelDrainQueues = /* @__PURE__ */ new WeakMap();
++const waitForChannelTurn = (channel) => {
++	let queue = channelDrainQueues.get(channel);
++	if (!queue) channelDrainQueues.set(channel, queue = { tail: Promise.resolve(), timeouts: 0 });
++	const timeouts = queue.timeouts;
++	const turn = queue.tail.then(async () => {
++		// A drain timeout retires everything that was already waiting, not one send at a time.
++		if (queue.timeouts !== timeouts) return false;
++		const didDrain = await waitForBufferedAmountLow(channel);
++		if (!didDrain) queue.timeouts++;
++		return didDrain;
++	});
++	queue.tail = turn;
++	return turn;
++};
+ const createActionWireManager = ({ getPeer, getPeerIds, canReceiveFromPeer, throwIfAborted }) => {
+ 	const actions = {};
+ 	const actionsCache = {};
+@@ -116,10 +133,11 @@ const createActionWireManager = ({ getPeer, getPeerIds, canReceiveFromPeer, thro
  						throwIfAborted(signal);
  						const chunk = chunks[chunkN];
  						if (!chunk) break;
 -						if (channel && channel.bufferedAmount > channel.bufferedAmountLowThreshold) {
+-							const didDrain = await waitForBufferedAmountLow(channel);
 +						// Concurrent actions share this budget; another sender may fill it after a drain.
 +						while (channel && channel.bufferedAmount > channel.bufferedAmountLowThreshold) {
- 							const didDrain = await waitForBufferedAmountLow(channel);
++							const didDrain = await waitForChannelTurn(channel);
  							throwIfAborted(signal);
 -							if (!didDrain) break;
 +							if (!didDrain) return;

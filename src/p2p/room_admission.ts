@@ -8,6 +8,8 @@ import type { RoomSession } from './room_session.ts';
 
 // A restarted host or admin prompts admitted members once per connection; see reaffirm.
 const REAFFIRM_ADMISSION_INTERVAL_MS = 10_000;
+// Below the 20 s summary period, so a lost reply is still repeated by the next summary.
+const SAME_MISMATCH_REPLY_INTERVAL_MS = 15_000;
 
 /** A Trystero action as used for room-control packets. */
 interface ControlAction {
@@ -70,6 +72,8 @@ export class RoomAdmissionProtocol {
   public readonly relayedPeers = new Set<string>();
   private requests = new Map<string, number>();
   private reaffirmed = new Map<string, number>();
+  /** The last state mismatch answered per peer; see shouldAnswerMismatch. */
+  private answeredMismatches = new Map<string, { states: string; at: number }>();
   private readonly session: RoomSession;
   private readonly admin: RoomAdministration;
   private readonly host: RoomAdmissionHost;
@@ -371,7 +375,10 @@ export class RoomAdmissionProtocol {
       /^[0-9a-f]{64}$/.test(data.fingerprint)
     ) {
       const localFingerprint = await roomStateFingerprint(this.session.authority.epoch, this.session.roles.history);
-      if (data.epoch !== this.session.authority.epoch || data.fingerprint !== localFingerprint) {
+      if (
+        (data.epoch !== this.session.authority.epoch || data.fingerprint !== localFingerprint) &&
+        this.shouldAnswerMismatch(peerId, `${data.epoch}:${data.fingerprint}:${localFingerprint}`)
+      ) {
         await this.host.authorityAction?.send(
           { kind: 'chain', chain: this.session.authority.history() },
           { target: peerId },
@@ -391,7 +398,7 @@ export class RoomAdmissionProtocol {
       }
       if (Array.isArray(data.adminAdmissions) && data.adminAdmissions.length <= 64) {
         for (const adm of data.adminAdmissions) {
-          if (adm && typeof adm === 'object') await this.admin.acceptAdminAdmission(adm);
+          if (adm && typeof adm === 'object') await this.admin.acceptAdminAdmission(adm, true);
         }
       }
     } else if (data.kind === 'command' && data.command) {
@@ -425,10 +432,23 @@ export class RoomAdmissionProtocol {
     }
   }
 
+  /**
+   * Older versions answer every `sync` with several new summaries. Answering each one again
+   * multiplied packets until the room channel and the interface stopped responding.
+   */
+  private shouldAnswerMismatch(peerId: string, states: string): boolean {
+    const now = Date.now();
+    const last = this.answeredMismatches.get(peerId);
+    if (last?.states === states && now - last.at < SAME_MISMATCH_REPLY_INTERVAL_MS) return false;
+    this.answeredMismatches.set(peerId, { states, at: now });
+    return true;
+  }
+
   /** A new connection to a peer resets request throttling and re-affirmation. */
   public forgetConnection(peerId: string): void {
     this.requests.delete(peerId);
     this.reaffirmed.delete(peerId);
+    this.answeredMismatches.delete(peerId);
   }
 
   public removePeer(peerId: string): void {
@@ -439,6 +459,7 @@ export class RoomAdmissionProtocol {
 
   public clear(): void {
     this.requests.clear();
+    this.answeredMismatches.clear();
     this.pendingAdminAdmissions.clear();
     this.relayedPeers.clear();
   }

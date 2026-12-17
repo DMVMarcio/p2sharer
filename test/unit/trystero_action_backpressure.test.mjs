@@ -45,3 +45,43 @@ test('closing a congested channel retires the pending send without writing anoth
   channel.dispatchEvent(new Event('close'));
   await pending;
 });
+
+test('a long send queue wakes one waiter per drain instead of all of them', async () => {
+  const total = 3_000;
+  const channel = new EventTarget();
+  setMaxListeners(0, channel);
+  Object.assign(channel, { readyState: 'open', bufferedAmount: 70_000, bufferedAmountLowThreshold: 65_535 });
+  let listening = 0, peakListening = 0, added = 0, sent = 0;
+  const add = channel.addEventListener.bind(channel), remove = channel.removeEventListener.bind(channel);
+  channel.addEventListener = (type, listener) => {
+    if (type === 'bufferedamountlow') { added++; peakListening = Math.max(peakListening, ++listening); }
+    add(type, listener);
+  };
+  channel.removeEventListener = (type, listener) => { if (type === 'bufferedamountlow') listening--; remove(type, listener); };
+  const peer = { channel, sendData() { sent++; channel.bufferedAmount = 70_000; } };
+  const sender = createActionWireManager({ getPeer: () => peer, getPeerIds: () => ['receiver'],
+    canReceiveFromPeer: () => true, throwIfAborted() {} }).makeInternalAction('presence');
+  const pending = Promise.all(Array.from({ length: total }, (_, id) => sender.send({ id }, 'receiver')));
+  while (sent < total) {
+    await new Promise(resolve => setImmediate(resolve));
+    channel.bufferedAmount = 0;
+    channel.dispatchEvent(new Event('bufferedamountlow'));
+  }
+  await pending;
+  assert.equal(sent, total);
+  assert.equal(peakListening, 1);
+  assert.ok(added <= total * 2, `${added} listeners were registered for ${total} sends`);
+});
+
+test('closing the channel retires every queued send', async () => {
+  const channel = new EventTarget();
+  Object.assign(channel, { readyState: 'open', bufferedAmount: 70_000, bufferedAmountLowThreshold: 65_535 });
+  const peer = { channel, sendData() { assert.fail('A closed channel must not receive queued chunks'); } };
+  const sender = createActionWireManager({ getPeer: () => peer, getPeerIds: () => ['receiver'],
+    canReceiveFromPeer: () => true, throwIfAborted() {} }).makeInternalAction('presence');
+  const pending = Promise.all(Array.from({ length: 50 }, (_, id) => sender.send({ id }, 'receiver')));
+  await new Promise(resolve => setImmediate(resolve));
+  channel.readyState = 'closed';
+  channel.dispatchEvent(new Event('close'));
+  await pending;
+});

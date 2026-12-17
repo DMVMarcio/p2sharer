@@ -233,7 +233,12 @@ export class RoomAdministration {
     });
   }
 
-  public async acceptAdminAdmission(admission: AdminAdmission): Promise<void> {
+  /**
+   * Applies an admin-signed admission. `replayed` marks one listed in a `sync` packet. Only an
+   * admission that changes something is announced: announcing answers a summary with more
+   * summaries, so repeating known admissions would multiply packets without end.
+   */
+  public async acceptAdminAdmission(admission: AdminAdmission, replayed = false): Promise<void> {
     if (
       !this.session.authority ||
       !this.host.chatAuth ||
@@ -254,9 +259,12 @@ export class RoomAdministration {
       return;
     }
     if (targetKey !== admission.targetKey) return;
+    const known =
+      this.session.admittedPeers.get(admission.targetPeerId) === admission.targetKey &&
+      (replayed || this.session.roles.adminAdmissions.get(admission.targetPeerId)?.signature === admission.signature);
     this.session.roles.adminAdmissions.set(admission.targetPeerId, admission);
     await this.deliverRelayedAdmission(admission.targetPeerId, { kind: 'admin-admit', admission }, 'admin');
-    this.host.applyAdmittedPeer(admission.targetPeerId, admission.targetKey);
+    if (!known) this.host.applyAdmittedPeer(admission.targetPeerId, admission.targetKey);
   }
 
   public async persistHostCommands(): Promise<void> {

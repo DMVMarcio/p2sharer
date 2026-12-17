@@ -197,10 +197,32 @@ test('admitted peers reconcile signed commands; unauthenticated peers cannot req
       ),
     );
 
+    sent.length = 0;
+    for (let repeat = 0; repeat < 5; repeat++)
+      await actions.get('room_admission')!.onMessage!(
+        { kind: 'summary', epoch: 0, fingerprint: emptyFingerprint },
+        { peerId: 'member' },
+      );
+    assert.equal(sent.length, 0, 'the same mismatch is answered once, not once per summary');
+
     assert.equal(await manager.setAdministrator('member', true), true);
     assert.equal(manager.canManageRoomApps('member'), true);
     assert.equal(manager.canManageRoomApps(manager.getLocalPeerId()), true);
     assert.equal(manager.canManageRoomApps('unproved'), false);
+    const grant = (manager as any).session.roles.adminGrant(member.publicKey);
+    const admission = await memberAuthority.signAdminAdmission('member', member.publicKey, grant);
+    sent.length = 0;
+    for (let repeat = 0; repeat < 5; repeat++)
+      await actions.get('room_admission')!.onMessage!(
+        { kind: 'sync', commands: [], adminAdmissions: [admission] },
+        { peerId: 'member' },
+      );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(
+      sent.map((item) => item.action),
+      [],
+      'a replayed admission must not announce the whole room state again',
+    );
     const updatedInvite = parseRoomInvite(manager.getInvite()!);
     assert.ok(updatedInvite && updatedInvite.version === 4);
     assert.equal(updatedInvite.adminKeys.length, 1);
