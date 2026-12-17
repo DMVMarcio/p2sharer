@@ -889,3 +889,77 @@ test('a slow first native route bridges browser video until it decodes; quick ro
   context.mock.timers.tick(5_000);
   assert.equal(bridges.length, 2, 'retries run beside browser video and never bridge');
 });
+
+test('a receiver repeats its decoded notice a few times and then stops', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = receiverFixture(context);
+  f.pc.getStats = async () => new Map([['video', { type: 'inbound-rtp', kind: 'video', framesDecoded: 1 }]]);
+  await f.internal.checkReceiver(f.route);
+  for (let step = 0; step < 20; step++) context.mock.timers.tick(1_000);
+  const notices = f.messages.length;
+  assert.ok(notices > 1);
+  assert.ok(f.messages.every((message) => message.kind === 'ready'));
+  context.mock.timers.tick(60_000);
+  assert.equal(f.messages.length, notices, 'notices stop by themselves');
+});
+
+test('decoded video reported before the answer is registered still confirms the native route', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  let registered!: () => void;
+  const original = (globalThis as any).window;
+  (globalThis as any).window = {
+    __TAURI_INTERNALS__: {
+      invoke: (command: string) =>
+        command === 'answer_native_video' ? new Promise<void>((resolve) => (registered = resolve)) : Promise.resolve(),
+    },
+  };
+  context.after(() => ((globalThis as any).window = original));
+  const track = { id: 'early-track', readyState: 'live', kind: 'video' } as MediaStreamTrack;
+  const ready: string[] = [];
+  const attempts: number[] = [];
+  registerNativeSenderSource(track, { sessionId: 'capture', feedbackToken: 'token' });
+  const descriptor = { id: 'screen', kind: 'screen', label: 'Screen', videoTrackId: 'early-track' } as any;
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => {},
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => {},
+    ready: (_peer, mediaId) => ready.push(mediaId),
+    media: () => ({ stream: { getVideoTracks: () => [track] } as unknown as MediaStream, descriptor }),
+  });
+  context.after(() => native.close());
+  const internal = native as any;
+  internal.startRoute = (...args: unknown[]) => attempts.push(args[4] as number);
+  const route = {
+    id: 'route',
+    peer: 'peer',
+    descriptor,
+    source: { sessionId: 'capture', feedbackToken: 'token' },
+    track,
+    attempt: 0,
+    offered: true,
+    answered: false,
+    candidates: [],
+    localCandidates: [],
+    delayedRelayTimers: [],
+    started: 0,
+    timer: setTimeout(() => {}, 60_000),
+  };
+  internal.outgoing.set('peer/screen', route);
+  const answer = native.signal('peer', { id: 'route', mediaId: 'screen', kind: 'answer', sdp: 'v=0' });
+  await native.signal('peer', { id: 'route', mediaId: 'screen', kind: 'ready' });
+  assert.equal(native.sending('peer', 'screen'), false);
+  registered();
+  await answer;
+  assert.equal(native.sending('peer', 'screen'), true);
+  await native.signal('peer', { id: 'route', mediaId: 'screen', kind: 'ready' });
+  assert.deepEqual(ready, ['screen'], 'repeated notices hand over once');
+
+  // Without any confirmation the sender retries instead of staying on browser video.
+  const lost = { ...route, id: 'lost', answered: true, ready: false, decoded: false };
+  internal.outgoing.set('peer/screen', lost);
+  internal.fail(lost, 'first_video_timeout');
+  context.mock.timers.tick(8_000);
+  assert.deepEqual(attempts, [1]);
+});

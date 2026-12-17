@@ -9,6 +9,9 @@ import { isIceRouteRelay, type IceStat } from '../core/network/ice_route.ts';
 
 const SETUP_TIMEOUT_MS = 10_000;
 const FIRST_VIDEO_TIMEOUT_MS = 6_000;
+/** A lost `ready` would make the sender drop a working route, so it repeats within the sender's deadline. */
+const READY_REPEAT_MS = 1_200;
+const READY_REPEATS = 3;
 const RELAY_CANDIDATE_HEADSTART_MS = 750;
 /**
  * Delays before retrying a native route that failed for a network reason. Browser video keeps
@@ -52,6 +55,8 @@ interface Outgoing {
   offer?: Signal;
   retryTimer?: ReturnType<typeof setTimeout>;
   answering?: boolean;
+  /** The receiver reported decoded video, possibly before the answer was registered. */
+  decoded?: boolean;
   ready?: boolean;
   readyAt?: number;
   timer: ReturnType<typeof setTimeout>;
@@ -72,6 +77,7 @@ interface Incoming {
   pc?: RTCPeerConnection;
   relayOnly?: boolean;
   delayedRelayTimers: Array<ReturnType<typeof setTimeout>>;
+  /** Startup checks first, then the repeated `ready`. */
   timer: ReturnType<typeof setInterval>;
   remoteReady: boolean;
   candidates: RTCIceCandidateInit[];
@@ -302,26 +308,9 @@ export class NativeVideoTransport {
     const outgoing = this.outgoing.get(key);
     if (outgoing?.id === signal.id) {
       try {
-        if (signal.kind === 'ready' && outgoing.answered && !outgoing.ready) {
-          outgoing.ready = true;
-          outgoing.readyAt = performance.now();
-          clearTimeout(outgoing.timer);
-          clearTimeout(outgoing.bridgeTimer);
-          // A retry ran beside the browser fallback; native video takes over again.
-          if (outgoing.attempt > 0) this.blocked.delete(key);
-          logDiagnostic(
-            'INFO',
-            'transmission.native',
-            'Receiver confirmed decoded native video; retiring browser video',
-            {
-              routeId: outgoing.id,
-              mediaId: outgoing.descriptor.id,
-              attempt: outgoing.attempt,
-              bridged: outgoing.bridged === true,
-              elapsedMs: Math.round(performance.now() - outgoing.started),
-            },
-          );
-          this.config.ready?.(peer, outgoing.descriptor.id);
+        if (signal.kind === 'ready') {
+          outgoing.decoded = true;
+          this.confirm(outgoing);
           return;
         }
         if (signal.kind === 'reject') {
@@ -345,7 +334,9 @@ export class NativeVideoTransport {
             elapsedMs: Math.round(performance.now() - outgoing.started),
           });
           for (const candidate of outgoing.candidates.splice(0)) await this.nativeIce(outgoing, candidate);
-          // Keep the setup deadline until the receiver proves that video decodes.
+          // Keep the setup deadline until the receiver proves that video decodes, which it may
+          // already have done while the answer was still being registered.
+          this.confirm(outgoing);
         } else if (signal.kind === 'ice' && signal.candidate) {
           if (outgoing.answered) await this.nativeIce(outgoing, signal.candidate);
           else if (outgoing.candidates.length < 64) outgoing.candidates.push(signal.candidate);
@@ -490,6 +481,24 @@ export class NativeVideoTransport {
       }
     }
   }
+  /** Hands video over once the receiver decodes it and the answer that got it there is registered. */
+  private confirm(outgoing: Outgoing): void {
+    if (!outgoing.decoded || !outgoing.answered || outgoing.ready) return;
+    outgoing.ready = true;
+    outgoing.readyAt = performance.now();
+    clearTimeout(outgoing.timer);
+    clearTimeout(outgoing.bridgeTimer);
+    // A retry ran beside the browser fallback; native video takes over again.
+    if (outgoing.attempt > 0) this.blocked.delete(this.key(outgoing.peer, outgoing.descriptor.id));
+    logDiagnostic('INFO', 'transmission.native', 'Receiver confirmed decoded native video; retiring browser video', {
+      routeId: outgoing.id,
+      mediaId: outgoing.descriptor.id,
+      attempt: outgoing.attempt,
+      bridged: outgoing.bridged === true,
+      elapsedMs: Math.round(performance.now() - outgoing.started),
+    });
+    this.config.ready?.(outgoing.peer, outgoing.descriptor.id);
+  }
   private async checkReceiver(r: Incoming): Promise<void> {
     if (this.incoming.get(this.key(r.peer, r.descriptor.id)) !== r) return;
     if (r.verifiedFrames) return;
@@ -546,7 +555,11 @@ export class NativeVideoTransport {
       clearInterval(r.timer);
       if (r.stream) this.config.receive(r.peer, r.stream, r.descriptor);
       this.releaseProbe(r);
-      this.send(r.peer, { id: r.id, mediaId: r.descriptor.id, kind: 'ready' });
+      const announce = (repeats: number) => {
+        this.send(r.peer, { id: r.id, mediaId: r.descriptor.id, kind: 'ready' });
+        if (repeats > 0) r.timer = setTimeout(() => announce(repeats - 1), READY_REPEAT_MS);
+      };
+      announce(READY_REPEATS);
       return;
     }
     if (r.connectedAt !== undefined && performance.now() - r.connectedAt >= FIRST_VIDEO_TIMEOUT_MS) {
@@ -779,8 +792,9 @@ export class NativeVideoTransport {
 
 function isTransientRouteFailure(route: Outgoing, reason: string, error: unknown): boolean {
   if (reason === 'receiver_rejected') return typeof error === 'string' && TRANSIENT_ROUTE_REJECTIONS.has(error);
-  // An answered route that never connected; unanswered offers usually mean an older peer.
-  return reason === 'setup_timeout' && route.answered;
+  // An answered route that never connected or was never confirmed; receivers that cannot decode
+  // reject it themselves, and unanswered offers usually mean an older peer.
+  return (reason === 'setup_timeout' || reason === 'first_video_timeout') && route.answered;
 }
 
 export function validNativeSignal(value: unknown): value is Signal {

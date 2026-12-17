@@ -142,10 +142,12 @@ on the direct path the browser already found:
   adds no delay where the relay is accepted.
 
 Route failures (`native_relay_when_main_direct`, `connection_failed`,
-`receiver_setup_timeout`, or an answered route that timed out) still publish browser
+`receiver_setup_timeout`, or an answered route that timed out or was never confirmed) still publish browser
 video at once, then retry native after 8, 30 and 90 s while that video keeps
 playing. Retries reuse the receiver probe handoff: only a decoded `ready` unblocks
-the route and retires browser video. Receivers do not block these route rejections,
+the route and retires browser video. The receiver repeats `ready` a few
+times and the sender keeps one that arrives before its answer is registered, because a
+lost confirmation would retire a working route. Receivers do not block these route rejections,
 so the new offer is accepted; older receivers answer `already_blocked`, which ends
 retries. Decoder and setup failures of other kinds stay blocked without retry. A
 source restart or `clearBlocked` cancels a pending retry.
