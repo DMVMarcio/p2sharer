@@ -1071,49 +1071,9 @@ export const VideoCard: React.FC<VideoCardProps> = ({
             </div>
           )}
 
-          {/* Bottom centered stream controls: Volume circle + Center action pill + Red leave circle */}
+          {/* Bottom centered stream controls: Center action pill + Red leave circle */}
           {!inTray && !isPipActive && (
             <div className="stream-controls-group" onClick={(e) => e.stopPropagation()}>
-              {!slot.isLocal && (
-                <div className="stream-volume-controller" ref={volumeWheelRef}>
-                  <Tooltip
-                    content={isMuted || volume === 0 ? t('message.5cfebda5d336') : t('message.70f507f2963f')}
-                    onOpenChange={handleTooltipOpenChange}
-                  >
-                    <button
-                      type="button"
-                      className="btn-stream-volume"
-                      onClick={handleToggleMute}
-                      aria-label={isMuted || volume === 0 ? t('message.5cfebda5d336') : t('message.70f507f2963f')}
-                    >
-                      {isMuted || volume === 0 ? (
-                        <VolumeX size={16} aria-hidden="true" />
-                      ) : volume < 50 ? (
-                        <Volume1 size={16} aria-hidden="true" />
-                      ) : (
-                        <Volume2 size={16} aria-hidden="true" />
-                      )}
-                    </button>
-                  </Tooltip>
-
-                  <div className="stream-volume-slider-box">
-                    <input
-                      autoComplete="off"
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={isMuted ? 0 : volume}
-                      className="stream-volume-range"
-                      aria-label={t('message.78ba36d6b04f')}
-                      aria-orientation="vertical"
-                      onChange={handleVolumeChange}
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                    <span className="stream-volume-percent">{isMuted ? '0%' : `${volume}%`}</span>
-                  </div>
-                </div>
-              )}
-
               <div className="stream-controls-pill">
                 {slot.isLocal && showLocalPreview && (
                   <Tooltip content={t('message.317f00cc68bc')} onOpenChange={handleTooltipOpenChange}>
@@ -1243,6 +1203,49 @@ export const VideoCard: React.FC<VideoCardProps> = ({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Stream volume: bottom right corner, apart from the centered controls */}
+      {!inTray && !isPipActive && !remoteControl.active && !slot.isLocal && (
+        <div className="stream-controls-group stream-volume-corner" onClick={(e) => e.stopPropagation()}>
+          <div className="stream-volume-controller" ref={volumeWheelRef}>
+            <Tooltip
+              content={isMuted || volume === 0 ? t('message.5cfebda5d336') : t('message.70f507f2963f')}
+              onOpenChange={handleTooltipOpenChange}
+            >
+              <button
+                type="button"
+                className="btn-stream-volume"
+                onClick={handleToggleMute}
+                aria-label={isMuted || volume === 0 ? t('message.5cfebda5d336') : t('message.70f507f2963f')}
+              >
+                {isMuted || volume === 0 ? (
+                  <VolumeX size={16} aria-hidden="true" />
+                ) : volume < 50 ? (
+                  <Volume1 size={16} aria-hidden="true" />
+                ) : (
+                  <Volume2 size={16} aria-hidden="true" />
+                )}
+              </button>
+            </Tooltip>
+
+            <div className="stream-volume-slider-box">
+              <input
+                autoComplete="off"
+                type="range"
+                min="0"
+                max="100"
+                value={isMuted ? 0 : volume}
+                className="stream-volume-range"
+                aria-label={t('message.78ba36d6b04f')}
+                aria-orientation="vertical"
+                onChange={handleVolumeChange}
+                onClick={(e) => e.stopPropagation()}
+              />
+              <span className="stream-volume-percent">{isMuted ? '0%' : `${volume}%`}</span>
+            </div>
+          </div>
         </div>
       )}
 

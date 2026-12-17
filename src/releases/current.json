@@ -4,6 +4,7 @@
     "en": [
       "**No more frozen rooms.** Members could keep sending each other the same room info until the app locked up. That loop is gone.",
       "**Streams find their way through.** If the best route to a friend went silent, the app got stuck on it. Now it quickly tries others, so fewer people see stuttering.",
+      "**More room for what matters.** Cards now fill tall windows and vertical monitors, stream volume has its own corner, and the bottom bar is grouped and stays centered.",
       "**Scroll to change the volume.** Hover over any volume control and roll the mouse wheel.",
       "**Photos take the spotlight.** Images in chat now appear without a box around them. Download sits quietly in the corner on hover, and in the right-click menu.",
       "**A better-behaved message box.** Click anywhere in it to start typing, and long text now wraps instead of pushing the app aside.",
@@ -12,6 +13,7 @@
     "pt-BR": [
       "**Chega de sala inteira congelada.** Às vezes os participantes trocavam as mesmas informações da sala sem parar, até o app travar. Esse ciclo acabou.",
       "**Transmissões que acham o caminho.** Se a melhor rota até um amigo ficava muda, o app insistia nela. Agora ele logo tenta as outras, e menos gente vê vídeo travando.",
+      "**Mais espaço para o que importa.** Os cards preenchem janelas e monitores verticais, o volume ganhou um canto próprio e a barra de baixo ficou em seções e no centro.",
       "**Role para mudar o volume.** Passe o mouse sobre qualquer controle de volume e gire a rodinha.",
       "**As fotos em destaque.** Imagens no chat agora aparecem sem caixa em volta. O download fica discreto no canto ao passar o mouse e no menu do botão direito.",
       "**Campo de mensagem mais comportado.** Clique em qualquer parte dele para digitar, e textos longos quebram a linha em vez de empurrar o app.",
@@ -20,6 +22,7 @@
     "es": [
       "**Adiós a las salas congeladas.** A veces los participantes se enviaban la misma información de la sala sin parar hasta bloquear la app. Ese bucle ya no existe.",
       "**Transmisiones que encuentran el camino.** Si la mejor ruta hacia un amigo se quedaba muda, la app insistía. Ahora prueba pronto las demás y menos gente ve cortes.",
+      "**Más espacio para lo importante.** Las tarjetas llenan ventanas y monitores verticales, el volumen tiene su rincón y la barra inferior va por secciones y centrada.",
       "**Gira la rueda para cambiar el volumen.** Pasa el ratón sobre cualquier control de volumen y mueve la rueda.",
       "**Las fotos, protagonistas.** Las imágenes del chat ya no llevan recuadro. La descarga aparece discreta en la esquina al pasar el ratón y en el menú contextual.",
       "**Un campo de mensaje más educado.** Haz clic en cualquier parte para escribir, y los textos largos saltan de línea en vez de empujar la app.",
@@ -28,6 +31,7 @@
     "fr": [
       "**Fini les salons figés.** Les participants pouvaient s’envoyer sans fin les mêmes infos du salon, jusqu’à bloquer l’appli. Cette boucle a disparu.",
       "**Des streams qui trouvent leur chemin.** Si la meilleure route vers un ami ne répondait plus, l’appli insistait. Elle essaie vite les autres : moins de saccades.",
+      "**Plus de place pour l’essentiel.** Les cartes remplissent les fenêtres et écrans verticaux, le volume a son coin et la barre du bas, en sections, reste centrée.",
       "**Le volume à la molette.** Survolez n’importe quel réglage de volume et tournez la molette.",
       "**Les photos en vedette.** Les images du chat s’affichent sans cadre. Le téléchargement reste discret dans le coin au survol et dans le menu contextuel.",
       "**Un champ de message mieux élevé.** Cliquez n’importe où pour écrire, et les longs textes passent à la ligne au lieu de pousser l’appli.",
@@ -36,6 +40,7 @@
     "de": [
       "**Schluss mit eingefrorenen Räumen.** Mitglieder schickten sich manchmal endlos dieselben Rauminfos, bis die App hing. Diese Schleife ist weg.",
       "**Streams finden ihren Weg.** Wurde die beste Route zu Freunden stumm, blieb die App daran hängen. Jetzt probiert sie schnell andere, und weniger Videos ruckeln.",
+      "**Mehr Platz fürs Wesentliche.** Karten füllen hohe Fenster und Hochkant-Monitore, die Lautstärke hat ihre eigene Ecke, und die Leiste unten bleibt mittig.",
       "**Lautstärke per Mausrad.** Fahre über einen beliebigen Lautstärkeregler und drehe das Mausrad.",
       "**Fotos im Rampenlicht.** Bilder im Chat erscheinen ohne Kasten. Der Download wartet dezent in der Ecke beim Darüberfahren und im Kontextmenü.",
       "**Ein braveres Nachrichtenfeld.** Klicke irgendwo hinein, um zu tippen. Lange Texte brechen jetzt um, statt die App wegzuschieben.",
@@ -44,6 +49,7 @@
     "it": [
       "**Basta stanze congelate.** A volte i partecipanti si scambiavano senza sosta le stesse informazioni, fino a bloccare l’app. Quel ciclo non c’è più.",
       "**Dirette che trovano la strada.** Se il percorso migliore verso un amico taceva, l’app insisteva. Ora prova presto gli altri e meno persone vedono scatti.",
+      "**Più spazio a ciò che conta.** Le schede riempiono finestre e monitor verticali, il volume ha il suo angolo e la barra in basso è a sezioni e resta al centro.",
       "**Volume con la rotellina.** Passa il mouse su un controllo del volume e gira la rotellina.",
       "**Foto in primo piano.** Le immagini in chat ora appaiono senza riquadro. Il download resta discreto nell’angolo al passaggio del mouse e nel menu contestuale.",
       "**Un campo messaggi più educato.** Fai clic ovunque per scrivere, e i testi lunghi vanno a capo invece di spingere l’app.",
@@ -52,6 +58,7 @@
     "zh-CN": [
       "**告别整个房间卡死。** 成员之间有时会不停地互发相同的房间信息，直到应用卡住。这个循环已经消除。",
       "**直播更会找路。** 以前通往好友的最佳线路没了回应，应用还会一直等它。现在会很快改试其他线路，让更少的人看到卡顿。",
+      "**把空间留给重点。**卡片会填满竖向窗口和竖屏显示器，直播音量移到了右下角，底部栏分组显示并保持居中。",
       "**滚轮调音量。** 把鼠标放在任意音量控件上，滚动滚轮即可。",
       "**图片成为主角。** 聊天中的图片不再带边框。悬停时，下载按钮会低调地出现在角落，右键菜单里也有。",
       "**更听话的输入框。** 点击任意位置即可输入，长文本会自动换行，不再把应用挤开。",
@@ -60,6 +67,7 @@
     "zh-TW": [
       "**告別整個房間卡死。** 成員之間有時會不停互傳相同的房間資訊，直到應用程式卡住。這個迴圈已經消除。",
       "**直播更會找路。** 以前通往好友的最佳路線沒了回應，應用程式仍會一直等它。現在會很快改試其他路線，讓更少人看到卡頓。",
+      "**把空間留給重點。**卡片會填滿直向視窗和直立螢幕，直播音量移到了右下角，底部列分組顯示並保持置中。",
       "**滾輪調音量。** 把滑鼠移到任何音量控制項上，轉動滾輪即可。",
       "**圖片成為主角。** 聊天中的圖片不再有外框。滑鼠停留時，下載按鈕會低調地出現在角落，右鍵選單裡也有。",
       "**更聽話的輸入框。** 點一下任何位置就能輸入，長文字會自動換行，不再把應用程式擠開。",
@@ -68,6 +76,7 @@
     "ja": [
       "**ルーム全体のフリーズを解消。** メンバー同士が同じルーム情報を延々と送り合い、アプリが固まることがありました。そのループはもう起きません。",
       "**配信が道を見つけます。** 友だちへの最適な経路が無応答だと、そのまま待ち続けていました。今後はすぐ別の経路を試し、カクつく人を減らします。",
+      "**大事なものをもっと大きく。**縦長のウィンドウや縦置きモニターでもカードが広がります。配信の音量は右下へ移り、下のバーは整理されて中央に表示されます。",
       "**ホイールで音量調整。** 音量コントロールにマウスを重ねてホイールを回すだけです。",
       "**写真が主役。** チャットの画像が枠なしで表示されます。ダウンロードはマウスを重ねると隅に控えめに現れ、右クリックメニューにもあります。",
       "**お行儀のよい入力欄。** どこをクリックしても入力でき、長い文章はアプリを押し出さずに折り返します。",
@@ -76,6 +85,7 @@
     "ko": [
       "**방 전체가 멈추는 일은 이제 그만.** 참가자끼리 같은 방 정보를 끝없이 주고받다 앱이 멈추곤 했어요. 그 반복은 사라졌어요.",
       "**길을 찾아가는 방송.** 친구에게 가는 최적 경로가 응답을 멈추면 앱이 계속 기다렸어요. 이제 곧바로 다른 경로를 시도해 끊김을 보는 사람이 줄어요.",
+      "**중요한 것을 더 크게.** 세로로 긴 창과 세로 모니터에서도 카드가 화면을 채웁니다. 방송 음량은 오른쪽 아래로 옮겼고, 하단 바는 구역별로 나뉘어 가운데에 있습니다.",
       "**휠로 음량 조절.** 음량 컨트롤 위에 마우스를 올리고 휠을 굴리세요.",
       "**사진이 주인공.** 채팅 이미지가 상자 없이 표시돼요. 다운로드는 마우스를 올리면 구석에 살짝 나타나고, 우클릭 메뉴에도 있어요.",
       "**얌전해진 입력창.** 어디를 클릭해도 입력할 수 있고, 긴 글은 앱을 밀어내지 않고 줄바꿈돼요.",
@@ -84,6 +94,7 @@
     "hi": [
       "**पूरा रूम जम जाना बंद।** कभी-कभी सदस्य एक ही रूम की जानकारी बार-बार भेजते रहते थे और ऐप अटक जाता था। वह चक्र अब खत्म है।",
       "**स्ट्रीम अपना रास्ता खोज लेती है।** दोस्त तक का सबसे अच्छा रास्ता चुप हो जाए, तो ऐप अब जल्दी दूसरे रास्ते आज़माता है, ताकि कम लोगों को अटकता वीडियो दिखे।",
+      "**ज़रूरी चीज़ों के लिए ज़्यादा जगह।** कार्ड अब लंबी विंडो और खड़े मॉनिटर को भरते हैं, स्ट्रीम का वॉल्यूम कोने में है और नीचे की पट्टी बीच में रहती है।",
       "**स्क्रॉल से वॉल्यूम बदलें।** किसी भी वॉल्यूम कंट्रोल पर माउस ले जाएँ और व्हील घुमाएँ।",
       "**तस्वीरें अब सामने।** चैट की तस्वीरें बिना बॉक्स के दिखती हैं। डाउनलोड माउस ले जाने पर कोने में और राइट-क्लिक मेनू में मिलता है।",
       "**सुधरा हुआ संदेश बॉक्स।** लिखने के लिए कहीं भी क्लिक करें, और लंबा टेक्स्ट ऐप को धकेलने के बजाय अगली लाइन में जाता है।",
@@ -92,6 +103,7 @@
     "fi": [
       "**Ei enää jäätyviä huoneita.** Jäsenet saattoivat lähettää toisilleen samoja huonetietoja loputtomasti, kunnes sovellus jumittui. Se silmukka on poissa.",
       "**Lähetykset löytävät perille.** Jos paras reitti kaverille hiljeni, sovellus jäi siihen jumiin. Nyt se kokeilee pian muita, ja harvempi näkee pätkivää kuvaa.",
+      "**Enemmän tilaa tärkeälle.** Kortit täyttävät korkeat ikkunat ja pystynäytöt, äänenvoimakkuus sai oman kulmansa ja alapalkki on ryhmitelty ja pysyy keskellä.",
       "**Äänenvoimakkuus rullalla.** Vie hiiri minkä tahansa äänensäätimen päälle ja pyöritä rullaa.",
       "**Kuvat pääosassa.** Chatin kuvat näkyvät nyt ilman kehystä. Lataus odottaa kulmassa, kun viet hiiren päälle, ja pikavalikossa.",
       "**Kiltimpi viestikenttä.** Klikkaa mihin tahansa kohtaan ja kirjoita. Pitkä teksti rivittyy eikä työnnä sovellusta.",
@@ -100,6 +112,7 @@
     "ru": [
       "**Комнаты больше не зависают.** Участники иногда бесконечно пересылали друг другу одни и те же данные комнаты, пока приложение не зависало. Этого цикла больше нет.",
       "**Трансляции находят дорогу.** Если лучший маршрут к другу замолкал, приложение ждало его. Теперь оно быстро пробует другие, и рывки видит меньше людей.",
+      "**Больше места для главного.** Карточки заполняют высокие окна и вертикальные мониторы, громкость переехала в угол, а нижняя панель разбита на группы и стоит по центру.",
       "**Громкость колёсиком.** Наведите курсор на любой регулятор громкости и прокрутите колёсико.",
       "**Фото в центре внимания.** Картинки в чате теперь без рамки. Кнопка загрузки скромно появляется в углу при наведении и есть в контекстном меню.",
       "**Послушное поле сообщения.** Щёлкните в любом месте и пишите, а длинный текст переносится, а не сдвигает приложение.",

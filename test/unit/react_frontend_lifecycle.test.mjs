@@ -360,16 +360,12 @@ test('stream avatars resolve the owner profile rather than the media slot and re
   }
 });
 
-test('stream controls place volume before pointing and distinguish interface visibility from window pinning', async () => {
+test('stream volume sits apart from the centered controls, which distinguish interface visibility from window pinning', async () => {
   await reset([slot('controls')]);
   const streamCard = card('controls');
-  const controls = streamCard.querySelector('.stream-controls-group');
-  assert.ok(
-    controls
-      .querySelector('.stream-volume-controller')
-      .compareDocumentPosition(controls.querySelector('[aria-label="Apontar na transmissão"]')) &
-      dom.window.Node.DOCUMENT_POSITION_FOLLOWING,
-  );
+  const controls = streamCard.querySelector('[aria-label="Apontar na transmissão"]').closest('.stream-controls-group');
+  assert.ok(streamCard.querySelector('.stream-volume-controller'));
+  assert.equal(controls.querySelector('.stream-volume-controller'), null);
   assert.ok(streamCard.querySelector('.stream-card-stats-hud .btn-stream-pin svg'));
 });
 

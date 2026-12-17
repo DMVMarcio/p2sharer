@@ -27,6 +27,26 @@ test('automatic layout keeps pairs horizontal on wide screens, vertical on mobil
   assert.deepEqual(calculateCardLayout(['a', 'b', 'c'], 1800, 400).rows, [['a', 'b', 'c']]);
 });
 
+test('tall viewports stretch cards into the free height, automatically and after manual placement', () => {
+  for (const [width, height] of [[900, 1500], [700, 1000], [1000, 1300]]) {
+    const pair = calculateCardLayout(['a', 'b'], width, height);
+    assert.deepEqual(pair.rows, [['a'], ['b']]);
+    for (const card of pair.cards) {
+      assert.ok(Math.abs(card.width - width) < 1);
+      assert.ok(card.height > width / (16 / 9));
+    }
+    for (const count of [1, 3, 4, 5, 8]) {
+      const layout = calculateCardLayout(Array.from({ length: count }, (_, index) => String(index)), width, height);
+      assert.ok(layout.height <= height + .01);
+      assert.ok(Math.min(...layout.cards.map(card => card.width)) > width / 3);
+    }
+    const manual = calculateCardLayout(['a', 'b', 'c'], width, height, {}, [['a'], ['b', 'c']]);
+    assert.ok(Math.abs(manual.cards[0].width - width) < 1);
+    assert.ok(Math.abs(manual.cards[1].width - (width - 8) / 2) < 1);
+    assert.ok(manual.height <= height + .01);
+  }
+});
+
 test('resizing changes only the chosen card size and reflows without overlaps', () => {
   const initial = calculateCardLayout(['a', 'b', 'c'], 1200, 800);
   const resized = calculateCardLayout(['a', 'b', 'c'], 1200, 800, { a: 1.5 });

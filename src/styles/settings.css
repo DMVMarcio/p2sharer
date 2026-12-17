@@ -326,7 +326,7 @@
     height: 28px !important;
     opacity: 0.8 !important;
   }
-  .stream-controls-group {
+  .stream-controls-group:not(.stream-volume-corner) {
     opacity: 1 !important;
     pointer-events: auto !important;
     padding: 3px 6px;

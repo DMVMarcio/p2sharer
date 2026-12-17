@@ -953,16 +953,23 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
 .stream-card-footer {
   display: contents;
 }
+/* Equal side spacers center the controls until a narrow card needs the volume corner. */
 .stream-card:not(.in-tray) .stream-card-footer {
   position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset: auto 0 16px;
   z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: center;
   pointer-events: none;
+}
+.stream-card:not(.in-tray) .stream-card-footer::before,
+.stream-card:not(.in-tray) .stream-card-footer::after {
+  content: '';
+  flex: 1 1 0;
+  min-width: 8px;
+}
+.stream-card:not(.in-tray) .stream-card-footer:has(~ .stream-volume-corner)::after {
+  min-width: 64px;
 }
 .stream-card:not(.in-tray) .stream-card-footer .stream-card-overlay {
   position: relative;
@@ -979,7 +986,6 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   position: relative;
   bottom: auto;
   right: auto;
-  margin-left: auto;
   max-width: none;
   flex-shrink: 0;
 }
@@ -1455,7 +1461,7 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   margin-top: 2px;
 }
 
-/* Stream Controls Group (Volume circle + Center pill + Leave circle) */
+/* Stream Controls Group (Center pill + Leave circle; the volume circle has its own corner) */
 .stream-controls-group {
   position: relative;
   z-index: 20;
@@ -1481,6 +1487,21 @@ html[data-theme='light'] :is(.stream-card, .pip-window-root) {
   position: relative;
   bottom: auto;
   right: auto;
+}
+
+.stream-card .stream-volume-corner {
+  position: absolute;
+  right: 16px;
+  bottom: 19px;
+}
+
+.stream-card.is-mobile-stream .stream-volume-corner .stream-volume-controller {
+  --volume-size: 32px;
+}
+
+/* The volume slider grows upward from the corner, so the zoom bar stays beside it. */
+.stream-card .stream-zoom-bar.has-volume {
+  right: 68px;
 }
 
 .btn-stop-watch-stream.is-hud-leave {

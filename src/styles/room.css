@@ -160,26 +160,31 @@
    BOTTOM HOVER DOCK & FLOATING CHAT FAB
    ========================================================================== */
 
+/* Equal side spacers center the dock. It only moves left once the chat button needs the space. */
 .room-dock-shell {
   position: absolute;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
+  inset: auto 0 18px;
+  display: flex;
   z-index: 40;
-  padding: 12px 16px 0;
+  padding-top: 12px;
   pointer-events: none;
+}
+
+.room-dock-shell::before,
+.room-dock-shell::after {
+  content: '';
+  flex: 1 1 0;
+  min-width: 12px;
+}
+
+.room-dock-shell::after {
+  min-width: 80px;
 }
 
 .room-dock {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 12px;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
-  backdrop-filter: blur(14px);
-  border: 1px solid var(--border-default);
-  box-shadow: var(--shadow-lg);
+  gap: 8px;
   opacity: 0;
   transform: translateY(14px);
   pointer-events: none;
@@ -196,6 +201,20 @@
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
+}
+
+/* Voice, sharing and leaving each rest on their own surface. */
+.room-dock-section {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-lg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -342,16 +361,8 @@
   display: none;
 }
 
-/* Leave the corner free for the chat button when the stage is narrow. */
-.room-layout.is-mobile .room-dock-shell {
-  left: 12px;
-  max-width: calc(100% - 92px);
-  padding-inline: 0;
-  transform: none;
-}
-
 .room-layout.is-mobile .room-dock {
-  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
