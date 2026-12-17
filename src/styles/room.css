@@ -181,6 +181,57 @@
   min-width: 80px;
 }
 
+/* The focus mode arrow floats beside the dock without moving it off center. */
+.room-dock-shell:has(> .room-tray-toggle.is-available)::before {
+  min-width: 56px;
+}
+
+.room-tray-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: 0 12px 0 -44px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition:
+    opacity var(--transition-normal),
+    transform var(--transition-normal),
+    visibility var(--transition-normal),
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.room-tray-toggle.is-available {
+  visibility: visible;
+}
+
+.room-tray-toggle:hover {
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+
+.room-tray-toggle svg {
+  transition: transform var(--transition-normal);
+}
+
+.room-tray-toggle[aria-expanded='false'] svg {
+  transform: rotate(180deg);
+}
+
 .room-dock {
   display: inline-flex;
   align-items: center;
@@ -193,11 +244,11 @@
     transform var(--transition-normal);
 }
 
-.stream-area:hover .room-dock,
-.stream-area:focus-within .room-dock,
-.room-dock.is-sending,
-.room-dock-shell:has([aria-expanded='true']) .room-dock,
-.room-layout.is-mobile .room-dock {
+.stream-area:hover :is(.room-dock, .room-tray-toggle.is-available),
+.stream-area:focus-within :is(.room-dock, .room-tray-toggle.is-available),
+.room-dock-shell.is-sending :is(.room-dock, .room-tray-toggle.is-available),
+.room-dock-shell:has(.room-dock [aria-expanded='true']) :is(.room-dock, .room-tray-toggle.is-available),
+.room-layout.is-mobile :is(.room-dock, .room-tray-toggle.is-available) {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
@@ -218,9 +269,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .room-dock {
+  .room-dock,
+  .room-tray-toggle {
     transition: opacity var(--transition-fast);
     transform: none;
+  }
+
+  .room-tray-toggle svg {
+    transition: none;
   }
 }
 
@@ -309,6 +365,7 @@
 }
 
 .room-dock-btn:focus-visible,
+.room-tray-toggle:focus-visible,
 .room-dock-chevron:focus-visible,
 .room-chat-fab:focus-visible {
   outline: 2px solid var(--text-primary);

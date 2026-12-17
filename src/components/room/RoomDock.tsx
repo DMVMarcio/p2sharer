@@ -16,7 +16,8 @@ import { AppIcon } from '../common/AppIcon';
 /** Floating room controls. They stay visible while this client sends audio or video. */
 export const RoomDock: React.FC<{ onLeaveRoom?: () => void }> = ({ onLeaveRoom }) => {
   useLocale();
-  const { roomSlots, voiceMicMuted, voiceDeafened } = useRoom();
+  const { roomSlots, voiceMicMuted, voiceDeafened, layoutMode, isSpotlightTrayCollapsed, toggleSpotlightTray } =
+    useRoom();
   const { openModal } = useModal();
   const openContextMenu = useContextMenu();
 
@@ -24,6 +25,8 @@ export const RoomDock: React.FC<{ onLeaveRoom?: () => void }> = ({ onLeaveRoom }
   const isBroadcasting = localStreams.length > 0;
 
   const isSending = isBroadcasting || voiceMicMuted === false || Boolean(voiceDeafened);
+
+  const inFocus = layoutMode === 'spotlight';
 
   const startTransmission = () => {
     stateStore.set((state) => {
@@ -116,8 +119,22 @@ export const RoomDock: React.FC<{ onLeaveRoom?: () => void }> = ({ onLeaveRoom }
   };
 
   return (
-    <div className="room-dock-shell">
-      <nav className={`room-dock${isSending ? ' is-sending' : ''}`} aria-label={t('voice.controlsGroupAria')}>
+    <div className={`room-dock-shell${isSending ? ' is-sending' : ''}`}>
+      <Tooltip content={t('message.b4479dd728f5')}>
+        <button
+          type="button"
+          className={`room-tray-toggle${inFocus ? ' is-available' : ''}`}
+          id="btn-toggle-spotlight-tray"
+          aria-expanded={!isSpotlightTrayCollapsed}
+          aria-controls="spotlight-tray-strip"
+          aria-label={t('message.b4479dd728f5')}
+          inert={!inFocus}
+          onClick={toggleSpotlightTray}
+        >
+          <AppIcon name="chevron-down" size={14} />
+        </button>
+      </Tooltip>
+      <nav className="room-dock" aria-label={t('voice.controlsGroupAria')}>
         <div className="room-dock-section">
           <VoiceControlsBar />
         </div>

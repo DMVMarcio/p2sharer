@@ -820,8 +820,7 @@
 @media (prefers-reduced-motion: reduce) {
   .room-sidebar,
   .spotlight-tray-container,
-  .spotlight-tray-strip,
-  .btn-toggle-spotlight-tray svg {
+  .spotlight-tray-strip {
     transition: none;
   }
 }

@@ -298,42 +298,15 @@
   border-radius: calc(var(--radius-lg) * 1.15);
   box-shadow: var(--shadow-lg);
   flex-shrink: 0;
-}
-
-.btn-toggle-spotlight-tray {
-  width: 100%;
-  min-width: 72px;
-  height: 26px;
-  flex: none;
-  border-radius: calc(var(--radius-lg) * 1.15 - 1px);
-  background-color: transparent;
-  border: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: var(--text-muted);
   transition:
-    background-color var(--transition-fast),
-    color var(--transition-fast);
+    margin var(--tray-motion),
+    opacity var(--tray-motion);
 }
 
-.btn-toggle-spotlight-tray:hover {
-  background-color: var(--bg-control);
-  color: var(--text-primary);
-}
-
-.btn-toggle-spotlight-tray:focus-visible {
-  outline: 2px solid var(--text-primary);
-  outline-offset: 2px;
-}
-
-.spotlight-tray-container.collapsed .btn-toggle-spotlight-tray svg {
-  transform: rotate(180deg);
-}
-
-.btn-toggle-spotlight-tray svg {
-  transition: transform var(--tray-motion);
+/* Collapsed, focus mode reserves exactly what the grid does: only the dock band. */
+.spotlight-tray-container.collapsed {
+  margin: 0 0 66px;
+  opacity: 0;
 }
 
 .spotlight-tray-strip {
@@ -342,7 +315,7 @@
   height: calc(var(--spotlight-tray-height, 110px) - 8px);
   overflow-x: auto;
   align-items: center;
-  margin: 4px 14px 12px;
+  margin: 12px 14px;
   padding: 2px;
   min-height: 0;
   opacity: 1;
