@@ -41,6 +41,10 @@ pub(crate) const DEFAULT_RELAY_ACCEPTANCE_MIN_WAIT: Duration = Duration::from_mi
 /// starts its own checks. 25 keeps each pair alive for about 5 s.
 pub(crate) const DEFAULT_MAX_BINDING_REQUESTS: u16 = 25;
 
+/// P2Sharer patch: unanswered USE-CANDIDATE requests before the controlling agent gives
+/// up on a nominated pair and checks the others again (about 1.4 s at 200 ms).
+pub(crate) const MAX_NOMINATION_REQUESTS: u16 = 7;
+
 /// The number of bytes that can be buffered before we start to error.
 pub(crate) const MAX_BUFFER_SIZE: usize = 1000 * 1000; // 1MB
 

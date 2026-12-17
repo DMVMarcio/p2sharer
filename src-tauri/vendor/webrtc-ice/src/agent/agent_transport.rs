@@ -141,7 +141,15 @@ impl AgentConn {
             }
 
             if let Some(b) = &mut best {
-                if b.priority() < p.priority() {
+                // P2Sharer patch: a pair whose nomination went unanswered ranks below
+                // every pair that has not failed that way.
+                let rank = |pair: &CandidatePair| {
+                    (
+                        std::cmp::Reverse(pair.nomination_failures.load(Ordering::SeqCst)),
+                        pair.priority(),
+                    )
+                };
+                if rank(b) < rank(p) {
                     *b = p;
                 }
             } else {

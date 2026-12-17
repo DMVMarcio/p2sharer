@@ -11,6 +11,7 @@ use stun::message::*;
 use stun::textattrs::*;
 use tokio::time::{Duration, Instant};
 
+use crate::agent::agent_config::MAX_NOMINATION_REQUESTS;
 use crate::agent::agent_internal::*;
 use crate::candidate::*;
 use crate::control::*;
@@ -105,6 +106,27 @@ impl AgentInternal {
                 false
             }
         }
+    }
+
+    /// P2Sharer patch: releases a nominated pair whose USE-CANDIDATE requests go
+    /// unanswered. Upstream repeats them forever and stops checking every other pair, so
+    /// a path that answers once and then goes silent keeps the agent in `checking`.
+    async fn release_unanswered_nomination(&self) -> bool {
+        let mut nominated_pair = self.nominated_pair.lock().await;
+        let Some(pair) = &*nominated_pair else {
+            return false;
+        };
+        if pair.nomination_requests.fetch_add(1, Ordering::SeqCst) < MAX_NOMINATION_REQUESTS {
+            return false;
+        }
+        pair.nomination_requests.store(0, Ordering::SeqCst);
+        pair.nomination_failures.fetch_add(1, Ordering::SeqCst);
+        pair.nominated.store(false, Ordering::SeqCst);
+        pair.binding_request_count.store(0, Ordering::SeqCst);
+        pair.state
+            .store(CandidatePairState::Waiting as u8, Ordering::SeqCst);
+        *nominated_pair = None;
+        true
     }
 
     async fn nominate_pair(&self) {
@@ -243,7 +265,11 @@ impl ControllingSelector for AgentInternal {
                 self.check_keepalive().await;
             }
         } else if nominated_pair_is_some {
-            self.nominate_pair().await;
+            if self.release_unanswered_nomination().await {
+                self.ping_all_candidates().await;
+            } else {
+                self.nominate_pair().await;
+            }
         } else {
             let has_nominated_pair =
                 if let Some(p) = self.agent_conn.get_best_valid_candidate_pair().await {
@@ -383,6 +409,7 @@ impl ControllingSelector for AgentInternal {
             );
             if p.state.load(Ordering::SeqCst) == CandidatePairState::Succeeded as u8
                 && nominated_pair_is_none
+                && p.nomination_failures.load(Ordering::SeqCst) == 0
                 && self.agent_conn.get_selected_pair().is_none()
             {
                 if let Some(best_pair) = self.agent_conn.get_best_available_candidate_pair().await {

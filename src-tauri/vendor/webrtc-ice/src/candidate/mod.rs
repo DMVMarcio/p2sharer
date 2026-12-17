@@ -225,6 +225,10 @@ pub struct CandidatePair {
     pub(crate) state: AtomicU8, // convert it to CandidatePairState,
     pub(crate) nominated: AtomicBool,
     pub(crate) nominate_on_binding_success: AtomicBool,
+    // P2Sharer patch: USE-CANDIDATE requests sent in the current nomination, and how
+    // many nominations of this pair were abandoned without an answer.
+    pub(crate) nomination_requests: AtomicU16,
+    pub(crate) nomination_failures: AtomicU16,
 }
 
 impl Default for CandidatePair {
@@ -237,6 +241,8 @@ impl Default for CandidatePair {
             binding_request_count: AtomicU16::new(0),
             nominated: AtomicBool::new(false),
             nominate_on_binding_success: AtomicBool::new(false),
+            nomination_requests: AtomicU16::new(0),
+            nomination_failures: AtomicU16::new(0),
         }
     }
 }
@@ -290,6 +296,8 @@ impl CandidatePair {
             binding_request_count: AtomicU16::new(0),
             nominated: AtomicBool::new(false),
             nominate_on_binding_success: AtomicBool::new(false),
+            nomination_requests: AtomicU16::new(0),
+            nomination_failures: AtomicU16::new(0),
         }
     }
 

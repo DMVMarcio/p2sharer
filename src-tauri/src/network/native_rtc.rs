@@ -1734,6 +1734,116 @@ mod tests {
             assert_eq!(repair_windows_ipv6(swapped), loopback);
         }
     }
+
+    /// Covers the vendored webrtc-ice patch: the preferred path answers plain checks but
+    /// never a nomination, so the sender must settle on the other working path.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn unanswered_ice_nomination_falls_back_to_another_working_path() {
+        use webrtc::ice::agent::agent_config::AgentConfig;
+        use webrtc::ice::agent::Agent;
+        use webrtc::ice::candidate::{candidate_base::unmarshal_candidate, Candidate};
+        use webrtc::ice::network_type::NetworkType;
+
+        async fn loopback_agent(is_controlling: bool) -> (Arc<Agent>, u16) {
+            let agent = Arc::new(
+                Agent::new(AgentConfig {
+                    network_types: vec![NetworkType::Udp4],
+                    include_loopback: true,
+                    is_controlling,
+                    ip_filter: Arc::new(Some(Box::new(|ip| ip.is_loopback()))),
+                    ..Default::default()
+                })
+                .await
+                .unwrap(),
+            );
+            let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+            agent.on_candidate(Box::new(move |candidate| {
+                let tx = tx.clone();
+                Box::pin(async move {
+                    let _ = tx.send(candidate.map(|c| c.port())).await;
+                })
+            }));
+            agent.gather_candidates().unwrap();
+            let port = rx.recv().await.unwrap().expect("loopback candidate");
+            (agent, port)
+        }
+
+        fn has_use_candidate(packet: &[u8]) -> bool {
+            let mut at = 20;
+            while at + 4 <= packet.len() {
+                let length = usize::from(u16::from_be_bytes([packet[at + 2], packet[at + 3]]));
+                if packet[at..at + 2] == [0x00, 0x25] {
+                    return true;
+                }
+                at += 4 + length.div_ceil(4) * 4;
+            }
+            false
+        }
+
+        let (sender, _) = loopback_agent(true).await;
+        let (viewer, viewer_port) = loopback_agent(false).await;
+        let relay = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let relay_port = relay.local_addr().unwrap().port();
+        let dropped = Arc::new(AtomicU64::new(0));
+        let dropped_nominations = dropped.clone();
+        let forwarding = tokio::spawn(async move {
+            let viewer_addr = std::net::SocketAddr::from(([127, 0, 0, 1], viewer_port));
+            let mut sender_addr = None;
+            let mut packet = [0u8; 1500];
+            loop {
+                let Ok((size, from)) = relay.recv_from(&mut packet).await else {
+                    continue;
+                };
+                let target = if from == viewer_addr {
+                    sender_addr
+                } else {
+                    sender_addr = Some(from);
+                    Some(viewer_addr)
+                };
+                if has_use_candidate(&packet[..size]) {
+                    dropped_nominations.fetch_add(1, Ordering::Relaxed);
+                } else if let Some(target) = target {
+                    let _ = relay.send_to(&packet[..size], target).await;
+                }
+            }
+        });
+
+        for candidate in [
+            format!("1 1 udp 2130706431 127.0.0.1 {relay_port} typ host"),
+            format!("2 1 udp 1000 127.0.0.1 {viewer_port} typ host"),
+        ] {
+            let candidate: Arc<dyn Candidate + Send + Sync> =
+                Arc::new(unmarshal_candidate(&candidate).unwrap());
+            sender.add_remote_candidate(&candidate).unwrap();
+        }
+        let (sender_ufrag, sender_pwd) = sender.get_local_user_credentials().await;
+        let (viewer_ufrag, viewer_pwd) = viewer.get_local_user_credentials().await;
+        let (_keep_viewer, viewer_cancel) = tokio::sync::mpsc::channel(1);
+        let (_keep_sender, sender_cancel) = tokio::sync::mpsc::channel(1);
+        let accepting = viewer.clone();
+        let accepted = tokio::spawn(async move {
+            let _ = accepting
+                .accept(viewer_cancel, sender_ufrag, sender_pwd)
+                .await;
+        });
+
+        let connected = tokio::time::timeout(
+            Duration::from_secs(8),
+            sender.dial(sender_cancel, viewer_ufrag, viewer_pwd),
+        )
+        .await;
+        let selected = sender
+            .get_selected_candidate_pair()
+            .map(|pair| pair.remote.port());
+        forwarding.abort();
+        accepted.abort();
+        let _ = sender.close().await;
+        let _ = viewer.close().await;
+
+        assert!(dropped.load(Ordering::Relaxed) > 0, "path never nominated");
+        assert!(connected.is_ok(), "sender stayed on the silent path");
+        assert_eq!(selected, Some(viewer_port));
+    }
 }
 
 #[cfg(feature = "media-diagnostics")]

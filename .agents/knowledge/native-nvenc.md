@@ -132,7 +132,10 @@ on the direct path the browser already found:
   (about 1.6 s) and the controlling agent ignores later requests on a failed pair, so
   a hole-punched pair died before a browser peer that trickles candidates late began
   its own checks. The patch keeps pairs alive for about 5 s and runs an RFC 8445
-  triggered check when the peer's request arrives on a failed pair.
+  triggered check when the peer's request arrives on a failed pair. It also
+  releases a nominated pair that never answers its nomination and tries the other pairs;
+  without that, one silent path (typically a peer-reflexive IPv6 one) kept every attempt
+  in `checking` until `setup_timeout` and left that viewer on browser VP8.
 - With `preferDirect` (the room route is direct), the sender raises the relay
   acceptance wait to 5 s, so a TURN pair that answers first cannot be nominated before
   direct pairs had their chance. Relayed room routes keep the 2 s default, so this
