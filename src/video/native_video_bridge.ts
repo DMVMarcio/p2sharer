@@ -60,6 +60,14 @@ export class NativeVideoBridge implements VideoCaptureBridge {
   private lastReportedConsumersActive: boolean | null = null;
   private hasFirstFrame = false;
   private previewEncoderFailed = false;
+  private noticeHandler: ((notice: CaptureNotice) => void) | null = null;
+  private lastNotice: CaptureNotice | null = null;
+  /** Non-terminal capture notices; the latest one replays to a handler attached later. */
+  public set onCaptureNotice(handler: ((notice: CaptureNotice) => void) | null) {
+    this.noticeHandler = handler;
+    const notice = this.lastNotice;
+    if (handler && notice) queueMicrotask(() => this.noticeHandler === handler && handler(notice));
+  }
   public get onFallbackNeeded() {
     return this.fallbackHandler;
   }
@@ -658,6 +666,14 @@ export class NativeVideoBridge implements VideoCaptureBridge {
             let reason = 'capture_error';
             try {
               const parsed = JSON.parse(evt.data);
+              if (parsed?.type === 'notice') {
+                const notice = parseCaptureNotice(parsed);
+                if (notice) {
+                  this.lastNotice = notice.reason === 'capture_visible' ? null : notice;
+                  this.noticeHandler?.(notice);
+                }
+                return;
+              }
               reason = parsed.reason || parsed.type || 'capture_error';
             } catch {
               reason = evt.data;
@@ -1027,6 +1043,7 @@ export class NativeVideoBridge implements VideoCaptureBridge {
     this.disposeDiagnostics?.();
     this.disposeDiagnostics = null;
     this.captureGeneration++;
+    this.lastNotice = null;
     this.encoderFeedbackToken = null;
     this.loadMeter = null;
     this.isCapturing = false;
@@ -1102,4 +1119,15 @@ export class NativeVideoBridge implements VideoCaptureBridge {
     await invoke('stop_capture_session', { sessionId: this.sessionId }).catch(() => {});
     await invoke('update_stream_pointer_overlay', { sessionId: this.sessionId, visuals: [] }).catch(console.warn);
   }
+}
+
+/** A capture keeps running but viewers cannot see a window: one that hides itself from capture. */
+export type CaptureNotice = { reason: 'capture_excluded'; title: string } | { reason: 'capture_visible' };
+
+export function parseCaptureNotice(value: unknown): CaptureNotice | null {
+  const notice = value as { reason?: unknown; title?: unknown } | null;
+  if (notice?.reason === 'capture_visible') return { reason: 'capture_visible' };
+  if (notice?.reason === 'capture_excluded')
+    return { reason: 'capture_excluded', title: typeof notice.title === 'string' ? notice.title.slice(0, 200) : '' };
+  return null;
 }

@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "No se pudieron aplicar filtros de audio.",
   "capture.cameraTimeout": "La cámara no respondió. Inténtalo de nuevo o selecciona otra cámara.",
   "capture.previewNoFrames": "La fuente no envía vídeo. Inténtalo de nuevo o selecciona otra fuente.",
+  "capture.excludedWindow": "{{title}} se está ocultando de la captura de pantalla y los espectadores ven lo que hay detrás. Volver a abrirlo suele arreglarlo.",
+  "capture.excludedWindowUntitled": "Una app se está ocultando de la captura de pantalla y los espectadores ven lo que hay detrás. Volver a abrirla suele arreglarlo.",
   "capture.retryPreview": "Reintentar vista previa",
   "message.80e583478ab0": "Vista previa no disponible: {{v0}}",
   "message.f47f39a15741": "La cámara no admite este modo.",

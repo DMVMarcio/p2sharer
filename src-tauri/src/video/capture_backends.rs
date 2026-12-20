@@ -90,6 +90,71 @@ pub fn monitor_duplicated(monitor: usize) -> bool {
         .unwrap_or(false)
 }
 
+/// A window that asked Windows to leave it out of every capture, with its title.
+///
+/// Some games, such as Valorant with its anti-cheat, set `WDA_EXCLUDEFROMCAPTURE` on their own
+/// windows. DXGI, WGC and GDI then all show what lies behind them, so viewers see the desktop
+/// instead of the game. Only the owning process can change this, so the broadcaster is told.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExcludedWindow {
+    pub hwnd: usize,
+    pub title: String,
+}
+
+/// The captured window, or the foreground window over the captured monitor, when it hides
+/// itself from capture. Windows of this process (the pointer overlay) are excluded on purpose.
+#[cfg(windows)]
+pub fn excluded_window(source: &str, monitor: Option<usize>) -> Option<ExcludedWindow> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONULL};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowDisplayAffinity, GetWindowTextW, GetWindowThreadProcessId,
+        IsIconic, IsWindowVisible,
+    };
+    // WDA_MONITOR (1) paints it black, WDA_EXCLUDEFROMCAPTURE (0x11) removes it.
+    const WDA_MONITOR_BIT: u32 = 0x1;
+    let hwnd = if let Some(raw) = source.strip_prefix("window:") {
+        HWND(raw.parse::<usize>().ok()? as *mut std::ffi::c_void)
+    } else {
+        let monitor = monitor?;
+        let foreground = unsafe { GetForegroundWindow() };
+        if foreground.0.is_null()
+            || unsafe { MonitorFromWindow(foreground, MONITOR_DEFAULTTONULL) }.0 as usize != monitor
+        {
+            return None;
+        }
+        foreground
+    };
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return None;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == std::process::id() {
+            return None;
+        }
+        let mut affinity = 0u32;
+        if GetWindowDisplayAffinity(hwnd, &mut affinity).is_err() || affinity & WDA_MONITOR_BIT == 0
+        {
+            return None;
+        }
+        let mut title = [0u16; 256];
+        let length = GetWindowTextW(hwnd, &mut title).max(0) as usize;
+        Some(ExcludedWindow {
+            hwnd: hwnd.0 as usize,
+            title: String::from_utf16_lossy(&title[..length])
+                .trim()
+                .to_string(),
+        })
+    }
+}
+
+#[cfg(not(windows))]
+pub fn excluded_window(_source: &str, _monitor: Option<usize>) -> Option<ExcludedWindow> {
+    None
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;

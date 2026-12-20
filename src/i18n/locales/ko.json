@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "오디오 필터를 적용할 수 없습니다.",
   "capture.cameraTimeout": "카메라가 응답하지 않았습니다. 다시 시도하거나 다른 카메라를 선택하세요.",
   "capture.previewNoFrames": "소스가 비디오를 전송하지 않습니다. 다시 시도하거나 다른 소스를 선택하세요.",
+  "capture.excludedWindow": "{{title}}이(가) 화면 캡처에서 자신을 숨기고 있어 시청자에게는 그 뒤 화면이 보여요. 다시 열면 보통 해결돼요.",
+  "capture.excludedWindowUntitled": "앱이 화면 캡처에서 자신을 숨기고 있어 시청자에게는 그 뒤 화면이 보여요. 다시 열면 보통 해결돼요.",
   "capture.retryPreview": "미리보기 재시도",
   "message.80e583478ab0": "미리보기를 사용할 수 없음: {{v0}}",
   "message.f47f39a15741": "카메라는 이 모드를 지원하지 않습니다.",

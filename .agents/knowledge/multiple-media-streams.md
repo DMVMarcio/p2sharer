@@ -31,7 +31,7 @@ Room slot keys are stable `owner/mediaId` identifiers. `ownerPeerId` is the actu
 
 Compositions and automatic dismissals are viewer-local and reset on room departure. Overlays use muted video; subscribed source cards retain the existing audio sink and volume controls. All four corners resize while preserving the opposite anchor. Dragging, resizing and magnetic anchors retain a bounded inset from the stage edges.
 
-Pointer packets and snapshots carry a validated media identity. Each local screen has an independent receiver and native overlay window bound to its capture session. Viewer/PiP scenes resolve the matching owned media slot; cameras are ineligible. Watcher verification and broadcaster ownership remain peer-scoped, while coordinates and native source bounds are media-scoped. Stopping or replacing a source clears its receiver and closes only its previous pointer window.
+Pointer packets and snapshots carry a validated media identity. Each local screen has an independent receiver and native overlay window bound to its capture session. Viewer/PiP scenes resolve the matching owned media slot; cameras are ineligible. Watcher verification and broadcaster ownership remain peer-scoped, while coordinates and native source bounds are media-scoped. Stopping or replacing a source clears its receiver and closes only its previous pointer window. The host sends visuals with `emit_to` the overlay's own label and each overlay listens through its own webview window: a plain `emit`/global `listen` reaches every overlay, which drew one stream's pointers over all shared sources.
 
 ## Remote identity and repeated capture lifecycle
 

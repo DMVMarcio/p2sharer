@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "Impossibile applicare i filtri audio.",
   "capture.cameraTimeout": "La fotocamera non ha risposto. Riprova o seleziona un'altra fotocamera.",
   "capture.previewNoFrames": "La fonte non invia video. Riprova o seleziona un'altra sorgente.",
+  "capture.excludedWindow": "{{title}} si sta nascondendo alla cattura dello schermo e gli spettatori vedono ciò che c'è dietro. Riaprirlo di solito risolve.",
+  "capture.excludedWindowUntitled": "Un'app si sta nascondendo alla cattura dello schermo e gli spettatori vedono ciò che c'è dietro. Riaprirla di solito risolve.",
   "capture.retryPreview": "Riprova l'anteprima",
   "message.80e583478ab0": "Anteprima non disponibile: {{v0}}",
   "message.f47f39a15741": "La fotocamera non supporta questa modalità.",

@@ -87,7 +87,12 @@ allows one duplication per output per process (a second one fails with E_INVALID
 session whose monitor is already held, such as the preview opened while editing a live share,
 starts on WGC without giving up DXGI, and its supervisor switches it to DXGI once the monitor
 is free. `capture_backends::wgc_capabilities` probes the WGC feature checks once per process
-(each `ApiInformation` probe costs tens of milliseconds). Generic mode
+(each `ApiInformation` probe costs tens of milliseconds). Windows with display affinity
+(`WDA_MONITOR` or `WDA_EXCLUDEFROMCAPTURE`, set by their own process, for example Valorant's
+anti-cheat at runtime) are absent from every backend; the capture supervisor checks the
+captured window, or the foreground window over the captured monitor, about once a second and
+sends a non-terminal `{"type":"notice"}` through the session bridge, logged as `capture.excluded`.
+Generic mode
 uses GPU capture and available scaling without requiring NVIDIA or NVENC. It tries the Windows
 hardware H264 encoder before the JPEG fallback. Real overload
 adaptation remains enabled; fixing feature selection does not guarantee a specific

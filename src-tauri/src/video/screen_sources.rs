@@ -1465,6 +1465,29 @@ fn screen_monitor_handle(source: &str) -> Option<usize> {
         .map(|monitor| monitor.as_raw_hmonitor() as usize)
 }
 
+/// Tells the bridge, without ending the capture, that viewers cannot see a window.
+#[cfg(windows)]
+fn notify_capture_exclusion(
+    flags: &CaptureFlags,
+    window: Option<&crate::capture_backends::ExcludedWindow>,
+) {
+    let notice = match window {
+        Some(window) => {
+            crate::logger::log_msg(
+                "WARN",
+                "capture.excluded",
+                &format!(
+                    "session={} a window hides itself from capture title={:?}",
+                    flags.session_id, window.title
+                ),
+            );
+            serde_json::json!({ "type": "notice", "reason": "capture_excluded", "title": window.title })
+        }
+        None => serde_json::json!({ "type": "notice", "reason": "capture_visible" }),
+    };
+    let _ = flags.sender.send(Message::Text(notice.to_string()));
+}
+
 #[cfg(windows)]
 fn screen_monitor_duplicated(source: &str) -> bool {
     screen_monitor_handle(source).is_some_and(crate::capture_backends::monitor_duplicated)
@@ -2363,12 +2386,23 @@ fn start_capture_supervisor(source: String, capture_mouse: bool, mut flags: Capt
         use crate::capture_recovery::{input_desktop_available, CaptureRecovery, RecoveryAction};
         let mut recovery = CaptureRecovery::default();
         let mut paused = false;
+        let mut excluded: Option<crate::capture_backends::ExcludedWindow> = None;
+        let mut ticks: u32 = 0;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(120));
             if !flags.active_flag.load(Ordering::Acquire) {
                 break;
             }
             let desktop_available = input_desktop_available();
+            ticks = ticks.wrapping_add(1);
+            if desktop_available && ticks % 8 == 0 {
+                let monitor = screen_monitor_handle(&source);
+                let current = crate::capture_backends::excluded_window(&source, monitor);
+                if current.as_ref().map(|w| w.hwnd) != excluded.as_ref().map(|w| w.hwnd) {
+                    notify_capture_exclusion(&flags, current.as_ref());
+                    excluded = current;
+                }
+            }
             if !desktop_available {
                 // Retire this producer, preserving the session, delivery pacer and transports.
                 flags.lifecycle.active.store(false, Ordering::Release);

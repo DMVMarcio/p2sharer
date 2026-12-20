@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "Erro ao aplicar filtros de áudio.",
   "capture.cameraTimeout": "A câmera não respondeu. Tente novamente ou selecione outra câmera.",
   "capture.previewNoFrames": "A fonte não está enviando vídeo. Tente novamente ou selecione outra fonte.",
+  "capture.excludedWindow": "{{title}} está se escondendo da captura de tela, e quem assiste vê o que está atrás. Reabrir o app costuma resolver.",
+  "capture.excludedWindowUntitled": "Um app está se escondendo da captura de tela, e quem assiste vê o que está atrás. Reabrir o app costuma resolver.",
   "capture.retryPreview": "Tentar prévia novamente",
   "message.80e583478ab0": "Prévia indisponível: {{v0}}",
   "message.f47f39a15741": "A câmera não oferece esse modo.",

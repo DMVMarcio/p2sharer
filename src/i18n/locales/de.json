@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "Audiofilter konnten nicht angewendet werden.",
   "capture.cameraTimeout": "Die Kamera reagierte nicht. Versuchen Sie es erneut oder wählen Sie eine andere Kamera aus.",
   "capture.previewNoFrames": "Die Quelle sendet kein Video. Versuchen Sie es erneut oder wählen Sie eine andere Quelle.",
+  "capture.excludedWindow": "{{title}} verbirgt sich vor der Bildschirmaufnahme, Zuschauer sehen, was dahinter liegt. Ein Neustart der App hilft meistens.",
+  "capture.excludedWindowUntitled": "Eine App verbirgt sich vor der Bildschirmaufnahme, Zuschauer sehen, was dahinter liegt. Ein Neustart der App hilft meistens.",
   "capture.retryPreview": "Vorschau erneut versuchen",
   "message.80e583478ab0": "Vorschau nicht verfügbar: {{v0}}",
   "message.f47f39a15741": "Die Kamera unterstützt diesen Modus nicht.",

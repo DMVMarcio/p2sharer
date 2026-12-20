@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "Could not apply audio filters.",
   "capture.cameraTimeout": "The camera did not respond. Try again or select another camera.",
   "capture.previewNoFrames": "The source is not sending video. Try again or select another source.",
+  "capture.excludedWindow": "{{title}} is hiding itself from screen capture, so viewers see what's behind it. Reopening it usually fixes this.",
+  "capture.excludedWindowUntitled": "An app is hiding itself from screen capture, so viewers see what's behind it. Reopening it usually fixes this.",
   "capture.retryPreview": "Retry preview",
   "message.80e583478ab0": "Preview unavailable: {{v0}}",
   "message.f47f39a15741": "The camera does not support this mode.",

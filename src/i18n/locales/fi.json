@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "Äänisuodattimia ei voitu käyttää.",
   "capture.cameraTimeout": "Kamera ei vastannut. Yritä uudelleen tai valitse toinen kamera.",
   "capture.previewNoFrames": "Lähde ei lähetä videota. Yritä uudelleen tai valitse toinen lähde.",
+  "capture.excludedWindow": "{{title}} piilottaa itsensä näytönkaappaukselta, joten katsojat näkevät sen taakse. Sovelluksen avaaminen uudelleen yleensä auttaa.",
+  "capture.excludedWindowUntitled": "Sovellus piilottaa itsensä näytönkaappaukselta, joten katsojat näkevät sen taakse. Sovelluksen avaaminen uudelleen yleensä auttaa.",
   "capture.retryPreview": "Yritä esikatsella uudelleen",
   "message.80e583478ab0": "Esikatselu ei saatavilla: {{v0}}",
   "message.f47f39a15741": "Kamera ei tue tätä tilaa.",

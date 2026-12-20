@@ -229,6 +229,17 @@ export class RoomCapture {
             if (this.localCaptures.get(id) === capture) this.stopTransmission(id);
           };
           if (bridge)
+            bridge.onCaptureNotice = (notice) => {
+              if (this.localCaptures.get(id) !== capture || notice.reason !== 'capture_excluded') return;
+              showToast(
+                notice.title
+                  ? t('capture.excludedWindow', { title: notice.title })
+                  : t('capture.excludedWindowUntitled'),
+                8000,
+                'info',
+              );
+            };
+          if (bridge)
             bridge.onFallbackNeeded = () => {
               if (this.localCaptures.get(id) === capture) {
                 showToast(t('message.e018f7492e19'));

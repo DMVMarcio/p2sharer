@@ -187,6 +187,20 @@ async fn present_overlay(window: &tauri::WebviewWindow, show: bool) -> Result<()
     rx.await.map_err(|e| e.to_string())?
 }
 
+/// Sends visuals to one overlay. `emit` would broadcast to every listener, so each overlay of
+/// a broadcaster sharing several screens or windows drew the pointers of all of them.
+fn emit_visuals<S: Serialize + Clone>(
+    win: &tauri::WebviewWindow,
+    payload: S,
+) -> Result<(), String> {
+    win.emit_to(
+        tauri::EventTarget::webview_window(win.label()),
+        "stream-pointer-visuals",
+        payload,
+    )
+    .map_err(|e| e.to_string())
+}
+
 #[cfg(windows)]
 pub(crate) fn source_bounds(source: &str) -> Option<(i32, i32, u32, u32)> {
     use windows::Win32::{
@@ -319,8 +333,7 @@ pub async fn update_stream_pointer_overlay(
         EXCLUSION_WARNED.lock().unwrap().remove(&label);
         VISUALS.lock().unwrap().remove(&label);
         if let Some(win) = app.get_webview_window(&label) {
-            win.emit("stream-pointer-visuals", Vec::<PointerVisual>::new())
-                .map_err(|e| e.to_string())?;
+            emit_visuals(&win, Vec::<PointerVisual>::new())?;
             win.close().map_err(|e| e.to_string())?;
         }
         return Ok(());
@@ -328,8 +341,7 @@ pub async fn update_stream_pointer_overlay(
     if visuals.is_empty() {
         VISUALS.lock().unwrap().remove(&label);
         if let Some(win) = app.get_webview_window(&label) {
-            win.emit("stream-pointer-visuals", Vec::<PointerVisual>::new())
-                .map_err(|e| e.to_string())?;
+            emit_visuals(&win, Vec::<PointerVisual>::new())?;
         }
         // Keep the transparent surface alive until capture stops; do not churn DWM surfaces.
         return Ok(());
@@ -375,15 +387,13 @@ pub async fn update_stream_pointer_overlay(
         if win.inner_size().ok() != Some(size) {
             win.set_size(size).map_err(|e| e.to_string())?;
         }
-        win.emit("stream-pointer-visuals", frame)
-            .map_err(|e| e.to_string())?;
+        emit_visuals(&win, frame)?;
         let ready = READY.lock().unwrap().contains(&label);
         present_overlay(&win, ready).await?;
         PREPARED.lock().unwrap().insert(label.clone());
     } else if let Some(win) = app.get_webview_window(&label) {
         PREPARED.lock().unwrap().remove(&label);
-        win.emit("stream-pointer-visuals", frame)
-            .map_err(|e| e.to_string())?;
+        emit_visuals(&win, frame)?;
         win.hide().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -393,8 +403,15 @@ pub async fn update_stream_pointer_overlay(
 mod tests {
     #[test]
     fn drawing_point_capacity_matches_the_viewer_and_rejects_overflow() {
-        let mut drawing = super::StreamDrawing { tool: "brush".into(), color: "#ef4444".into(), size: 3,
-            points: (0..384).map(|_| super::DrawingPoint { x: 0.5, y: 0.5 }).collect(), text: None };
+        let mut drawing = super::StreamDrawing {
+            tool: "brush".into(),
+            color: "#ef4444".into(),
+            size: 3,
+            points: (0..384)
+                .map(|_| super::DrawingPoint { x: 0.5, y: 0.5 })
+                .collect(),
+            text: None,
+        };
         assert!(super::valid_stream_drawing(&drawing));
         drawing.points.push(super::DrawingPoint { x: 0.5, y: 0.5 });
         assert!(!super::valid_stream_drawing(&drawing));
@@ -406,14 +423,30 @@ mod tests {
         // the capability-matching logic or a mocked successful event subscription.
         let mut context: tauri::Context<tauri::Wry> = tauri::generate_context!();
         let authority = context.runtime_authority_mut();
-        for label in ["stream-pointer", "stream-pointer-screen-1", "stream-pointer-window-2"] {
+        for label in [
+            "stream-pointer",
+            "stream-pointer-screen-1",
+            "stream-pointer-window-2",
+        ] {
             for command in ["plugin:event|listen", "plugin:event|unlisten"] {
-                assert!(authority.resolve_access(command, label, label, &tauri::ipc::Origin::Local).is_some(),
-                    "{label} must be able to call {command} before its readiness handshake");
+                assert!(
+                    authority
+                        .resolve_access(command, label, label, &tauri::ipc::Origin::Local)
+                        .is_some(),
+                    "{label} must be able to call {command} before its readiness handshake"
+                );
             }
-            for command in ["plugin:event|emit", "plugin:window|close", "plugin:updater|check"] {
-                assert!(authority.resolve_access(command, label, label, &tauri::ipc::Origin::Local).is_none(),
-                    "{label} must not gain unrelated permission for {command}");
+            for command in [
+                "plugin:event|emit",
+                "plugin:window|close",
+                "plugin:updater|check",
+            ] {
+                assert!(
+                    authority
+                        .resolve_access(command, label, label, &tauri::ipc::Origin::Local)
+                        .is_none(),
+                    "{label} must not gain unrelated permission for {command}"
+                );
             }
         }
     }

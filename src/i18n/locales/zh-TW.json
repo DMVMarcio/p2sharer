@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "無法套用音訊過濾器。",
   "capture.cameraTimeout": "相機沒有反應。請重試或選擇其他相機。",
   "capture.previewNoFrames": "來源未發送視頻。請重試或選擇其他來源。",
+  "capture.excludedWindow": "{{title}} 正在對螢幕擷取隱藏自己，觀看者只能看到它後面的內容。重新開啟它通常可以解決。",
+  "capture.excludedWindowUntitled": "有應用程式正在對螢幕擷取隱藏自己，觀看者只能看到它後面的內容。重新開啟它通常可以解決。",
   "capture.retryPreview": "重試預覽",
   "message.80e583478ab0": "預覽不可用：{{v0}}",
   "message.f47f39a15741": "相機不支援該模式。",

@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "无法应用音频过滤器。",
   "capture.cameraTimeout": "相机没有反应。请重试或选择其他相机。",
   "capture.previewNoFrames": "来源未发送视频。请重试或选择其他来源。",
+  "capture.excludedWindow": "{{title}} 正在对屏幕捕获隐藏自己，观看者只能看到它后面的内容。重新打开它通常可以解决。",
+  "capture.excludedWindowUntitled": "有应用正在对屏幕捕获隐藏自己，观看者只能看到它后面的内容。重新打开它通常可以解决。",
   "capture.retryPreview": "重试预览",
   "message.80e583478ab0": "预览不可用：{{v0}}",
   "message.f47f39a15741": "相机不支持该模式。",

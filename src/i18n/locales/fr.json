@@ -335,6 +335,8 @@
   "message.e6c4f27405a7": "Impossible d'appliquer des filtres audio.",
   "capture.cameraTimeout": "La caméra n'a pas répondu. Réessayez ou sélectionnez une autre caméra.",
   "capture.previewNoFrames": "La source n'envoie pas de vidéo. Réessayez ou sélectionnez une autre source.",
+  "capture.excludedWindow": "{{title}} se cache de la capture d'écran : les spectateurs voient ce qu'il y a derrière. Le relancer règle souvent le problème.",
+  "capture.excludedWindowUntitled": "Une app se cache de la capture d'écran : les spectateurs voient ce qu'il y a derrière. La relancer règle souvent le problème.",
   "capture.retryPreview": "Réessayer l'aperçu",
   "message.80e583478ab0": "Aperçu indisponible : {{v0}}",
   "message.f47f39a15741": "L'appareil photo ne prend pas en charge ce mode.",
