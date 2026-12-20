@@ -21,7 +21,10 @@ Live capture, default-device audio and NVENC tests are marked `#[ignore]` with t
 ```powershell
 pnpm run test:native --release hardware_encodes_recreates_portrait_and_forces_recovery_keyframes -- --ignored --test-threads=1
 pnpm run test:native --release live_capture_produces_images_and_stops_idempotently -- --ignored --test-threads=1
+pnpm run test:native --release a_second_session_on_a_duplicated_monitor_returns_to_dxgi_once_it_is_free -- --ignored --nocapture --test-threads=1
 ```
+
+The last one needs a primary monitor where DXGI duplication works. It starts two captures of that monitor, checks that the second waits on WGC, and that it returns to DXGI after the first stops.
 
 `live_generic_wgc_retains_requested_profile_without_nvenc` explicitly checks live
 WGC startup and decodable JPEG output at the selected monitor's aspect ratio within

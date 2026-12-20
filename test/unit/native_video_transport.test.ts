@@ -783,6 +783,60 @@ test('a native route failure keeps browser video and retries native in the backg
   assert.deepEqual(ready, ['screen']);
 });
 
+test('a native route that drops after delivering video brings browser video back and retries', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const track = { id: 'drop-track', readyState: 'live', kind: 'video' } as MediaStreamTrack;
+  registerNativeSenderSource(track, { sessionId: 'capture', feedbackToken: 'token' });
+  const stream = { getVideoTracks: () => [track] } as unknown as MediaStream;
+  const descriptor = { id: 'screen', kind: 'screen' as const, label: 'Screen', videoTrackId: 'drop-track' };
+  let fallbacks = 0;
+  const native = new NativeVideoTransport({
+    rtc: () => ({}),
+    send: () => {},
+    permitted: () => true,
+    receive: () => {},
+    fallback: () => fallbacks++,
+    media: () => ({ stream, descriptor: descriptor as any }),
+  });
+  context.after(() => native.close());
+  const internal = native as any;
+  const attempts: number[] = [];
+  internal.startRoute = (...args: unknown[]) => attempts.push(args[4] as number);
+  const route = (id: string, attempt: number, readyForMs: number, bridged: boolean) => ({
+    id,
+    peer: 'peer',
+    descriptor,
+    source: { sessionId: 'capture', feedbackToken: 'token' },
+    track,
+    attempt,
+    bridged,
+    offered: true,
+    answered: true,
+    ready: true,
+    readyAt: performance.now() - readyForMs,
+    started: 0,
+    delayedRelayTimers: [],
+    timer: setTimeout(() => {}, 60_000),
+  });
+
+  // A bridged route retired browser video when it took over; losing it must not leave a frozen picture.
+  const bridged = route('bridged', 0, 5_000, true);
+  internal.outgoing.set('peer/screen', bridged);
+  internal.fail(bridged, 'native_sender_failure', 'failed');
+  assert.equal(fallbacks, 1, 'browser video returns at once');
+  context.mock.timers.tick(8_000);
+  assert.deepEqual(attempts, [1], 'an ICE failure on a working route is retried');
+
+  // A retry that took over long ago and then drops starts the retry budget over.
+  native.clearBlocked('screen', 'peer');
+  const lateDrop = route('late', 3, 120_000, false);
+  internal.outgoing.set('peer/screen', lateDrop);
+  internal.fail(lateDrop, 'native_sender_failure', 'failed');
+  assert.equal(fallbacks, 2);
+  context.mock.timers.tick(8_000);
+  assert.deepEqual(attempts, [1, 1]);
+});
+
 test('native retries stop for non-route failures and when the block is cleared', (context) => {
   context.mock.timers.enable({ apis: ['setTimeout'] });
   const track = { id: 'stop-track', readyState: 'live', kind: 'video' } as MediaStreamTrack;

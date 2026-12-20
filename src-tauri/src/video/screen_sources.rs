@@ -306,8 +306,7 @@ fn window_dxgi_fallback_eligible() -> bool {
     if std::env::var("P2SHARER_WINDOW_DXGI_ELIGIBLE").as_deref() == Ok("1") {
         return true;
     }
-    windows_capture::graphics_capture_api::GraphicsCaptureApi::is_border_settings_supported()
-        .unwrap_or(false)
+    crate::capture_backends::wgc_capabilities().border_configurable
         && crate::video_dxgi::has_amd_desktop_gpu()
 }
 
@@ -1459,12 +1458,42 @@ fn window_dxgi_target(hwnd_raw: usize) -> Option<WindowDxgiTarget> {
 }
 
 #[cfg(windows)]
+fn screen_monitor_handle(source: &str) -> Option<usize> {
+    let index = source.strip_prefix("screen:")?.parse::<usize>().ok()?;
+    WgcMonitor::from_index(index + 1)
+        .ok()
+        .map(|monitor| monitor.as_raw_hmonitor() as usize)
+}
+
+#[cfg(windows)]
+fn screen_monitor_duplicated(source: &str) -> bool {
+    screen_monitor_handle(source).is_some_and(crate::capture_backends::monitor_duplicated)
+}
+
+#[cfg(windows)]
 fn start_gpu_capture(
     source: &str,
     capture_mouse: bool,
     mut flags: CaptureFlags,
 ) -> Result<(ActiveCaptureControl, Arc<CaptureLifecycle>), String> {
-    if capture_mouse && source.starts_with("screen:") && flags.prefer_dxgi.load(Ordering::Acquire) {
+    if capture_mouse
+        && source.starts_with("screen:")
+        && flags.prefer_dxgi.load(Ordering::Acquire)
+        && screen_monitor_duplicated(source)
+    {
+        // Keep preferring DXGI: the supervisor switches over once the other session lets go.
+        crate::logger::log_msg(
+            "INFO",
+            "capture.dxgi",
+            &format!(
+                "session={} monitor already duplicated by another session; using WGC until it is released",
+                flags.session_id
+            ),
+        );
+    } else if capture_mouse
+        && source.starts_with("screen:")
+        && flags.prefer_dxgi.load(Ordering::Acquire)
+    {
         match start_dxgi_capture(source, capture_mouse, flags.clone()) {
             Ok(control) => return Ok((control, flags.lifecycle.clone())),
             Err(error) => {
@@ -1492,7 +1521,10 @@ fn start_gpu_capture(
             .strip_prefix("window:")
             .and_then(|raw| raw.parse::<usize>().ok())
         {
-            if window_dxgi_target(hwnd).is_some_and(|target| target.fullscreen_or_borderless) {
+            if window_dxgi_target(hwnd).is_some_and(|target| {
+                target.fullscreen_or_borderless
+                    && !crate::capture_backends::monitor_duplicated(target.monitor)
+            }) {
                 match start_dxgi_window_capture(hwnd, capture_mouse, flags.clone()) {
                     Ok(control) => return Ok((control, flags.lifecycle.clone())),
                     Err(error) => {
@@ -1541,6 +1573,7 @@ fn start_dxgi_window_capture(
         crate::capture_priority::raise_media_thread();
         let result = (|| -> Result<(), CaptureError> {
             let mut capture = crate::video_dxgi::DesktopCapture::new(monitor, capture_mouse)?;
+            let _claim = crate::capture_backends::DuplicatedMonitorClaim::new(monitor);
             let mut processor = NativeWgcHandler::from_flags(flags.clone())?;
             flags.metrics.capture_backend.store(2, Ordering::Relaxed);
             if ready.send(Ok(())).is_err() {
@@ -1660,6 +1693,7 @@ fn start_dxgi_capture(
         crate::capture_priority::raise_media_thread();
         let result = (|| -> Result<(), CaptureError> {
             let mut capture = crate::video_dxgi::DesktopCapture::new(monitor, capture_mouse)?;
+            let _claim = crate::capture_backends::DuplicatedMonitorClaim::new(monitor);
             let mut processor = NativeWgcHandler::from_flags(flags.clone())?;
             flags.metrics.capture_backend.store(2, Ordering::Relaxed);
             if ready.send(Ok(())).is_err() {
@@ -1809,7 +1843,6 @@ fn start_wgc_capture(
 ) -> Result<WgcControl, String> {
     use std::sync::atomic::AtomicI32;
     use windows_capture::d3d11::{create_d3d_device, create_direct3d_device, SendDirectX};
-    use windows_capture::graphics_capture_api::GraphicsCaptureApi;
     use windows_capture_api::core::{IInspectable, Interface};
     use windows_capture_api::Foundation::TypedEventHandler;
     use windows_capture_api::Graphics::Capture::{Direct3D11CaptureFramePool, GraphicsCaptureItem};
@@ -1827,10 +1860,10 @@ fn start_wgc_capture(
         TranslateMessage, MSG, WM_QUIT, WM_TIMER,
     };
 
-    let cursor_supported = GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false);
-    let border_supported = GraphicsCaptureApi::is_border_settings_supported().unwrap_or(false);
-    let interval_supported =
-        GraphicsCaptureApi::is_minimum_update_interval_supported().unwrap_or(false);
+    let capabilities = crate::capture_backends::wgc_capabilities();
+    let cursor_supported = capabilities.cursor_configurable;
+    let border_supported = capabilities.border_configurable;
+    let interval_supported = capabilities.minimum_update_interval;
     let effective_mouse =
         capture_mouse && !crate::remote_control::should_suppress_captured_cursor();
     let (cursor, border) =
@@ -2394,9 +2427,11 @@ fn start_capture_supervisor(source: String, capture_mouse: bool, mut flags: Capt
                     .strip_prefix("window:")
                     .and_then(|raw| raw.parse::<usize>().ok())
                 {
-                    if window_dxgi_target(hwnd)
-                        .is_some_and(|target| target.fullscreen_or_borderless && target.foreground)
-                    {
+                    if window_dxgi_target(hwnd).is_some_and(|target| {
+                        target.fullscreen_or_borderless
+                            && target.foreground
+                            && !crate::capture_backends::monitor_duplicated(target.monitor)
+                    }) {
                         crate::logger::log_msg(
                             "INFO",
                             "capture.dxgi.window",
@@ -2410,6 +2445,27 @@ fn start_capture_supervisor(source: String, capture_mouse: bool, mut flags: Capt
                         continue;
                     }
                 }
+            }
+            if !finished
+                && desktop_available
+                && capture_mouse
+                && source.starts_with("screen:")
+                && flags.prefer_dxgi.load(Ordering::Acquire)
+                && flags.metrics.capture_backend.load(Ordering::Relaxed) == 1
+                && !screen_monitor_duplicated(&source)
+            {
+                // WGC only stood in while another session held the duplication.
+                crate::logger::log_msg(
+                    "INFO",
+                    "capture.dxgi",
+                    &format!(
+                        "session={} monitor released by the other session; switching WGC -> DXGI",
+                        flags.session_id
+                    ),
+                );
+                flags.lifecycle.active.store(false, Ordering::Release);
+                flags.lifecycle.closed.store(true, Ordering::Release);
+                continue;
             }
             match recovery.observe(
                 flags.active_flag.load(Ordering::Acquire),
@@ -2520,7 +2576,7 @@ fn start_capture_supervisor(source: String, capture_mouse: bool, mut flags: Capt
 fn capture_update_interval() -> MinimumUpdateIntervalSettings {
     // A default Windows interval can quantize 60 FPS to 37.5 on a 75 Hz display.
     // Let WGC deliver changes promptly; the phase-preserving handler enforces user FPS.
-    if windows_capture::graphics_capture_api::GraphicsCaptureApi::is_minimum_update_interval_supported().unwrap_or(false) {
+    if crate::capture_backends::wgc_capabilities().minimum_update_interval {
         MinimumUpdateIntervalSettings::Custom(std::time::Duration::from_millis(4))
     } else {
         MinimumUpdateIntervalSettings::Default
@@ -3418,8 +3474,7 @@ pub fn active_cursor_session_info(
 pub fn refresh_wgc_cursor_for_remote_control() {
     #[cfg(windows)]
     {
-        use windows_capture::graphics_capture_api::GraphicsCaptureApi;
-        if !GraphicsCaptureApi::is_cursor_settings_supported().unwrap_or(false) {
+        if !crate::capture_backends::wgc_capabilities().cursor_configurable {
             return;
         }
         let suppress = crate::remote_control::should_suppress_captured_cursor();
@@ -4092,6 +4147,64 @@ mod tests {
             image_frame_count > 0,
             "Capture produced only heartbeat messages"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires an interactive Windows desktop where DXGI duplication works"]
+    fn a_second_session_on_a_duplicated_monitor_returns_to_dxgi_once_it_is_free() {
+        fn backend(session_id: &str) -> Option<u8> {
+            SESSIONS
+                .lock()
+                .ok()?
+                .get(session_id)
+                .map(|session| session.metrics.capture_backend.load(Ordering::Relaxed))
+        }
+        fn wait_for(session_id: &str, expected: u8, within_ms: u64) -> Option<u128> {
+            let started = std::time::Instant::now();
+            while started.elapsed().as_millis() < within_ms as u128 {
+                if backend(session_id) == Some(expected) {
+                    return Some(started.elapsed().as_millis());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            None
+        }
+        let start = |session_id: &str, source: &str| {
+            start_capture_session(
+                session_id.into(),
+                source.into(),
+                Some(30),
+                Some(1280),
+                Some(720),
+                Some(true),
+                Some(80),
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        let monitor = list_screen_sources()
+            .monitors
+            .into_iter()
+            .find(|monitor| monitor.is_primary)
+            .expect("manual capture check requires a primary monitor");
+
+        assert!(start("live", &monitor.id).is_ok());
+        let live_ms = wait_for("live", 2, 3_000).expect("the first session should use DXGI");
+        let started = std::time::Instant::now();
+        assert!(start("preview", &monitor.id).is_ok());
+        let preview_start_ms = started.elapsed().as_millis();
+        assert!(
+            wait_for("preview", 1, 3_000).is_some(),
+            "the second session waits on WGC instead of failing DXGI"
+        );
+        assert!(stop_capture_session("live".into()).is_ok());
+        let upgrade_ms = wait_for("preview", 2, 5_000)
+            .expect("the second session returns to DXGI once the monitor is free");
+        println!("live DXGI after {live_ms} ms; preview started in {preview_start_ms} ms; back on DXGI {upgrade_ms} ms after the live session stopped");
+        assert!(stop_capture_session("preview".into()).is_ok());
     }
 }
 

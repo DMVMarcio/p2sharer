@@ -156,9 +156,14 @@ A first route that has not decoded after 2.5 s publishes browser video meanwhile
 (`bridge`), so viewers no longer wait on a black stream through slow negotiation. A
 route that decodes sooner never starts the browser encoder. While bridging, dispatch
 and consumer sync keep the browser sender required; the decoded `ready` handoff
-retires it as for retries, and a bridged route that fails needs no further fallback
-publication. Retries never bridge because browser video is already playing. Browser
+retires it as for retries, and a bridged route that fails before decoding needs no further
+fallback publication. Retries never bridge because browser video is already playing. Browser
 and native video overlap only for the rest of the negotiation.
+
+A route that already delivered (`ready`) has retired browser video, so when it later fails,
+for example an ICE failure mid-stream, the sender publishes browser video again whatever its
+attempt or bridge state and retries native. A route that delivered for 60 s or more starts the
+8/30/90 s retry budget over; a shorter-lived one continues it, so a flapping path stops retrying.
 
 ## Driver boundary and fallback
 

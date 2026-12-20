@@ -19,6 +19,11 @@ const RELAY_CANDIDATE_HEADSTART_MS = 750;
  */
 const NATIVE_RETRY_DELAYS_MS = [8_000, 30_000, 90_000];
 /**
+ * A route that delivered video this long proved the path works; when it later drops, retries
+ * start over instead of spending the budget left by its own negotiation.
+ */
+const ESTABLISHED_ROUTE_MS = 60_000;
+/**
  * A first native route not decoding by then publishes browser video meanwhile, so viewers
  * do not wait on a black stream; a quick native route never pays for the browser encoder.
  */
@@ -598,7 +603,13 @@ export class NativeVideoTransport {
   private fail(r: Outgoing, reason = 'native_route_failed', error?: unknown): void {
     if (!this.current(r)) return;
     const key = this.key(r.peer, r.descriptor.id);
-    const retryDelay = isTransientRouteFailure(r, reason, error) ? NATIVE_RETRY_DELAYS_MS[r.attempt] : undefined;
+    // Once a route delivered video, the room retired browser video for this viewer, so a later
+    // drop leaves nothing playing; it must publish browser video again and is worth retrying.
+    const delivered = r.ready === true;
+    const established = delivered && r.readyAt !== undefined && performance.now() - r.readyAt >= ESTABLISHED_ROUTE_MS;
+    const retryAttempt = established ? 0 : r.attempt;
+    const retryDelay =
+      delivered || isTransientRouteFailure(r, reason, error) ? NATIVE_RETRY_DELAYS_MS[retryAttempt] : undefined;
     logDiagnostic('WARN', 'transmission.native', 'Native sender failed; fallback=browser WebRTC', {
       routeId: r.id,
       mediaId: r.descriptor.id,
@@ -608,13 +619,17 @@ export class NativeVideoTransport {
       offered: r.offered,
       answered: r.answered,
       attempt: r.attempt,
+      delivered,
       retryInMs: retryDelay ?? null,
       elapsedMs: Math.round(performance.now() - r.started),
     });
     this.blocked.add(key);
     this.closeOutgoing(r, true);
-    // Retries and bridged routes already have browser video playing.
-    if (!r.attempt && !r.bridged && this.config.permitted(r.peer)) this.config.fallback(r.peer, r.descriptor.id);
+    // Retries and bridged routes that never delivered still have browser video playing.
+    const browserPlaying = !delivered && (r.attempt > 0 || r.bridged === true);
+    if (!browserPlaying && this.config.permitted(r.peer)) this.config.fallback(r.peer, r.descriptor.id);
+    // retry() starts the next route at attempt + 1.
+    r.attempt = retryAttempt;
     if (retryDelay === undefined) return;
     this.cancelRetry(key);
     this.retries.set(

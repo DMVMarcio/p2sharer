@@ -52,6 +52,8 @@ mod video_enumeration;
 mod video_metrics;
 #[path = "video/capture_recovery.rs"]
 mod capture_recovery;
+#[path = "video/capture_backends.rs"]
+mod capture_backends;
 #[cfg(windows)]
 #[path = "video/capture_priority.rs"]
 mod capture_priority;
@@ -238,6 +240,7 @@ pub fn run() {
 
     logger::init_logger();
     media_diagnostics::init();
+    capture_backends::warm_up();
     ensure_ws_server_running();
 
     tauri::Builder::default()

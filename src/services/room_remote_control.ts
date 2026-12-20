@@ -197,14 +197,20 @@ export class RoomRemoteControl {
     }
 
     if (event.kind !== 'mouseMove' && event.kind !== 'mouseDelta') {
-      // Clear queued absolute moves on explicit buttons/wheels/releaseAll, and clear deltas on releaseAll.
-      if (event.kind === 'releaseAll') {
-        slot.pending = null;
-      } else if (
-        (event.kind === 'mouseButton' || event.kind === 'mouseWheel') &&
-        slot.pending?.event.kind === 'mouseMove'
-      ) {
-        slot.pending = null;
+      const queued = slot.pending;
+      slot.pending = null;
+      // A button or wheel carrying its own position replaces a queued absolute move. Anything
+      // else queued (a relative move in pointer lock, or a move before a key) must land first,
+      // or a game click fires before the aim it followed.
+      const positioned =
+        (event.kind === 'mouseButton' || event.kind === 'mouseWheel') && event.x !== undefined && event.y !== undefined;
+      const supersededMove = queued?.event.kind === 'mouseMove' && positioned;
+      if (queued && event.kind !== 'releaseAll' && !supersededMove) {
+        void invoke('apply_remote_control_input', {
+          controllerId,
+          sessionId: queued.sessionId,
+          event: queued.event,
+        }).catch((err) => console.warn('[RemoteControl] apply_remote_control_input move failed:', err));
       }
       return invoke<{ accepted: boolean; hostBusy: boolean; elevationBlocked?: boolean }>(
         'apply_remote_control_input',
