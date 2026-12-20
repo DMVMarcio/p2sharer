@@ -844,7 +844,8 @@ pub async fn create_native_video_offer(
             }
         }
     });
-    tokio::spawn(async move {
+    let runtime = tokio::runtime::Handle::current();
+    spawn_media_sender(async move {
         let _route_guard = capture.route_guard.clone();
         let mut rx = capture.frames;
         let mut gate = FrameGate::default();
@@ -1028,10 +1029,35 @@ pub async fn create_native_video_offer(
                     reason: Some("Native capture ended or selected generic fallback".into()),
                 },
             );
-            let _ = close_native_video(id, value.token.clone()).await;
+            // Teardown spawns WebRTC tasks; they must outlive this sender's runtime.
+            let token = value.token.clone();
+            runtime.spawn(async move {
+                let _ = close_native_video(id, token).await;
+            });
         }
-    });
+    })?;
     Ok(sdp)
+}
+
+/// Runs the RTP send loop on its own raised thread. On a machine saturated by a game, the shared
+/// async workers ran at normal priority and released packets in bursts that viewers saw as
+/// stutter while the local preview stayed smooth.
+fn spawn_media_sender<F>(sender: F) -> Result<(), String>
+where
+    F: std::future::Future<Output = ()> + Send + 'static,
+{
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    std::thread::Builder::new()
+        .name("native-video-sender".into())
+        .spawn(move || {
+            crate::capture_priority::raise_media_thread();
+            runtime.block_on(sender);
+        })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 fn normalize_answer_sdp_ice(sdp: &str) -> String {

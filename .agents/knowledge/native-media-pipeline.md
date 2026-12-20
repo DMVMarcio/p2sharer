@@ -108,7 +108,7 @@ across GPU capture backends and supervisor generations.
 
 ### Scheduling Under Game Load (`capture_priority.rs`)
 - `CapturePriority` is held by each session's pacing thread. While any session runs, this process and its WebView2 descendants run above normal priority and opt out of power throttling, and the previous classes return when the last session ends. Windows 11 otherwise ignores `timeBeginPeriod` for a process whose windows are covered, such as behind a fullscreen game.
-- Capture, pacing, loopback WebSocket and audio threads call `raise_media_thread`. The DXGI and WGC devices call `raise_gpu_thread`, and the process requests an above-normal GPU scheduling class; Windows may refuse either GPU request without administrator rights.
+- Capture, pacing, loopback WebSocket, audio and native RTP sender threads call `raise_media_thread`. Each native route's send loop runs on its own `native-video-sender` thread with a current-thread runtime, not on the shared Tauri workers: with a game saturating every core those workers ran below the game's threads and released packets in bursts, so viewers stuttered while the local preview stayed smooth. Route teardown is spawned back on the shared runtime because WebRTC tasks it starts must outlive the sender runtime. The DXGI and WGC devices call `raise_gpu_thread`, and the process requests an above-normal GPU scheduling class; Windows may refuse either GPU request without administrator rights.
 - MMCSS is deliberately not used: its tasks enable the system-wide network throttle, which limits fast transfers.
 
 ### Preview Startup Recovery

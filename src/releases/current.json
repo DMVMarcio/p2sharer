@@ -3,6 +3,7 @@
   "translations": {
     "en": [
       "**No more frozen picture.** If a viewer's connection hiccuped mid-stream, their video could freeze for good. Now it keeps playing and the sharp picture returns.",
+      "**Smoother for viewers while you play.** When a heavy game maxes out your CPU, your stream keeps getting sent on time instead of reaching friends in stutters.",
       "**Edit your stream without losing quality.** Changing settings live no longer quietly downgrades capture, fullscreen games stay visible and the preview opens faster.",
       "**Clicks land where you aimed.** When controlling a game remotely, a click no longer fires a hair before the last mouse movement arrives.",
       "**Point at the right screen.** Sharing two monitors or apps at once? A pointer or drawing now shows up only on the one it was aimed at, not on both.",
@@ -10,6 +11,7 @@
     ],
     "pt-BR": [
       "**Chega de imagem congelada.** Se a conexão de quem assiste falhava no meio da transmissão, o vídeo podia travar. Agora ele segue e a imagem nítida volta sozinha.",
+      "**Mais fluido pra quem assiste enquanto você joga.** Quando um jogo pesado lota sua CPU, a transmissão continua saindo no tempo certo em vez de chegar travando.",
       "**Edite a transmissão sem perder qualidade.** Mudar ajustes ao vivo não piora mais a captura em silêncio, jogos em tela cheia seguem visíveis e a prévia abre mais rápido.",
       "**O clique vai onde você mirou.** No controle remoto de jogos, o clique não dispara mais um instante antes do último movimento do mouse chegar.",
       "**Aponte na tela certa.** Transmitindo dois monitores ou apps ao mesmo tempo? O ponteiro e os desenhos agora aparecem só onde foram feitos, não nos dois.",
@@ -17,6 +19,7 @@
     ],
     "es": [
       "**Se acabó la imagen congelada.** Si la conexión de un espectador fallaba en plena transmisión, su vídeo podía congelarse. Ahora sigue y la imagen nítida vuelve sola.",
+      "**Más fluido para quien mira mientras juegas.** Si un juego pesado satura tu CPU, tu transmisión sigue saliendo a tiempo en vez de llegar a trompicones.",
       "**Edita sin perder calidad.** Cambiar ajustes en directo ya no empeora la captura sin avisar, los juegos a pantalla completa siguen visibles y la vista previa sale antes.",
       "**El clic va donde apuntaste.** Al controlar un juego a distancia, el clic ya no se dispara un instante antes de que llegue el último movimiento del ratón.",
       "**Señala en la pantalla correcta.** ¿Compartes dos monitores o apps a la vez? El puntero y los dibujos ahora aparecen solo donde se hicieron, no en ambos.",
@@ -24,6 +27,7 @@
     ],
     "fr": [
       "**Fini l'image figée.** Si la connexion d'un spectateur flanchait en pleine diffusion, sa vidéo pouvait rester figée. Elle continue et l'image nette revient seule.",
+      "**Plus fluide pour ceux qui regardent pendant que tu joues.** Si un jeu lourd sature ton CPU, ton stream part toujours à temps au lieu d'arriver saccadé.",
       "**Modifiez sans perdre en qualité.** Changer les réglages en direct ne dégrade plus la capture en douce : les jeux plein écran restent visibles et l'aperçu arrive vite.",
       "**Le clic tombe là où vous visez.** En contrôle à distance d'un jeu, un clic ne part plus une fraction de seconde avant le dernier mouvement de la souris.",
       "**Pointez sur le bon écran.** Vous partagez deux écrans ou apps à la fois ? Le pointeur et les dessins n'apparaissent plus que là où ils ont été faits.",
@@ -31,6 +35,7 @@
     ],
     "de": [
       "**Kein eingefrorenes Bild mehr.** Hakte die Verbindung eines Zuschauers im Stream, konnte sein Video einfrieren. Jetzt läuft es weiter und das scharfe Bild kehrt zurück.",
+      "**Flüssiger für Zuschauer, während du spielst.** Lastet ein schweres Spiel deine CPU voll aus, wird dein Stream trotzdem pünktlich gesendet statt ruckelig.",
       "**Bearbeiten ohne Qualitätsverlust.** Live-Änderungen verschlechtern die Aufnahme nicht mehr heimlich, Vollbildspiele bleiben sichtbar und die Vorschau ist flotter.",
       "**Klicks landen, wo du zielst.** Beim Fernsteuern eines Spiels löst ein Klick nicht mehr kurz vor der letzten Mausbewegung aus.",
       "**Auf den richtigen Bildschirm zeigen.** Zwei Monitore oder Apps gleichzeitig geteilt? Zeiger und Zeichnungen erscheinen jetzt nur dort, wo sie gemacht wurden.",
@@ -38,6 +43,7 @@
     ],
     "it": [
       "**Basta immagini bloccate.** Se la connessione di uno spettatore singhiozzava in diretta, il suo video poteva bloccarsi. Ora continua e l'immagine nitida torna da sola.",
+      "**Più fluido per chi guarda mentre giochi.** Se un gioco pesante satura la CPU, la tua trasmissione parte comunque in tempo invece di arrivare a scatti.",
       "**Modifica senza perdere qualità.** Cambiare impostazioni in diretta non peggiora più la cattura, i giochi a schermo intero restano visibili e l'anteprima arriva prima.",
       "**Il clic arriva dove hai mirato.** Controllando un gioco da remoto, il clic non parte più un attimo prima dell'ultimo movimento del mouse.",
       "**Indica sullo schermo giusto.** Condividi due monitor o app insieme? Puntatore e disegni ora compaiono solo dove sono stati fatti, non su entrambi.",
@@ -45,6 +51,7 @@
     ],
     "zh-CN": [
       "**画面不再冻结。** 以前观看者的网络在直播中途抖一下，视频可能就一直卡住。现在会继续播放，清晰画面也会自动恢复。",
+      "**你玩游戏时观众看得更流畅。** 当大型游戏占满 CPU 时，你的直播仍会按时发送，不再卡顿地到达朋友那里。",
       "**直播中修改设置不再掉画质。** 直播时更改设置不会再悄悄降低采集质量，全屏游戏依然可见，预览也出现得更快。",
       "**点击落在你瞄准的位置。** 远程控制游戏时，点击不会再比最后一次鼠标移动早一步触发。",
       "**指向正确的屏幕。** 同时分享两个显示器或应用？指针和涂画现在只会出现在你指向的那一个上，而不是两个都有。",
@@ -52,6 +59,7 @@
     ],
     "zh-TW": [
       "**畫面不再凍結。** 以前觀看者的網路在直播中途抖一下，影片可能就一直卡住。現在會繼續播放，清晰畫面也會自動恢復。",
+      "**你玩遊戲時觀眾看得更流暢。** 當大型遊戲佔滿 CPU 時，你的直播仍會準時送出，不再卡頓地傳到朋友那裡。",
       "**直播中修改設定不再掉畫質。** 直播時更改設定不會再悄悄降低擷取品質，全螢幕遊戲依然可見，預覽也出現得更快。",
       "**點擊落在你瞄準的位置。** 遠端控制遊戲時，點擊不會再比最後一次滑鼠移動早一步觸發。",
       "**指向正確的螢幕。** 同時分享兩個螢幕或應用程式？指標和繪圖現在只會出現在你指向的那一個上，而不是兩個都有。",
@@ -59,6 +67,7 @@
     ],
     "ja": [
       "**映像が固まらなくなりました。** 配信中に視聴者の回線が一瞬乱れると、映像が止まったままになることがありました。今は再生が続き、鮮明な映像も自動で戻ります。",
+      "**プレイ中でも視聴者にはなめらかに。** 重いゲームでCPUが限界でも、配信は遅れずに送られ、カクつかずに届きます。",
       "**配信中に設定を変えても画質が落ちません。** ライブ中の設定変更でキャプチャがこっそり劣化しなくなり、全画面ゲームも映ったまま、プレビューも速く出ます。",
       "**狙った場所でクリック。** ゲームをリモート操作するとき、最後のマウス移動より一瞬早くクリックが発生することがなくなりました。",
       "**正しい画面を指せます。** 2つのモニターやアプリを同時に共有していても、ポインターや描き込みは指した方だけに表示されます。",
@@ -66,6 +75,7 @@
     ],
     "ko": [
       "**화면이 더 이상 멈추지 않아요.** 방송 중 시청자의 연결이 잠깐 끊기면 영상이 계속 멈춰 있을 수 있었어요. 이제는 계속 재생되고 선명한 화면도 알아서 돌아와요.",
+      "**게임 중에도 시청자에게 더 부드럽게.** 무거운 게임이 CPU를 꽉 채워도 방송이 제때 전송되어 끊기지 않고 도착해요.",
       "**방송 중 설정을 바꿔도 화질이 그대로예요.** 라이브 중 설정을 바꿔도 캡처가 몰래 나빠지지 않아 전체 화면 게임도 계속 보이고, 미리보기도 더 빨리 떠요.",
       "**조준한 곳에 정확히 클릭.** 게임을 원격으로 조작할 때 마지막 마우스 움직임보다 클릭이 한발 먼저 들어가는 일이 없어졌어요.",
       "**정확한 화면을 가리켜요.** 모니터나 앱 두 개를 동시에 공유해도 포인터와 그림이 가리킨 화면에만 나타나요.",
@@ -73,6 +83,7 @@
     ],
     "hi": [
       "**अब तस्वीर नहीं जमेगी।** स्ट्रीम के बीच दर्शक का कनेक्शन लड़खड़ाता तो उसका वीडियो अटक सकता था। अब वीडियो चलता रहता है और साफ़ तस्वीर अपने आप लौट आती है।",
+      "**आपके खेलते समय देखने वालों के लिए ज़्यादा स्मूद।** भारी गेम CPU भर दे, तब भी आपकी स्ट्रीम समय पर जाती है, अटकती हुई नहीं पहुँचती।",
       "**क्वालिटी खोए बिना स्ट्रीम बदलें।** लाइव रहते सेटिंग बदलने पर कैप्चर चुपचाप खराब नहीं होता, फ़ुलस्क्रीन गेम दिखते रहते हैं और प्रीव्यू जल्दी आता है।",
       "**क्लिक वहीं जहाँ आपने निशाना लगाया।** गेम को रिमोट से चलाते समय क्लिक अब आख़िरी माउस मूवमेंट से पल भर पहले नहीं होता।",
       "**सही स्क्रीन पर इशारा करें।** एक साथ दो मॉनिटर या ऐप शेयर कर रहे हैं? पॉइंटर और ड्रॉइंग अब सिर्फ़ उसी पर दिखते हैं जिस पर किए गए।",
@@ -80,6 +91,7 @@
     ],
     "fi": [
       "**Ei enää jäätynyttä kuvaa.** Jos katsojan yhteys nikotteli kesken lähetyksen, video saattoi jäädä jumiin. Nyt se jatkuu ja terävä kuva palaa itsestään.",
+      "**Sujuvampaa katsojille pelatessasi.** Kun raskas peli kuormittaa suorittimen täysin, lähetyksesi lähtee silti ajallaan eikä nyi perillä.",
       "**Muokkaa laadusta tinkimättä.** Asetusten muuttaminen kesken lähetyksen ei enää heikennä kaappausta huomaamatta, koko näytön pelit näkyvät ja esikatselu tulee nopeammin.",
       "**Klikkaus osuu sinne, mihin tähtäsit.** Peliä etäohjatessa klikkaus ei enää laukea hetkeä ennen viimeistä hiiren liikettä.",
       "**Osoita oikeaa näyttöä.** Jaatko kaksi näyttöä tai sovellusta kerralla? Osoitin ja piirrokset näkyvät nyt vain siinä, johon ne tehtiin.",
@@ -87,6 +99,7 @@
     ],
     "ru": [
       "**Больше никакой застывшей картинки.** Если у зрителя посреди трансляции сбоила связь, видео могло зависнуть. Теперь оно идёт дальше, а чёткая картинка вернётся сама.",
+      "**Плавнее для зрителей, пока ты играешь.** Если тяжёлая игра загружает процессор полностью, трансляция всё равно уходит вовремя, без рывков.",
       "**Меняйте трансляцию без потери качества.** Смена настроек в эфире больше не ухудшает захват втихую: полноэкранные игры видны, а предпросмотр появляется быстрее.",
       "**Клик там, куда вы целились.** При удалённом управлении игрой клик больше не срабатывает на миг раньше последнего движения мыши.",
       "**Указывайте на нужный экран.** Транслируете два монитора или приложения сразу? Указатель и рисунки теперь появляются только там, где их сделали.",
