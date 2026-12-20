@@ -1,4 +1,5 @@
 import { attachIceDiagnostics, type IceConnectionMode } from './ice_config.ts';
+import { isTunneledIceCandidate, withoutTunneledCandidates } from '../core/network/ice_address_diagnostics.ts';
 
 const FILE_CHANNEL_LOW_WATER_BYTES = 1024 * 1024;
 
@@ -14,17 +15,44 @@ export function ensureFileDataChannelWindow(connection: FileOptimizedConnection 
 }
 
 /** Keep enough data queued to fill a typical direct WAN path. */
-export function createFileOptimizedPeerConnection(mode: IceConnectionMode = 'internet'): (new (configuration?: RTCConfiguration) => FileOptimizedConnection) | undefined {
+export function createFileOptimizedPeerConnection(
+  mode: IceConnectionMode = 'internet',
+): (new (configuration?: RTCConfiguration) => FileOptimizedConnection) | undefined {
   if (typeof RTCPeerConnection === 'undefined') return undefined;
   return class FileOptimizedPeerConnection extends RTCPeerConnection {
     public roomDataChannel: RTCDataChannel | null = null;
 
     constructor(configuration?: RTCConfiguration) {
       super(configuration);
+      // Registered first so tunneled candidates never reach diagnostics or signaling.
+      this.addEventListener('icecandidate', (event) => {
+        if (isTunneledIceCandidate(event.candidate?.candidate)) event.stopImmediatePropagation();
+      });
       attachIceDiagnostics(this, mode);
       this.addEventListener('datachannel', ({ channel }) => {
         this.tuneChannel(channel);
       });
+    }
+
+    override get localDescription(): RTCSessionDescription | null {
+      const description = super.localDescription;
+      if (!description?.sdp) return description;
+      return {
+        type: description.type,
+        sdp: withoutTunneledCandidates(description.sdp),
+        toJSON: () => ({ type: description.type, sdp: withoutTunneledCandidates(description.sdp) }),
+      } as RTCSessionDescription;
+    }
+
+    override setRemoteDescription(description: RTCSessionDescriptionInit): Promise<void> {
+      return super.setRemoteDescription(
+        description.sdp ? { ...description, sdp: withoutTunneledCandidates(description.sdp) } : description,
+      );
+    }
+
+    override addIceCandidate(candidate?: RTCIceCandidateInit | null): Promise<void> {
+      if (isTunneledIceCandidate(candidate?.candidate)) return Promise.resolve();
+      return super.addIceCandidate(candidate ?? undefined);
     }
 
     override createDataChannel(label: string, options?: RTCDataChannelInit): RTCDataChannel {

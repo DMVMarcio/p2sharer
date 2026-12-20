@@ -212,7 +212,40 @@ fn packet_pacing_ns(payload_bytes: usize, bitrate: u32) -> u64 {
 }
 
 fn native_candidate_available(ip: std::net::IpAddr) -> bool {
-    !ip.is_unspecified() && !ip.is_multicast() && std::net::UdpSocket::bind((ip, 0)).is_ok()
+    !ip.is_unspecified()
+        && !ip.is_multicast()
+        && !tunneled_ipv6(ip)
+        && std::net::UdpSocket::bind((ip, 0)).is_ok()
+}
+
+/// Teredo (2001:0::/32) and 6to4 (2002::/16) carry IPv6 inside IPv4 UDP through public relays.
+/// Windows lists the Teredo address like a local interface, so ICE ranked it as a host
+/// candidate above the direct IPv4 route and video crossed a lossy, slow tunnel.
+fn tunneled_ipv6(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V6(v6) => {
+            let s = v6.segments();
+            (s[0] == 0x2001 && s[1] == 0) || s[0] == 0x2002
+        }
+        std::net::IpAddr::V4(_) => false,
+    }
+}
+
+fn tunneled_candidate(candidate: &str) -> bool {
+    candidate
+        .trim_start_matches("a=")
+        .split_whitespace()
+        .nth(4)
+        .and_then(|address| address.parse::<std::net::IpAddr>().ok())
+        .is_some_and(tunneled_ipv6)
+}
+
+fn without_tunneled_candidates(sdp: &str) -> String {
+    let sep = if sdp.contains("\r\n") { "\r\n" } else { "\n" };
+    sdp.split(sep)
+        .filter(|line| !(line.starts_with("a=candidate:") && tunneled_candidate(line)))
+        .collect::<Vec<_>>()
+        .join(sep)
 }
 
 /// Work around a webrtc-util 0.17 Windows bug where `v6_socket_from_adapter`
@@ -1128,7 +1161,7 @@ pub async fn answer_native_video(
     if sdp.len() > 128 * 1024 {
         return Err("Answer too large".into());
     }
-    let normalized = normalize_answer_sdp_ice(&sdp);
+    let normalized = without_tunneled_candidates(&normalize_answer_sdp_ice(&sdp));
     route(&id, &feedback_token)
         .await?
         .pc
@@ -1148,6 +1181,9 @@ pub async fn add_native_video_ice(
         return Err("Candidate too large".into());
     }
     let r = route(&id, &feedback_token).await?;
+    if tunneled_candidate(&candidate.candidate) {
+        return Ok(());
+    }
     let result = r.pc.add_ice_candidate(candidate).await;
     if result.is_ok() {
         r.remote_candidates.fetch_add(1, Ordering::Relaxed);
@@ -1564,6 +1600,35 @@ mod tests {
         ] {
             assert!(!serialized.contains(excluded));
         }
+    }
+    #[test]
+    fn tunneled_ipv6_candidates_never_join_a_native_route() {
+        use std::net::IpAddr;
+        // RFC 4380 and RFC 3056 example addresses, built from segments.
+        let teredo = IpAddr::V6(std::net::Ipv6Addr::new(
+            0x2001, 0, 0x4136, 0xe378, 0x8000, 0x63bf, 0x3fff, 0xfdd2,
+        ));
+        let six_to_four = IpAddr::V6(std::net::Ipv6Addr::new(
+            0x2002, 0xc000, 0x204, 0, 0, 0, 0, 1,
+        ));
+        let native: IpAddr = "2001:db8:1:2::5".parse().unwrap();
+        assert!(!native_candidate_available(teredo));
+        assert!(tunneled_ipv6(six_to_four));
+        assert!(!tunneled_ipv6(native));
+        assert!(!tunneled_ipv6("203.0.113.7".parse().unwrap()));
+        let line = &format!("candidate:1 1 udp 2122260223 {teredo} 62317 typ host");
+        assert!(tunneled_candidate(line));
+        assert!(tunneled_candidate(&format!("a={line}")));
+        assert!(!tunneled_candidate(
+            "candidate:2 1 udp 1686052607 203.0.113.7 45175 typ srflx raddr 0.0.0.0 rport 0"
+        ));
+        let sdp = format!(
+            "v=0\r\na={line}\r\na=candidate:3 1 udp 2122194687 192.0.2.5 5000 typ host\r\n"
+        );
+        assert_eq!(
+            without_tunneled_candidates(&sdp),
+            "v=0\r\na=candidate:3 1 udp 2122194687 192.0.2.5 5000 typ host\r\n"
+        );
     }
     #[test]
     fn native_candidates_require_a_bindable_unicast_address() {

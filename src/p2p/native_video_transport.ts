@@ -6,6 +6,7 @@ import { MediaCoordinator } from './media_coordinator.ts';
 import { logDiagnostic } from '../core/logger.ts';
 import { buildNativeIceServers, summarizeIceDescription, summarizeIceStats } from './ice_config.ts';
 import { isIceRouteRelay, type IceStat } from '../core/network/ice_route.ts';
+import { isTunneledIceCandidate } from '../core/network/ice_address_diagnostics.ts';
 
 const SETUP_TIMEOUT_MS = 10_000;
 const FIRST_VIDEO_TIMEOUT_MS = 6_000;
@@ -403,6 +404,8 @@ export class NativeVideoTransport {
         };
         pc.onicecandidate = ({ candidate }) => {
           if (!candidate || this.incoming.get(key) !== incoming) return;
+          // A Teredo or 6to4 host candidate would outrank the direct route and tunnel the video.
+          if (isTunneledIceCandidate(candidate.candidate)) return;
           const init = candidate.toJSON();
           if (!incoming.relayOnly && isRelayIceCandidate(init)) {
             const delayTimer = setTimeout(() => {
@@ -478,6 +481,7 @@ export class NativeVideoTransport {
       return;
     }
     if (signal.kind === 'ice' && signal.candidate) {
+      if (isTunneledIceCandidate(signal.candidate.candidate)) return;
       try {
         if (incoming.remoteReady && incoming.pc) await incoming.pc.addIceCandidate(signal.candidate);
         else if (incoming.candidates.length < 64) incoming.candidates.push(signal.candidate);

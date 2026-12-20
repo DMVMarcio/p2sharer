@@ -3,6 +3,7 @@
   "translations": {
     "en": [
       "**No more frozen picture.** If a viewer's connection hiccuped mid-stream, their video could freeze for good. Now it keeps playing and the sharp picture returns.",
+      "**No more detours through Windows tunnels.** Streams skip Teredo and 6to4 IPv6 tunnels, which made video choppy and laggy for viewers even on good connections.",
       "**Smoother for viewers while you play.** When a heavy game maxes out your CPU, your stream keeps getting sent on time instead of reaching friends in stutters.",
       "**Edit your stream without losing quality.** Changing settings live no longer quietly downgrades capture, fullscreen games stay visible and the preview opens faster.",
       "**Clicks land where you aimed.** When controlling a game remotely, a click no longer fires a hair before the last mouse movement arrives.",
@@ -11,6 +12,7 @@
     ],
     "pt-BR": [
       "**Chega de imagem congelada.** Se a conexão de quem assiste falhava no meio da transmissão, o vídeo podia travar. Agora ele segue e a imagem nítida volta sozinha.",
+      "**Sem desvio por túneis do Windows.** As transmissões ignoram os túneis IPv6 Teredo e 6to4, que deixavam o vídeo travado e atrasado mesmo com internet boa.",
       "**Mais fluido pra quem assiste enquanto você joga.** Quando um jogo pesado lota sua CPU, a transmissão continua saindo no tempo certo em vez de chegar travando.",
       "**Edite a transmissão sem perder qualidade.** Mudar ajustes ao vivo não piora mais a captura em silêncio, jogos em tela cheia seguem visíveis e a prévia abre mais rápido.",
       "**O clique vai onde você mirou.** No controle remoto de jogos, o clique não dispara mais um instante antes do último movimento do mouse chegar.",
@@ -19,6 +21,7 @@
     ],
     "es": [
       "**Se acabó la imagen congelada.** Si la conexión de un espectador fallaba en plena transmisión, su vídeo podía congelarse. Ahora sigue y la imagen nítida vuelve sola.",
+      "**Sin desvíos por túneles de Windows.** Las transmisiones evitan los túneles IPv6 Teredo y 6to4, que volvían el video entrecortado y lento incluso con buena conexión.",
       "**Más fluido para quien mira mientras juegas.** Si un juego pesado satura tu CPU, tu transmisión sigue saliendo a tiempo en vez de llegar a trompicones.",
       "**Edita sin perder calidad.** Cambiar ajustes en directo ya no empeora la captura sin avisar, los juegos a pantalla completa siguen visibles y la vista previa sale antes.",
       "**El clic va donde apuntaste.** Al controlar un juego a distancia, el clic ya no se dispara un instante antes de que llegue el último movimiento del ratón.",
@@ -27,6 +30,7 @@
     ],
     "fr": [
       "**Fini l'image figée.** Si la connexion d'un spectateur flanchait en pleine diffusion, sa vidéo pouvait rester figée. Elle continue et l'image nette revient seule.",
+      "**Fini les détours par les tunnels Windows.** Les streams évitent les tunnels IPv6 Teredo et 6to4, qui rendaient la vidéo saccadée et lente même avec une bonne connexion.",
       "**Plus fluide pour ceux qui regardent pendant que tu joues.** Si un jeu lourd sature ton CPU, ton stream part toujours à temps au lieu d'arriver saccadé.",
       "**Modifiez sans perdre en qualité.** Changer les réglages en direct ne dégrade plus la capture en douce : les jeux plein écran restent visibles et l'aperçu arrive vite.",
       "**Le clic tombe là où vous visez.** En contrôle à distance d'un jeu, un clic ne part plus une fraction de seconde avant le dernier mouvement de la souris.",
@@ -35,6 +39,7 @@
     ],
     "de": [
       "**Kein eingefrorenes Bild mehr.** Hakte die Verbindung eines Zuschauers im Stream, konnte sein Video einfrieren. Jetzt läuft es weiter und das scharfe Bild kehrt zurück.",
+      "**Keine Umwege mehr über Windows-Tunnel.** Streams meiden die IPv6-Tunnel Teredo und 6to4, die das Video selbst bei guter Verbindung ruckelig und verzögert machten.",
       "**Flüssiger für Zuschauer, während du spielst.** Lastet ein schweres Spiel deine CPU voll aus, wird dein Stream trotzdem pünktlich gesendet statt ruckelig.",
       "**Bearbeiten ohne Qualitätsverlust.** Live-Änderungen verschlechtern die Aufnahme nicht mehr heimlich, Vollbildspiele bleiben sichtbar und die Vorschau ist flotter.",
       "**Klicks landen, wo du zielst.** Beim Fernsteuern eines Spiels löst ein Klick nicht mehr kurz vor der letzten Mausbewegung aus.",
@@ -43,6 +48,7 @@
     ],
     "it": [
       "**Basta immagini bloccate.** Se la connessione di uno spettatore singhiozzava in diretta, il suo video poteva bloccarsi. Ora continua e l'immagine nitida torna da sola.",
+      "**Niente più deviazioni nei tunnel di Windows.** Le trasmissioni evitano i tunnel IPv6 Teredo e 6to4, che rendevano il video a scatti e in ritardo anche con buona rete.",
       "**Più fluido per chi guarda mentre giochi.** Se un gioco pesante satura la CPU, la tua trasmissione parte comunque in tempo invece di arrivare a scatti.",
       "**Modifica senza perdere qualità.** Cambiare impostazioni in diretta non peggiora più la cattura, i giochi a schermo intero restano visibili e l'anteprima arriva prima.",
       "**Il clic arriva dove hai mirato.** Controllando un gioco da remoto, il clic non parte più un attimo prima dell'ultimo movimento del mouse.",
@@ -51,6 +57,7 @@
     ],
     "zh-CN": [
       "**画面不再冻结。** 以前观看者的网络在直播中途抖一下，视频可能就一直卡住。现在会继续播放，清晰画面也会自动恢复。",
+      "**不再绕道 Windows 隧道。** 直播会避开 Teredo 和 6to4 IPv6 隧道，它们即使在网络良好时也会让画面卡顿、延迟。",
       "**你玩游戏时观众看得更流畅。** 当大型游戏占满 CPU 时，你的直播仍会按时发送，不再卡顿地到达朋友那里。",
       "**直播中修改设置不再掉画质。** 直播时更改设置不会再悄悄降低采集质量，全屏游戏依然可见，预览也出现得更快。",
       "**点击落在你瞄准的位置。** 远程控制游戏时，点击不会再比最后一次鼠标移动早一步触发。",
@@ -59,6 +66,7 @@
     ],
     "zh-TW": [
       "**畫面不再凍結。** 以前觀看者的網路在直播中途抖一下，影片可能就一直卡住。現在會繼續播放，清晰畫面也會自動恢復。",
+      "**不再繞道 Windows 通道。** 直播會避開 Teredo 和 6to4 IPv6 通道，它們即使在網路良好時也會讓畫面卡頓、延遲。",
       "**你玩遊戲時觀眾看得更流暢。** 當大型遊戲佔滿 CPU 時，你的直播仍會準時送出，不再卡頓地傳到朋友那裡。",
       "**直播中修改設定不再掉畫質。** 直播時更改設定不會再悄悄降低擷取品質，全螢幕遊戲依然可見，預覽也出現得更快。",
       "**點擊落在你瞄準的位置。** 遠端控制遊戲時，點擊不會再比最後一次滑鼠移動早一步觸發。",
@@ -67,6 +75,7 @@
     ],
     "ja": [
       "**映像が固まらなくなりました。** 配信中に視聴者の回線が一瞬乱れると、映像が止まったままになることがありました。今は再生が続き、鮮明な映像も自動で戻ります。",
+      "**Windowsのトンネル経由をやめました。** 配信はTeredoと6to4のIPv6トンネルを避けます。回線が良くても映像がカクついたり遅れたりする原因でした。",
       "**プレイ中でも視聴者にはなめらかに。** 重いゲームでCPUが限界でも、配信は遅れずに送られ、カクつかずに届きます。",
       "**配信中に設定を変えても画質が落ちません。** ライブ中の設定変更でキャプチャがこっそり劣化しなくなり、全画面ゲームも映ったまま、プレビューも速く出ます。",
       "**狙った場所でクリック。** ゲームをリモート操作するとき、最後のマウス移動より一瞬早くクリックが発生することがなくなりました。",
@@ -75,6 +84,7 @@
     ],
     "ko": [
       "**화면이 더 이상 멈추지 않아요.** 방송 중 시청자의 연결이 잠깐 끊기면 영상이 계속 멈춰 있을 수 있었어요. 이제는 계속 재생되고 선명한 화면도 알아서 돌아와요.",
+      "**Windows 터널로 돌아가지 않아요.** 방송이 Teredo와 6to4 IPv6 터널을 피해요. 인터넷이 좋아도 영상이 끊기고 늦어지던 원인이었어요.",
       "**게임 중에도 시청자에게 더 부드럽게.** 무거운 게임이 CPU를 꽉 채워도 방송이 제때 전송되어 끊기지 않고 도착해요.",
       "**방송 중 설정을 바꿔도 화질이 그대로예요.** 라이브 중 설정을 바꿔도 캡처가 몰래 나빠지지 않아 전체 화면 게임도 계속 보이고, 미리보기도 더 빨리 떠요.",
       "**조준한 곳에 정확히 클릭.** 게임을 원격으로 조작할 때 마지막 마우스 움직임보다 클릭이 한발 먼저 들어가는 일이 없어졌어요.",
@@ -83,6 +93,7 @@
     ],
     "hi": [
       "**अब तस्वीर नहीं जमेगी।** स्ट्रीम के बीच दर्शक का कनेक्शन लड़खड़ाता तो उसका वीडियो अटक सकता था। अब वीडियो चलता रहता है और साफ़ तस्वीर अपने आप लौट आती है।",
+      "**अब Windows टनल से चक्कर नहीं।** स्ट्रीम Teredo और 6to4 IPv6 टनल को छोड़ देती है, जिनसे अच्छे इंटरनेट पर भी वीडियो अटकता और देर से आता था।",
       "**आपके खेलते समय देखने वालों के लिए ज़्यादा स्मूद।** भारी गेम CPU भर दे, तब भी आपकी स्ट्रीम समय पर जाती है, अटकती हुई नहीं पहुँचती।",
       "**क्वालिटी खोए बिना स्ट्रीम बदलें।** लाइव रहते सेटिंग बदलने पर कैप्चर चुपचाप खराब नहीं होता, फ़ुलस्क्रीन गेम दिखते रहते हैं और प्रीव्यू जल्दी आता है।",
       "**क्लिक वहीं जहाँ आपने निशाना लगाया।** गेम को रिमोट से चलाते समय क्लिक अब आख़िरी माउस मूवमेंट से पल भर पहले नहीं होता।",
@@ -91,6 +102,7 @@
     ],
     "fi": [
       "**Ei enää jäätynyttä kuvaa.** Jos katsojan yhteys nikotteli kesken lähetyksen, video saattoi jäädä jumiin. Nyt se jatkuu ja terävä kuva palaa itsestään.",
+      "**Ei enää kiertoteitä Windowsin tunneleiden kautta.** Lähetykset ohittavat Teredo- ja 6to4-IPv6-tunnelit, jotka tekivät videosta nykivää hyvälläkin yhteydellä.",
       "**Sujuvampaa katsojille pelatessasi.** Kun raskas peli kuormittaa suorittimen täysin, lähetyksesi lähtee silti ajallaan eikä nyi perillä.",
       "**Muokkaa laadusta tinkimättä.** Asetusten muuttaminen kesken lähetyksen ei enää heikennä kaappausta huomaamatta, koko näytön pelit näkyvät ja esikatselu tulee nopeammin.",
       "**Klikkaus osuu sinne, mihin tähtäsit.** Peliä etäohjatessa klikkaus ei enää laukea hetkeä ennen viimeistä hiiren liikettä.",
@@ -99,6 +111,7 @@
     ],
     "ru": [
       "**Больше никакой застывшей картинки.** Если у зрителя посреди трансляции сбоила связь, видео могло зависнуть. Теперь оно идёт дальше, а чёткая картинка вернётся сама.",
+      "**Больше никаких обходов через туннели Windows.** Трансляции избегают IPv6-туннелей Teredo и 6to4, из-за которых видео дёргалось и отставало даже при хорошей сети.",
       "**Плавнее для зрителей, пока ты играешь.** Если тяжёлая игра загружает процессор полностью, трансляция всё равно уходит вовремя, без рывков.",
       "**Меняйте трансляцию без потери качества.** Смена настроек в эфире больше не ухудшает захват втихую: полноэкранные игры видны, а предпросмотр появляется быстрее.",
       "**Клик там, куда вы целились.** При удалённом управлении игрой клик больше не срабатывает на миг раньше последнего движения мыши.",

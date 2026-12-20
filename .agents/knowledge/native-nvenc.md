@@ -240,3 +240,13 @@ Native H264 delivery preserves admitted dependent pictures in FIFO order. When t
 Local loopback or decoded FPS alone does not establish Internet throughput, text/game fidelity, physical high-refresh support, driver portability, or audio/video synchronization. Inspect dependency gaps, recovery keys, decode drops, content, and route statistics when diagnosing encoded delivery. Bitrate-only changes must preserve prediction; genuine recovery keys can still lose detail at low budgets.
 
 Native NVENC fixtures are explicitly ignored and require a compatible device. Run a named fixture with `pnpm run test:native --release <test-name> -- --ignored --test-threads=1`. Default texture/invalid-limit checks use Windows WARP software rendering. Quality exports remain ignored. See [test instructions](../../test/README.md) and [benchmark instructions](../../test/bench/README.md).
+
+## Tunneled IPv6 candidates
+
+Windows exposes its Teredo address (`2001:0::/32`) like a local interface, and 6to4 (`2002::/16`)
+behaves the same way. ICE ranks either as a host candidate above srflx IPv4, so a route could
+nominate a Teredo pair and push video through public relays with heavy loss and inflated RTT.
+The native sender excludes tunneled local addresses in its IP filter and drops tunneled remote
+candidates (trickled or in the answer SDP). Browser peer connections strip them in
+`createFileOptimizedPeerConnection` (local candidate events, `localDescription`, remote SDP and
+`addIceCandidate`), and native receivers neither signal nor apply them.
