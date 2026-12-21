@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "다음에 방에 들어가면 멤버들이 이 배너를 받습니다.",
   "roomBanner.memberHint": "이 기기에서 보이는 모습만 바뀝니다.",
   "roomBanner.followRoom": "방 배너 사용",
-  "roomBanner.saveFailed": "방 배너를 저장하지 못했습니다."
+  "roomBanner.saveFailed": "방 배너를 저장하지 못했습니다.",
+  "web.navBusiness": "Business",
+  "web.businessEyebrow": "기업용",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer는 영원히 100% 무료 P2P로 유지됩니다. 관리형 서버, 영구 룸, 화이트라벨이 필요한 기업을 위해 전용 Business 플랫폼을 제공합니다.",
+  "web.businessTag": "관리형 인프라",
+  "web.businessTitle": "직접 P2P 없는 서버 호스팅 룸",
+  "web.businessDesc": "기업 보안, 영구 룸, 일정 API 및 맞춤형 브랜딩이 필요한 조직을 위해 설계되었습니다.",
+  "web.businessPoint1": "BR, US, EU 리전 100% 서버 중계(직접 P2P 차단)",
+  "web.businessPoint2": "영구 룸, 예약 회의 및 계정 없는 외부 게스트 초대",
+  "web.businessPoint3": "완전한 화이트라벨, 커스텀 도메인 및 클라우드 저장소",
+  "web.businessPoint4": "전용 REST API, 직원 관리 및 선택적 회의 전사",
+  "web.businessCta": "P2Sharer Business 살펴보기"
 }

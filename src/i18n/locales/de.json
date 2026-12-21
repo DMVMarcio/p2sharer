@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "Mitglieder erhalten dieses Banner, wenn du den Raum das nächste Mal betrittst.",
   "roomBanner.memberHint": "Ändert nur, was du auf diesem Gerät siehst.",
   "roomBanner.followRoom": "Banner des Raums verwenden",
-  "roomBanner.saveFailed": "Das Raumbanner konnte nicht gespeichert werden."
+  "roomBanner.saveFailed": "Das Raumbanner konnte nicht gespeichert werden.",
+  "web.navBusiness": "Business",
+  "web.businessEyebrow": "Für Unternehmen",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer bleibt für immer 100% kostenlos und P2P. Für Unternehmen mit Bedarf an verwalteten Servern, Persistenz und Whitelabel gibt es unsere Business-Plattform.",
+  "web.businessTag": "Verwaltete Infrastruktur",
+  "web.businessTitle": "Server-gehostete Räume ohne direktes P2P",
+  "web.businessDesc": "Entwickelt für Unternehmen mit hohen Anforderungen an Netzwerksicherheit, persistente Räume, Planungs-API und eigenes Branding.",
+  "web.businessPoint1": "100% serverbasiertes Medien-Relay in BR, US und EU (kein direktes P2P)",
+  "web.businessPoint2": "Persistente Räume, geplante Meetings und externer Gastzugang",
+  "web.businessPoint3": "Vollständiges Whitelabel, eigene Domain und Cloud-Speicher",
+  "web.businessPoint4": "Eigene REST-API, Mitarbeiterverwaltung und optionale Transkription",
+  "web.businessCta": "P2Sharer Business entdecken"
 }

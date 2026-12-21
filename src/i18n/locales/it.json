@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "I membri ricevono questo banner la prossima volta che entri nella stanza.",
   "roomBanner.memberHint": "Cambia solo ciò che vedi su questo dispositivo.",
   "roomBanner.followRoom": "Usa il banner della stanza",
-  "roomBanner.saveFailed": "Impossibile salvare il banner della stanza."
+  "roomBanner.saveFailed": "Impossibile salvare il banner della stanza.",
+  "web.navBusiness": "Business",
+  "web.businessEyebrow": "Per le aziende",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer rimane 100% gratuito e P2P per sempre. Per le aziende che cercano server gestiti, persistenza e whitelabel, abbiamo creato la piattaforma Business.",
+  "web.businessTag": "Infrastruttura gestita",
+  "web.businessTitle": "Stanze su server dedicati senza P2P diretto",
+  "web.businessDesc": "Progettato per organizzazioni che richiedono sicurezza aziendale, stanze persistenti, API di pianificazione e branding personalizzato.",
+  "web.businessPoint1": "Media 100% instradati su server in BR, US ed EU (nessun P2P diretto)",
+  "web.businessPoint2": "Stanze persistenti, riunioni programmate e accesso ospiti esterni",
+  "web.businessPoint3": "Whitelabel completo, dominio personalizzato e archiviazione cloud",
+  "web.businessPoint4": "API REST dedicata, gestione dipendenti e trascrizione opzionale",
+  "web.businessCta": "Scopri P2Sharer Business"
 }

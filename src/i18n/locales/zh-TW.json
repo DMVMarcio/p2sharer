@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "你下次進入房間時，成員會收到此橫幅。",
   "roomBanner.memberHint": "僅改變你在此裝置上看到的內容。",
   "roomBanner.followRoom": "使用房間的橫幅",
-  "roomBanner.saveFailed": "無法儲存房間橫幅。"
+  "roomBanner.saveFailed": "無法儲存房間橫幅。",
+  "web.navBusiness": "企業版",
+  "web.businessEyebrow": "面向企業",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer 永久維持 100% 免費與 P2P。針對需要託管伺服器、持久房間與白標的企業，我們打造了專屬 Business 平台。",
+  "web.businessTag": "託管基礎架構",
+  "web.businessTitle": "零直連 P2P 的伺服器託管房間",
+  "web.businessDesc": "專為需要企業網路安全、持久房間、預約 API 與自訂品牌的團隊設計。",
+  "web.businessPoint1": "巴西、美國與歐洲區域 100% 伺服器中繼（無直連 P2P）",
+  "web.businessPoint2": "持久房間、會議預約與外部訪客免帳號加入",
+  "web.businessPoint3": "完整白標品牌、自訂網域與雲端儲存",
+  "web.businessPoint4": "專屬 REST API、員工管理與選配語音轉錄",
+  "web.businessCta": "探索 P2Sharer Business"
 }

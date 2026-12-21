@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "Members get this banner the next time you enter the room.",
   "roomBanner.memberHint": "Only changes what you see on this device.",
   "roomBanner.followRoom": "Use the room's banner",
-  "roomBanner.saveFailed": "Could not save the room banner."
+  "roomBanner.saveFailed": "Could not save the room banner.",
+  "web.navBusiness": "Business",
+  "web.businessEyebrow": "For companies",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer stays 100% free and P2P forever. For teams that need managed servers, persistence, and whitelabeling, we built a dedicated Business platform.",
+  "web.businessTag": "Managed infrastructure",
+  "web.businessTitle": "Server-hosted rooms with zero direct P2P",
+  "web.businessDesc": "Designed for organizations that require corporate network security, persistent rooms, scheduling APIs, and custom branding.",
+  "web.businessPoint1": "100% server-relayed media across BR, US and EU regions (no direct P2P)",
+  "web.businessPoint2": "Persistent rooms, scheduled meetings, and external guest access",
+  "web.businessPoint3": "Full whitelabel branding, custom domain, and cloud storage",
+  "web.businessPoint4": "Company REST API, employee management, and optional transcription",
+  "web.businessCta": "Explore P2Sharer Business"
 }

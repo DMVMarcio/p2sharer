@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "Jäsenet saavat tämän bannerin, kun seuraavan kerran tulet huoneeseen.",
   "roomBanner.memberHint": "Muuttaa vain sitä, mitä näet tällä laitteella.",
   "roomBanner.followRoom": "Käytä huoneen banneria",
-  "roomBanner.saveFailed": "Huoneen banneria ei voitu tallentaa."
+  "roomBanner.saveFailed": "Huoneen banneria ei voitu tallentaa.",
+  "web.navBusiness": "Business",
+  "web.businessEyebrow": "Yrityksille",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer pysyy aina 100% ilmaisena ja P2P-pohjaisena. Hallittuja palvelimia, pysyviä huoneita ja whitelabelia tarvitseville yrityksille loimme oman Business-alustan.",
+  "web.businessTag": "Hallittu infrastruktuuri",
+  "web.businessTitle": "Palvelinpohjaiset huoneet ilman suoraa P2P:tä",
+  "web.businessDesc": "Suunniteltu organisaatioille, jotka tarvitsevat verkkoturvaa, pysyviä huoneita, aikataulu-API:n ja oman brändin.",
+  "web.businessPoint1": "100% palvelinvälitetty media BR-, US- ja EU-alueilla (ei suoraa P2P:tä)",
+  "web.businessPoint2": "Pysyvät huoneet, ajastetut kokoukset ja ulkoiset vieraat",
+  "web.businessPoint3": "Täysi whitelabel, oma verkkotunnus ja pilvitallennus",
+  "web.businessPoint4": "Yrityksen REST API, käyttäjähallinta ja valinnainen litterointi",
+  "web.businessCta": "Tutustu P2Sharer Businessiin"
 }

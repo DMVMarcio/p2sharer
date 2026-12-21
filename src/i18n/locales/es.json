@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "Los miembros reciben este banner la próxima vez que entres en la sala.",
   "roomBanner.memberHint": "Solo cambia lo que ves en este dispositivo.",
   "roomBanner.followRoom": "Usar el banner de la sala",
-  "roomBanner.saveFailed": "No se pudo guardar el banner de la sala."
+  "roomBanner.saveFailed": "No se pudo guardar el banner de la sala.",
+  "web.navBusiness": "Business",
+  "web.businessEyebrow": "Para empresas",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer sigue siendo 100% gratis y P2P para siempre. Para equipos que necesitan servidores gestionados, persistencia y marca blanca, creamos una plataforma Business dedicada.",
+  "web.businessTag": "Infraestructura gestionada",
+  "web.businessTitle": "Salas en servidor dedicado sin P2P directo",
+  "web.businessDesc": "Diseñado para organizaciones que requieren seguridad corporativa, salas persistentes, API de programación y marca propia.",
+  "web.businessPoint1": "Medios 100% retransmitidos en servidores de BR, EE. UU. y Europa (sin P2P directo)",
+  "web.businessPoint2": "Salas persistentes, reuniones programadas y acceso para invitados externos",
+  "web.businessPoint3": "Marca blanca completa, dominio propio y almacenamiento en la nube",
+  "web.businessPoint4": "API REST propia, gestión de empleados y transcripción opcional",
+  "web.businessCta": "Explorar P2Sharer Business"
 }

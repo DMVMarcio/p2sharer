@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "次にあなたがルームに入ったとき、メンバーにこのバナーが届きます。",
   "roomBanner.memberHint": "この端末での表示だけが変わります。",
   "roomBanner.followRoom": "ルームのバナーを使う",
-  "roomBanner.saveFailed": "ルームのバナーを保存できませんでした。"
+  "roomBanner.saveFailed": "ルームのバナーを保存できませんでした。",
+  "web.navBusiness": "Business",
+  "web.businessEyebrow": "法人向け",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer は今後もずっと 100% 無料・P2P のままです。管理サーバー、常設ルーム、ホワイトラベルが必要な企業向けに専用プラットフォームを用意しました。",
+  "web.businessTag": "マネージド基盤",
+  "web.businessTitle": "直接 P2P なしのサーバーホスト型ルーム",
+  "web.businessDesc": "企業ネットワークの安全性、常設ルーム、予約 API、独自ブランディングを求める組織向け。",
+  "web.businessPoint1": "BR・US・EU リージョンの 100% サーバー中継（直接 P2P なし）",
+  "web.businessPoint2": "常設ルーム、会議予約、アカウント不要の外部ゲスト参加",
+  "web.businessPoint3": "完全ホワイトラベル、独自ドメイン、クラウドストレージ",
+  "web.businessPoint4": "専用 REST API、社員管理、オプションの文字起こし機能",
+  "web.businessCta": "P2Sharer Business を見る"
 }

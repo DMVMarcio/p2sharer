@@ -2264,5 +2264,17 @@
   "roomBanner.ownerHint": "Участники получат этот баннер, когда вы в следующий раз войдёте в комнату.",
   "roomBanner.memberHint": "Меняется только то, что вы видите на этом устройстве.",
   "roomBanner.followRoom": "Использовать баннер комнаты",
-  "roomBanner.saveFailed": "Не удалось сохранить баннер комнаты."
+  "roomBanner.saveFailed": "Не удалось сохранить баннер комнаты.",
+  "web.navBusiness": "Business",
+  "web.businessEyebrow": "Для компаний",
+  "web.businessHeading": "P2Sharer Business",
+  "web.businessLead": "P2Sharer навсегда остаётся 100% бесплатным и P2P. Для компаний, которым нужны управляемые серверы, постоянные комнаты и Whitelabel, мы создали платформу Business.",
+  "web.businessTag": "Управляемая инфраструктура",
+  "web.businessTitle": "Серверные комнаты без прямого P2P",
+  "web.businessDesc": "Создано для организаций, которым важны корпоративная безопасность, постоянные комнаты, API расписания и свой бренд.",
+  "web.businessPoint1": "100% серверная ретрансляция в регионах BR, US и EU (без прямого P2P)",
+  "web.businessPoint2": "Постоянные комнаты, запланированные встречи и вход внешних гостей",
+  "web.businessPoint3": "Полный Whitelabel, собственный домен и облачное хранилище",
+  "web.businessPoint4": "Собственный REST API, управление сотрудниками и опциональная транскрибация",
+  "web.businessCta": "Открыть P2Sharer Business"
 }
