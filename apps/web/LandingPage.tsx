@@ -44,6 +44,7 @@ import './landing/landing.css';
 
 export { DownloadsPage } from './DownloadsPage';
 
+const SHOW_BUSINESS_PROMO = (import.meta.env.VITE_SHOW_BUSINESS_PROMO as string | undefined) === 'true';
 const BUSINESS_SITE_URL =
   (import.meta.env.VITE_BUSINESS_SITE_URL as string | undefined)?.trim() || 'https://business.p2sharer.com';
 
@@ -141,9 +142,11 @@ export function SiteLayout() {
               <WebsiteLink href="#security">{t('web.navSecurity')}</WebsiteLink>
               <WebsiteLink href="#apps">{t('web.navApps')}</WebsiteLink>
               <WebsiteLink href="#platforms">{t('web.navPlatforms')}</WebsiteLink>
-              <a href={BUSINESS_SITE_URL} target="_blank" rel="noopener noreferrer">
-                {t('web.navBusiness')}
-              </a>
+              {SHOW_BUSINESS_PROMO && (
+                <a href={BUSINESS_SITE_URL} target="_blank" rel="noopener noreferrer">
+                  {t('web.navBusiness')}
+                </a>
+              )}
             </div>
           )}
           <nav aria-label={t('web.navigation')}>
@@ -392,48 +395,50 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="business" className="site-section" aria-labelledby="business-heading">
-        <SectionHeader
-          id="business-heading"
-          eyebrow="web.businessEyebrow"
-          title="web.businessHeading"
-          lead="web.businessLead"
-        />
-        <article className="site-platform-card is-featured" data-reveal="zoom">
-          <div className="site-platform-head">
-            <span className="site-platform-tag">
-              <Briefcase size={14} aria-hidden="true" />
-              {t('web.businessTag')}
-            </span>
-            <h3>{t('web.businessTitle')}</h3>
-            <p>{t('web.businessDesc')}</p>
-          </div>
-          <ul className="site-platform-list is-columns">
-            <li>
-              <Check size={16} aria-hidden="true" />
-              <span>{t('web.businessPoint1')}</span>
-            </li>
-            <li>
-              <Check size={16} aria-hidden="true" />
-              <span>{t('web.businessPoint2')}</span>
-            </li>
-            <li>
-              <Check size={16} aria-hidden="true" />
-              <span>{t('web.businessPoint3')}</span>
-            </li>
-            <li>
-              <Check size={16} aria-hidden="true" />
-              <span>{t('web.businessPoint4')}</span>
-            </li>
-          </ul>
-          <div className="site-platform-actions">
-            <a className="btn btn-primary" href={BUSINESS_SITE_URL} target="_blank" rel="noopener noreferrer">
-              {t('web.businessCta')}
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
-          </div>
-        </article>
-      </section>
+      {SHOW_BUSINESS_PROMO && (
+        <section id="business" className="site-section" aria-labelledby="business-heading">
+          <SectionHeader
+            id="business-heading"
+            eyebrow="web.businessEyebrow"
+            title="web.businessHeading"
+            lead="web.businessLead"
+          />
+          <article className="site-platform-card is-featured" data-reveal="zoom">
+            <div className="site-platform-head">
+              <span className="site-platform-tag">
+                <Briefcase size={14} aria-hidden="true" />
+                {t('web.businessTag')}
+              </span>
+              <h3>{t('web.businessTitle')}</h3>
+              <p>{t('web.businessDesc')}</p>
+            </div>
+            <ul className="site-platform-list is-columns">
+              <li>
+                <Check size={16} aria-hidden="true" />
+                <span>{t('web.businessPoint1')}</span>
+              </li>
+              <li>
+                <Check size={16} aria-hidden="true" />
+                <span>{t('web.businessPoint2')}</span>
+              </li>
+              <li>
+                <Check size={16} aria-hidden="true" />
+                <span>{t('web.businessPoint3')}</span>
+              </li>
+              <li>
+                <Check size={16} aria-hidden="true" />
+                <span>{t('web.businessPoint4')}</span>
+              </li>
+            </ul>
+            <div className="site-platform-actions">
+              <a className="btn btn-primary" href={BUSINESS_SITE_URL} target="_blank" rel="noopener noreferrer">
+                {t('web.businessCta')}
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+            </div>
+          </article>
+        </section>
+      )}
 
       <section className="site-cta" aria-labelledby="cta-heading" data-reveal="zoom">
         <div className="site-cta-copy">
