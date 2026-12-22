@@ -28,9 +28,11 @@ import {
   VideoOff,
   X,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { roomBannerHue } from '../../core/room/room_banner_image';
 import { useAppTheme } from '../../hooks/useAppTheme';
+import { useLocale } from '../../hooks/useLocale';
+import { useModal } from '../../hooks/useModal';
 import { showToast } from '../../hooks/useToast';
 import {
   applyNativeBusinessBrand,
@@ -59,6 +61,10 @@ import { TooltipButton } from '../common/overlays/TooltipButton';
 import { ProfileAvatar } from '../common/profile/ProfileAvatar';
 import { SavedRoomsSearch } from '../home/SavedRoomsSearch';
 import './BusinessDesktopShell.css';
+
+const SettingsModal = lazy(() =>
+  import('../modals/settings/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
 
 interface ChatMessage {
   id: string;
@@ -106,7 +112,9 @@ function formatMeetingTime(startsAt: string, endsAt: string): string {
 }
 
 export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }> = ({ config }) => {
+  useLocale();
   const openContextMenu = useContextMenu();
+  const { openModal, activeModal } = useModal();
   const { themeMode, setAccentColor, setBackgroundColor, setThemeMode } = useAppTheme();
   const nativeWindow = useMemo(() => (isTauri() ? getCurrentWindow() : null), []);
 
@@ -601,48 +609,16 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
 
           <div className="header-user-info">
             {user && (
-              <>
-                <Tooltip content={realtimeLabel}>
-                  <span className="business-header-status" aria-live="polite">
-                    <span
-                      className={`business-status-dot ${
-                        realtimeStatus === 'connected'
-                          ? 'is-online'
-                          : realtimeStatus === 'reconnecting'
-                            ? 'is-reconnecting'
-                            : ''
-                      }`}
-                    />
-                    <span>
-                      {realtimeStatus === 'connected'
-                        ? 'Ao vivo'
-                        : realtimeStatus === 'reconnecting'
-                          ? 'Reconectando'
-                          : 'Offline'}
-                    </span>
-                  </span>
-                </Tooltip>
-
-                <TooltipButton
-                  tooltip="Notificações"
-                  aria-label="Notificações"
-                  className="btn-icon-header is-home-ghost business-notif-trigger"
-                  onClick={() => setNotifOpen(true)}
-                >
-                  <Bell size={18} />
-                  {totalNotifBadge > 0 && <span className="business-notif-badge">{totalNotifBadge}</span>}
-                </TooltipButton>
-              </>
+              <TooltipButton
+                tooltip="Notificações"
+                aria-label="Notificações"
+                className="btn-icon-header is-home-ghost business-notif-trigger"
+                onClick={() => setNotifOpen(true)}
+              >
+                <Bell size={18} />
+                {totalNotifBadge > 0 && <span className="business-notif-badge">{totalNotifBadge}</span>}
+              </TooltipButton>
             )}
-
-            <TooltipButton
-              tooltip={themeMode === 'light' ? 'Alternar para tema escuro' : 'Alternar para tema claro'}
-              aria-label="Alternar tema"
-              className="btn-icon-header is-home-ghost"
-              onClick={toggleTheme}
-            >
-              {themeMode === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-            </TooltipButton>
 
             {user && (
               <TooltipButton
@@ -687,6 +663,16 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 <span id="current-username-display">{user.name}</span>
               </TooltipButton>
             )}
+
+            <TooltipButton
+              tooltip="Configurações"
+              aria-label="Configurações"
+              className="btn-icon-header is-home-ghost"
+              id="btn-open-settings"
+              onClick={() => openModal('settings')}
+            >
+              <AppIcon name="settings" size={19} />
+            </TooltipButton>
           </div>
         </header>
 
@@ -1417,6 +1403,9 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
           </div>
         </ModalDialog>
       )}
+
+      {/* Official P2Sharer SettingsModal */}
+      <Suspense fallback={null}>{activeModal === 'settings' && <SettingsModal />}</Suspense>
 
       <ToastContainer />
     </>
