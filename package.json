@@ -78,6 +78,7 @@
     "gifuct-js": "^2.1.2",
     "i18next": "^26.4.2",
     "lib0": "^0.2.119",
+    "livekit-client": "^2.26.3",
     "lowlight": "3.3.0",
     "lucide": "^1.31.0",
     "lucide-react": "^1.48.0",

@@ -20,6 +20,7 @@ import { startWindowVisibilityTracking } from './core/appearance/appearance_pref
 import { releaseNotes } from './services/release_notes';
 import { isTauri } from '@tauri-apps/api/core';
 import { startWebRoomNavigation, type WebRoomNavigation } from './services/web_room_navigation';
+import { loadBusinessWorkspaceConfig, type BusinessWorkspaceConfig } from './services/business_workspace';
 
 const RoomView = lazy(() => import('./components/room/RoomView').then((m) => ({ default: m.RoomView })));
 const UnsavedRoomDialog = lazy(() =>
@@ -64,9 +65,31 @@ const PipView = lazy(() => import('./components/room/video/PipView').then((m) =>
 const YouTubePipView = lazy(() => import('./apps/youtube/YouTubePipView').then((m) => ({ default: m.YouTubePipView })));
 const TwitchPipView = lazy(() => import('./apps/twitch/TwitchPipView').then((m) => ({ default: m.TwitchPipView })));
 const RoomAppWindow = lazy(() => import('./apps/RoomAppWindow').then((m) => ({ default: m.RoomAppWindow })));
+const BusinessDesktopShell = lazy(() =>
+  import('./components/business/BusinessDesktopShell').then((m) => ({ default: m.BusinessDesktopShell })),
+);
 
 export const App: React.FC<{ webNavigation?: WebRoomNavigation }> = ({ webNavigation }) => {
   useAppTheme(); // Sets data-theme & data-accent
+  const [businessState, setBusinessState] = useState<{
+    checked: boolean;
+    config: BusinessWorkspaceConfig | null;
+  }>({
+    checked:
+      !isTauri() && typeof window !== 'undefined' && !new URLSearchParams(window.location.search).has('workspace'),
+    config: null,
+  });
+
+  useEffect(() => {
+    if (businessState.checked) return;
+    let active = true;
+    void loadBusinessWorkspaceConfig().then((config) => {
+      if (active) setBusinessState({ checked: true, config });
+    });
+    return () => {
+      active = false;
+    };
+  }, [businessState.checked]);
 
   const pipPeerId = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('pip') : null;
 
@@ -82,6 +105,18 @@ export const App: React.FC<{ webNavigation?: WebRoomNavigation }> = ({ webNaviga
         ) : (
           <PipView peerId={pipPeerId} />
         )}
+      </Suspense>
+    );
+  }
+
+  if (!businessState.checked) {
+    return null;
+  }
+
+  if (businessState.config) {
+    return (
+      <Suspense fallback={null}>
+        <BusinessDesktopShell config={businessState.config} />
       </Suspense>
     );
   }

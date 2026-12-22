@@ -88,6 +88,8 @@ mod browser_shortcuts;
 pub mod shared_browser;
 #[path = "app/window_chrome.rs"]
 mod window_chrome;
+#[path = "app/business_workspace.rs"]
+mod business_workspace;
 #[cfg(windows)]
 #[path = "app/window_placement.rs"]
 mod window_placement;
@@ -238,6 +240,7 @@ pub fn run() {
         }
     }
 
+    business_workspace::configure_isolated_webview_data_dir();
     logger::init_logger();
     media_diagnostics::init();
     capture_backends::warm_up();
@@ -469,7 +472,9 @@ pub fn run() {
             reveal_chat_download,
             chat_file_sources::remember_chat_file_source,
             chat_file_sources::restore_chat_file_source,
-            copy_chat_image
+            copy_chat_image,
+            business_workspace::read_business_workspace_config,
+            business_workspace::apply_window_brand_icon
             ];
             handler(invoke)
         })
