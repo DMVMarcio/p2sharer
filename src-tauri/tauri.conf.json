@@ -25,24 +25,16 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' https://www.youtube.com https://player.twitch.tv https://embed.twitch.tv; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com https://static-cdn.jtvnw.net https://*.jtvnw.net; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:* wss: https://api.p2sharer.com https://www.youtube.com https://invidious.f5.si https://invidious.tiekoetter.com https://yt.chocolatemoo53.com https://inv.nadeko.net https://invidious.nerdvpn.de https://*.twitch.tv https://*.jtvnw.net https://*.ttvnw.net; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://www.twitch.tv; base-uri 'none'; form-action 'none'",
-      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-eval' https://www.youtube.com https://player.twitch.tv https://embed.twitch.tv; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com https://static-cdn.jtvnw.net https://*.jtvnw.net; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:3000 ws://127.0.0.1:* ws://localhost:1420 wss: https://api.p2sharer.com https://www.youtube.com https://invidious.f5.si https://invidious.tiekoetter.com https://yt.chocolatemoo53.com https://inv.nadeko.net https://invidious.nerdvpn.de https://*.twitch.tv https://*.jtvnw.net https://*.ttvnw.net; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://www.twitch.tv; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'self'; script-src 'self' https://www.youtube.com https://player.twitch.tv https://embed.twitch.tv; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:* wss: https:; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://www.twitch.tv; base-uri 'none'; form-action 'none'",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-eval' https://www.youtube.com https://player.twitch.tv https://embed.twitch.tv; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:3000 ws://127.0.0.1:* ws://localhost:1420 wss: https:; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv https://www.twitch.tv; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {
     "active": true,
     "createUpdaterArtifacts": false,
     "targets": "all",
-    "resources": [
-      "resources/wintun/LICENSE.txt"
-    ],
-    "icon": [
-      "icons/32x32.png",
-      "icons/128x128.png",
-      "icons/128x128@2x.png",
-      "icons/icon.icns",
-      "icons/icon.ico"
-    ],
+    "resources": ["resources/wintun/LICENSE.txt"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "windows": {
       "wix": {
         "upgradeCode": "7b204ccf-f6ba-5ddc-a719-cdf73e84ce2d"
@@ -55,16 +47,12 @@
   "plugins": {
     "deep-link": {
       "desktop": {
-        "schemes": [
-          "p2sharer"
-        ]
+        "schemes": ["p2sharer"]
       }
     },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI2Q0Y0MkM2N0IwNTUxNTYKUldSV1VRVjd4a0xQSnVXeFlzc2ZPdzFhY2crRWRtRDNnaW95M3BUSzZiNzdyb0oxWEpYTG9QeWMK",
-      "endpoints": [
-        "https://github.com/DMVMarcio/p2sharer/releases/latest/download/latest.json"
-      ],
+      "endpoints": ["https://github.com/DMVMarcio/p2sharer/releases/latest/download/latest.json"],
       "windows": {
         "installMode": "passive"
       }
