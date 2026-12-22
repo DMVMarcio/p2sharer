@@ -10,6 +10,7 @@ import {
   CheckCheck,
   Copy,
   ExternalLink,
+  GripVertical,
   LockKeyhole,
   LogIn,
   LogOut,
@@ -20,9 +21,11 @@ import {
   MonitorUp,
   Moon,
   PhoneOff,
+  Plus,
   Send,
   Square,
   Sun,
+  Trash2,
   Users,
   Video,
   VideoOff,
@@ -33,6 +36,7 @@ import { roomBannerHue } from '../../core/room/room_banner_image';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { useLocale } from '../../hooks/useLocale';
 import { useModal } from '../../hooks/useModal';
+import { useSortableGrid } from '../../hooks/ui/useSortableGrid';
 import { showToast } from '../../hooks/useToast';
 import {
   applyNativeBusinessBrand,
@@ -115,7 +119,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
   useLocale();
   const openContextMenu = useContextMenu();
   const { openModal, activeModal } = useModal();
-  const { themeMode, setAccentColor, setBackgroundColor, setThemeMode } = useAppTheme();
+  const { themeMode, setAccentColor, setThemeMode } = useAppTheme();
   const nativeWindow = useMemo(() => (isTauri() ? getCurrentWindow() : null), []);
 
   const [branding, setBranding] = useState<ResolvedBusinessBranding>({
@@ -135,6 +139,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
   // Auth & workspace data
   const [authBooting, setAuthBooting] = useState(true);
   const [user, setUser] = useState<BusinessUser | null>(null);
+  const [portalRole, setPortalRole] = useState<string | null>(null);
   const [orgId, setOrgId] = useState<string | undefined>(config.orgId);
   const [authMode, setAuthMode] = useState<'login' | 'guest'>('login');
 
@@ -157,6 +162,24 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>('offline');
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [roomSearch, setRoomSearch] = useState('');
+  const [savedRoomOrder, setSavedRoomOrder] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`p2sb_room_order_${config.orgSlug}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Create / Delete Room modals
+  const [createRoomOpen, setCreateRoomOpen] = useState(false);
+  const [newRoomTitle, setNewRoomTitle] = useState('');
+  const [newRoomPass, setNewRoomPass] = useState('');
+  const [newRoomGuests, setNewRoomGuests] = useState(true);
+  const [creatingRoom, setCreatingRoom] = useState(false);
+  const [deletingRoom, setDeletingRoom] = useState<BusinessRoomItem | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
 
   // Modals
   const [notifOpen, setNotifOpen] = useState(false);
@@ -212,26 +235,21 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
     };
   }, [nativeWindow]);
 
-  // Resolve branding and apply through official P2Sharer theme engine
-  useEffect(() => {
-    let active = true;
-    void resolveBusinessBranding(config).then((resolved) => {
-      if (!active) return;
-      setBranding(resolved);
-      if (resolved.orgId) setOrgId(resolved.orgId);
+  // Resolve branding and apply through official P2Sharer theme engine (primary accent only)
+  const refreshBranding = useCallback(async () => {
+    const resolved = await resolveBusinessBranding(config);
+    setBranding(resolved);
+    if (resolved.orgId) setOrgId(resolved.orgId);
+    if (resolved.accentColor) setAccentColor(resolved.accentColor);
+    if (!localStorage.getItem('p2sharer_theme_mode')) {
+      setThemeMode(resolved.themeMode);
+    }
+    void applyNativeBusinessBrand(resolved);
+  }, [config, setAccentColor, setThemeMode]);
 
-      // Apply company colors via P2Sharer's canonical theme engine so every surface has proper contrast
-      if (resolved.accentColor) setAccentColor(resolved.accentColor);
-      if (resolved.baseColor) setBackgroundColor(resolved.baseColor);
-      if (!localStorage.getItem('p2sharer_theme_mode')) {
-        setThemeMode(resolved.themeMode);
-      }
-      void applyNativeBusinessBrand(resolved);
-    });
-    return () => {
-      active = false;
-    };
-  }, [config, setAccentColor, setBackgroundColor, setThemeMode]);
+  useEffect(() => {
+    void refreshBranding();
+  }, [refreshBranding]);
 
   useEffect(() => {
     const title = activeSession ? `${branding.brandName} - ${activeSession.roomTitle}` : branding.brandName;
@@ -255,6 +273,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       .then((res) => {
         if (!active) return;
         setUser(res.user);
+        setPortalRole(res.portal?.role ?? null);
         if (res.portal?.organization.id) setOrgId(res.portal.organization.id);
       })
       .catch(() => {
@@ -326,7 +345,9 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       config.apiBaseUrl,
       token,
       (evType) => {
-        if (evType === 'room.presence') {
+        if (evType === 'branding.updated') {
+          void refreshBranding();
+        } else if (evType === 'room.presence') {
           void refreshPresenceOnly();
         } else {
           void loadWorkspaceData(true);
@@ -353,6 +374,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       const meClient = new BusinessDesktopClient(config.apiBaseUrl, orgId || branding.orgId);
       const me = await meClient.portalMe().catch(() => null);
       setUser(me?.user ?? res.user);
+      setPortalRole(me?.portal?.role ?? null);
       if (me?.portal?.organization.id) setOrgId(me.portal.organization.id);
       setPassword('');
     } catch (err) {
@@ -389,6 +411,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
   const handleLogout = async () => {
     await client.logout();
     setUser(null);
+    setPortalRole(null);
     setRooms([]);
     setMeetings([]);
     setPresence({});
@@ -463,6 +486,44 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
     }
   };
 
+  const handleCreateRoomSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newRoomTitle.trim()) return;
+    setCreatingRoom(true);
+    try {
+      await client.createRoom({
+        title: newRoomTitle.trim(),
+        allowGuests: newRoomGuests,
+        password: newRoomPass.trim() || undefined,
+      });
+      setNewRoomTitle('');
+      setNewRoomPass('');
+      setNewRoomGuests(true);
+      setCreateRoomOpen(false);
+      showToast('Sala criada com sucesso', 3200, 'success');
+      void loadWorkspaceData(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Falha ao criar sala', 4500, 'error');
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
+
+  const handleConfirmDeleteRoom = async () => {
+    if (!deletingRoom) return;
+    setDeletingBusy(true);
+    try {
+      await client.deleteRoom(deletingRoom.id);
+      setDeletingRoom(null);
+      showToast('Sala excluída', 3000, 'success');
+      void loadWorkspaceData(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Sem permissão para excluir esta sala', 4500, 'error');
+    } finally {
+      setDeletingBusy(false);
+    }
+  };
+
   const handleCopyLink = (url: string) => {
     void navigator.clipboard.writeText(url);
     showToast('Link copiado para a área de transferência', 2800, 'success');
@@ -486,11 +547,50 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
     void nativeWindow[action]().catch(() => {});
   };
 
+  const canDeleteRooms = portalRole === 'owner' || portalRole === 'admin';
+
+  const orderedRooms = useMemo(() => {
+    if (savedRoomOrder.length === 0) return rooms;
+    const byId = new Map(rooms.map((r) => [r.id, r]));
+    const result: BusinessRoomItem[] = [];
+    for (const id of savedRoomOrder) {
+      const found = byId.get(id);
+      if (found) {
+        result.push(found);
+        byId.delete(id);
+      }
+    }
+    for (const remaining of byId.values()) result.push(remaining);
+    return result;
+  }, [rooms, savedRoomOrder]);
+
+  const sortable = useSortableGrid(
+    orderedRooms.map((r) => r.id),
+    (ids) => {
+      setSavedRoomOrder(ids);
+      try {
+        localStorage.setItem(`p2sb_room_order_${config.orgSlug}`, JSON.stringify(ids));
+      } catch {
+        // Ignore storage errors
+      }
+      return true;
+    },
+  );
+
+  const displayRooms = useMemo(() => {
+    const list = sortable.order
+      .map((id) => orderedRooms.find((r) => r.id === id))
+      .filter((r): r is BusinessRoomItem => Boolean(r));
+    list.push(...orderedRooms.filter((r) => !sortable.order.includes(r.id)));
+    return list;
+  }, [orderedRooms, sortable.order]);
+
+  const isFilteringRooms = roomSearch.trim().length > 0;
   const filteredRooms = useMemo(() => {
     const q = roomSearch.trim().toLowerCase();
-    if (!q) return rooms;
-    return rooms.filter((r) => r.title.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q));
-  }, [rooms, roomSearch]);
+    if (!q) return displayRooms;
+    return displayRooms.filter((r) => r.title.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q));
+  }, [displayRooms, roomSearch]);
 
   const activeMeetings = useMemo(
     () =>
@@ -649,7 +749,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                         onSelect: () => void handleLogout(),
                       },
                     ],
-                    { toggle: true },
+                    { toggle: true, placement: 'bottom-end' },
                   )
                 }
               >
@@ -852,6 +952,14 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                   <button
                     type="button"
                     className="btn btn-primary home-action-pill"
+                    onClick={() => setCreateRoomOpen(true)}
+                  >
+                    <Plus size={17} />
+                    <span>Nova sala</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline home-action-pill"
                     onClick={() => setScheduleOpen(true)}
                   >
                     <CalendarPlus size={17} />
@@ -898,7 +1006,10 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                       </p>
                     </div>
                   ) : (
-                    <div className="saved-rooms-grid">
+                    <div
+                      className={`saved-rooms-grid ${sortable.draggingId ? 'is-sorting' : ''}`}
+                      ref={sortable.gridRef}
+                    >
                       {filteredRooms.map((room, index) => {
                         const hue = roomBannerHue(room.id);
                         const activeParticipants = presence[room.id] || [];
@@ -910,7 +1021,9 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                         return (
                           <article
                             key={room.id}
-                            className="saved-room-card"
+                            className={`saved-room-card ${sortable.draggingId === room.id ? 'is-dragging' : ''}`}
+                            data-sortable-id={room.id}
+                            ref={sortable.cardRef(room.id)}
                             style={
                               {
                                 '--room-banner-hue': String(hue),
@@ -932,17 +1045,43 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   icon: <AppIcon name="copy" size={15} />,
                                   onSelect: () => handleCopyLink(joinUrl),
                                 },
+                                ...(canDeleteRooms
+                                  ? [
+                                      {
+                                        id: 'delete',
+                                        label: 'Excluir sala',
+                                        icon: <Trash2 size={15} />,
+                                        danger: true,
+                                        onSelect: () => setDeletingRoom(room),
+                                      },
+                                    ]
+                                  : []),
                               ])
                             }
                           >
                             <div className="saved-room-banner room-banner-art">
                               <div className="saved-room-banner-overlay" aria-hidden="true" />
-                              {activeParticipants.length > 0 && (
-                                <span className="business-room-live-pill">
-                                  <span className="business-status-dot is-online" />
-                                  <span>{activeParticipants.length} ao vivo</span>
-                                </span>
-                              )}
+                              <div className="saved-room-banner-controls">
+                                <button
+                                  type="button"
+                                  className="btn saved-room-drag-handle"
+                                  aria-label={`Reordenar ${room.title}`}
+                                  disabled={orderedRooms.length < 2 || isFilteringRooms}
+                                  {...sortable.handleProps(room.id)}
+                                >
+                                  <GripVertical size={15} />
+                                </button>
+                                {canDeleteRooms && (
+                                  <TooltipButton
+                                    className="btn saved-room-remove"
+                                    onClick={() => setDeletingRoom(room)}
+                                    tooltip={`Excluir ${room.title}`}
+                                    aria-label={`Excluir ${room.title}`}
+                                  >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                  </TooltipButton>
+                                )}
+                              </div>
                               {activeParticipants.length > 0 && (
                                 <ActivityParticipants
                                   className="saved-room-participants"
@@ -1404,8 +1543,104 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
         </ModalDialog>
       )}
 
-      {/* Official P2Sharer SettingsModal */}
-      <Suspense fallback={null}>{activeModal === 'settings' && <SettingsModal />}</Suspense>
+      {/* Canonical ModalDialog: Create Persistent Room */}
+      {createRoomOpen && (
+        <ModalDialog
+          title="Nova sala persistente"
+          subtitle="Crie uma sala permanente para sua equipe."
+          icon={<Plus size={18} />}
+          busy={creatingRoom}
+          onClose={() => setCreateRoomOpen(false)}
+          footer={(close) => (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={close} disabled={creatingRoom}>
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="biz-create-room-form"
+                className="btn btn-primary"
+                disabled={creatingRoom || !newRoomTitle.trim()}
+              >
+                {creatingRoom ? 'Criando...' : 'Criar sala'}
+              </button>
+            </>
+          )}
+        >
+          <form
+            id="biz-create-room-form"
+            onSubmit={handleCreateRoomSubmit}
+            autoComplete="off"
+            className="business-form-stack"
+          >
+            <div className="form-group">
+              <label htmlFor="biz-new-room-title">Nome da sala</label>
+              <input
+                id="biz-new-room-title"
+                type="text"
+                required
+                autoComplete="off"
+                className="text-input"
+                placeholder="Ex.: Daily Engenharia"
+                value={newRoomTitle}
+                onChange={(e) => setNewRoomTitle(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="biz-new-room-pass">Senha (opcional)</label>
+              <input
+                id="biz-new-room-pass"
+                type="password"
+                autoComplete="off"
+                className="text-input"
+                placeholder="Deixe vazio para sala sem senha"
+                value={newRoomPass}
+                onChange={(e) => setNewRoomPass(e.target.value)}
+              />
+            </div>
+            <label className="business-switch-row">
+              <span>Permitir convidados externos</span>
+              <span className="modern-switch">
+                <input type="checkbox" checked={newRoomGuests} onChange={(e) => setNewRoomGuests(e.target.checked)} />
+                <span className="switch-slider" />
+              </span>
+            </label>
+          </form>
+        </ModalDialog>
+      )}
+
+      {/* Canonical ModalDialog: Delete Room Confirmation */}
+      {deletingRoom && (
+        <ModalDialog
+          title="Excluir sala"
+          icon={<Trash2 size={18} />}
+          busy={deletingBusy}
+          onClose={() => setDeletingRoom(null)}
+          footer={(close) => (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={close} disabled={deletingBusy}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={deletingBusy}
+                onClick={() => void handleConfirmDeleteRoom()}
+              >
+                {deletingBusy ? 'Excluindo...' : 'Excluir sala'}
+              </button>
+            </>
+          )}
+        >
+          <p>
+            Tem certeza que deseja excluir a sala <strong>{deletingRoom.title}</strong>? Essa ação não pode ser
+            desfeita.
+          </p>
+        </ModalDialog>
+      )}
+
+      {/* Official P2Sharer SettingsModal (hide P2P network tab in Business mode) */}
+      <Suspense fallback={null}>{activeModal === 'settings' && <SettingsModal businessMode />}</Suspense>
 
       <ToastContainer />
     </>

@@ -265,6 +265,26 @@ export class BusinessDesktopClient {
     return this.request<{ rooms: BusinessRoomItem[] }>('/api/v1/portal/rooms');
   }
 
+  createRoom(input: { title: string; allowGuests: boolean; password?: string }) {
+    return this.request<{ room: BusinessRoomItem }>('/api/v1/portal/rooms', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: input.title,
+        type: 'persistent',
+        allowGuests: input.allowGuests,
+        waitingRoom: false,
+        preferredRegion: 'auto',
+        password: input.password || undefined,
+      }),
+    });
+  }
+
+  deleteRoom(roomId: string) {
+    return this.request<{ deleted: boolean }>(`/api/v1/portal/rooms/${encodeURIComponent(roomId)}`, {
+      method: 'DELETE',
+    });
+  }
+
   listMeetings() {
     return this.request<{ meetings: BusinessMeetingItem[] }>('/api/v1/portal/meetings');
   }
@@ -331,6 +351,7 @@ export function connectBusinessRealtime(
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   const events = [
+    'branding.updated',
     'room.presence',
     'room.updated',
     'meeting.updated',

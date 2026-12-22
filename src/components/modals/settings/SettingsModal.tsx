@@ -97,7 +97,7 @@ const VALID_SETTINGS_TABS = new Set<SettingsTabId>([
   'diagnostics',
 ]);
 
-export const SettingsModal: React.FC = () => {
+export const SettingsModal: React.FC<{ businessMode?: boolean }> = ({ businessMode = false }) => {
   useLocale();
   const [nicknameStyle, setNicknameStyle] = useState(() => stateStore.nicknameStyle);
   const { closeModal, isClosing } = useModal();
@@ -528,15 +528,17 @@ export const SettingsModal: React.FC = () => {
               <span>{t('inputBindings.tabLabel')}</span>
             </button>
 
-            <button
-              type="button"
-              disabled={profileBusy || saving}
-              className={`settings-nav-item ${activeTab === 'network' ? 'active' : ''}`}
-              onClick={() => setActiveTab('network')}
-            >
-              <AppIcon name="signal-status-high" size={16} />
-              <span>{t('message.55393a891023')}</span>
-            </button>
+            {!businessMode && (
+              <button
+                type="button"
+                disabled={profileBusy || saving}
+                className={`settings-nav-item ${activeTab === 'network' ? 'active' : ''}`}
+                onClick={() => setActiveTab('network')}
+              >
+                <AppIcon name="signal-status-high" size={16} />
+                <span>{t('message.55393a891023')}</span>
+              </button>
+            )}
 
             <button
               type="button"
