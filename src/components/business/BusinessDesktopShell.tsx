@@ -1,38 +1,44 @@
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack } from 'livekit-client';
 import {
   Bell,
   CalendarClock,
+  CalendarPlus,
   Check,
   CheckCheck,
   Copy,
   ExternalLink,
-  Lock,
+  LockKeyhole,
   LogIn,
   LogOut,
+  MessageSquare,
   Mic,
   MicOff,
   Minus,
   MonitorUp,
+  Moon,
   PhoneOff,
-  Plus,
-  Radio,
   Send,
   Square,
+  Sun,
   Users,
   Video,
   VideoOff,
   X,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { roomBannerHue } from '../../core/room/room_banner_image';
+import { useAppTheme } from '../../hooks/useAppTheme';
+import { showToast } from '../../hooks/useToast';
 import {
   applyNativeBusinessBrand,
   BusinessDesktopClient,
   connectBusinessRealtime,
   getStoredDesktopToken,
   resolveBusinessBranding,
+  setStoredDesktopToken,
   type BusinessMeetingItem,
   type BusinessNotificationItem,
   type BusinessPendingInvite,
@@ -43,1516 +49,1725 @@ import {
   type RealtimeStatus,
   type ResolvedBusinessBranding,
 } from '../../services/business_workspace';
+import { ActivityParticipants } from '../common/ActivityParticipants';
+import { AppIcon } from '../common/AppIcon';
+import { ToastContainer } from '../common/feedback/ToastContainer';
+import { useContextMenu } from '../common/overlays/ContextMenu';
+import { ModalDialog } from '../common/overlays/ModalDialog';
+import { Tooltip } from '../common/overlays/Tooltip';
+import { TooltipButton } from '../common/overlays/TooltipButton';
+import { ProfileAvatar } from '../common/profile/ProfileAvatar';
+import { SavedRoomsSearch } from '../home/SavedRoomsSearch';
+import './BusinessDesktopShell.css';
 
-interface VideoTile {
-  id: string;
-  identity: string;
-  name: string;
-  track: MediaStreamTrack;
-  isLocal: boolean;
-  isScreen: boolean;
-}
-
-interface ChatItem {
+interface ChatMessage {
   id: string;
   sender: string;
   text: string;
-  at: string;
+  timestamp: number;
+  self: boolean;
 }
 
-function TrackVideo({ track, muted }: { track: MediaStreamTrack; muted: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.srcObject = new MediaStream([track]);
-    return () => {
-      el.srcObject = null;
-    };
-  }, [track]);
-  return (
-    <video
-      ref={ref}
-      autoPlay
-      playsInline
-      muted={muted}
-      style={{ width: '100%', height: '100%', objectFit: 'contain', background: '#05070c', borderRadius: 10 }}
-    />
-  );
+interface ActiveSession {
+  roomTitle: string;
+  roomCode: string;
+  joinUrl: string;
+  hasPassword?: boolean;
+  endpointUrl: string;
+  token: string;
+  participantName: string;
 }
 
-function TrackAudio({ track }: { track: MediaStreamTrack }) {
-  const ref = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.srcObject = new MediaStream([track]);
-    return () => {
-      el.srcObject = null;
-    };
-  }, [track]);
-  return <audio ref={ref} autoPlay />;
-}
+const PARTICIPANT_COLORS = ['#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#10b981', '#f59e0b', '#f43f5e', '#14b8a6'];
 
-function extractRoomCode(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return '';
-  try {
-    const u = new URL(trimmed);
-    const parts = u.pathname.split('/').filter(Boolean);
-    return parts[parts.length - 1] ?? trimmed;
-  } catch {
-    return trimmed;
+function colorForIdentity(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
   }
+  return PARTICIPANT_COLORS[Math.abs(hash) % PARTICIPANT_COLORS.length];
+}
+
+function formatDateTimeInput(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatMeetingTime(startsAt: string, endsAt: string): string {
+  const s = new Date(startsAt);
+  const e = new Date(endsAt);
+  if (Number.isNaN(s.getTime())) return startsAt;
+  const datePart = s.toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
+  const startTime = s.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const endTime = Number.isNaN(e.getTime())
+    ? ''
+    : e.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return endTime ? `${datePart} • ${startTime} – ${endTime}` : `${datePart} • ${startTime}`;
 }
 
 export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }> = ({ config }) => {
+  const openContextMenu = useContextMenu();
+  const { themeMode, setAccentColor, setBackgroundColor, setThemeMode } = useAppTheme();
   const nativeWindow = useMemo(() => (isTauri() ? getCurrentWindow() : null), []);
-  const client = useMemo(
-    () => new BusinessDesktopClient(config.apiBaseUrl, config.orgId),
-    [config.apiBaseUrl, config.orgId],
-  );
 
-  const [maximized, setMaximized] = useState(false);
   const [branding, setBranding] = useState<ResolvedBusinessBranding>({
     orgId: config.orgId,
     orgSlug: config.orgSlug,
     brandName: config.brandName || config.orgSlug,
-    accentColor: config.accentColor || '#5b6cf9',
+    accentColor: config.accentColor || '#3b82f6',
     baseColor: null,
     logoUrl: config.logoUrl || null,
     welcomeMessage: null,
     themeMode: 'dark',
   });
+  const [maximized, setMaximized] = useState(false);
+  const [focused, setFocused] = useState(true);
+  const [homeScrolled, setHomeScrolled] = useState(false);
 
-  // Auth & Workspace State
-  const [authChecking, setAuthChecking] = useState(true);
+  // Auth & workspace data
+  const [authBooting, setAuthBooting] = useState(true);
   const [user, setUser] = useState<BusinessUser | null>(null);
-  const [loginMode, setLoginMode] = useState<'employee' | 'guest'>('employee');
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
+  const [orgId, setOrgId] = useState<string | undefined>(config.orgId);
+  const [authMode, setAuthMode] = useState<'login' | 'guest'>('login');
 
-  // Guest / Quick Join
-  const [quickCode, setQuickCode] = useState('');
-  const [guestName, setGuestName] = useState(() => localStorage.getItem('business_display_name') ?? '');
-  const [roomPassword, setRoomPassword] = useState('');
-  const [connectingRoom, setConnectingRoom] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Login / guest forms
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [guestCode, setGuestCode] = useState('');
+  const [guestPassword, setGuestPassword] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Live Portal Data (real-time synced via SSE)
+  // Workspace collections & realtime presence
   const [rooms, setRooms] = useState<BusinessRoomItem[]>([]);
   const [meetings, setMeetings] = useState<BusinessMeetingItem[]>([]);
   const [presence, setPresence] = useState<LivePresenceMap>({});
   const [notifications, setNotifications] = useState<BusinessNotificationItem[]>([]);
   const [pendingInvites, setPendingInvites] = useState<BusinessPendingInvite[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [notifOpen, setNotifOpen] = useState(false);
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>('offline');
+  const [loadingWorkspace, setLoadingWorkspace] = useState(false);
+  const [roomSearch, setRoomSearch] = useState('');
 
-  // Schedule Meeting Modal
+  // Modals
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [joinCodeOpen, setJoinCodeOpen] = useState(false);
+  const [manualCode, setManualCode] = useState('');
+  const [manualCodePass, setManualCodePass] = useState('');
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [mTitle, setMTitle] = useState('');
-  const [mStart, setMStart] = useState('');
-  const [mEnd, setMEnd] = useState('');
-  const [mAttendees, setMAttendees] = useState('');
-  const [mSaving, setMSaving] = useState(false);
+  const [schedTitle, setSchedTitle] = useState('');
+  const [schedStart, setSchedStart] = useState(() => formatDateTimeInput(new Date(Date.now() + 15 * 60_000)));
+  const [schedEnd, setSchedEnd] = useState(() => formatDateTimeInput(new Date(Date.now() + 75 * 60_000)));
+  const [schedGuests, setSchedGuests] = useState(true);
+  const [schedEmails, setSchedEmails] = useState('');
+  const [schedSubmitting, setSchedSubmitting] = useState(false);
 
-  // Active LiveKit Room
-  const [connectedRoom, setConnectedRoom] = useState<Room | null>(null);
-  const [activeRoomTitle, setActiveRoomTitle] = useState('');
-  const [enabledApps, setEnabledApps] = useState<string[]>([]);
-  const [videoTiles, setVideoTiles] = useState<VideoTile[]>([]);
-  const [audioTracks, setAudioTracks] = useState<Array<{ id: string; track: MediaStreamTrack }>>([]);
-  const [micOn, setMicOn] = useState(false);
-  const [camOn, setCamOn] = useState(false);
-  const [screenOn, setScreenOn] = useState(false);
-  const [chat, setChat] = useState<ChatItem[]>([]);
-  const [chatInput, setChatInput] = useState('');
+  const [passwordPromptRoom, setPasswordPromptRoom] = useState<{
+    code: string;
+    title: string;
+    joinUrl: string;
+  } | null>(null);
+  const [roomPasswordInput, setRoomPasswordInput] = useState('');
+  const [joiningRoomCode, setJoiningRoomCode] = useState<string | null>(null);
 
-  // Load tenant branding
+  // Active LiveKit room
+  const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
+
+  const client = useMemo(
+    () => new BusinessDesktopClient(config.apiBaseUrl, orgId || branding.orgId),
+    [config.apiBaseUrl, orgId, branding.orgId],
+  );
+
+  // Window state sync (matches official WindowTitlebar)
+  useEffect(() => {
+    if (!nativeWindow) return;
+    let disposed = false;
+    const listeners: Array<() => void> = [];
+    const refresh = async () => {
+      try {
+        const [isMax, isFoc] = await Promise.all([nativeWindow.isMaximized(), nativeWindow.isFocused()]);
+        if (!disposed) {
+          setMaximized(isMax);
+          setFocused(isFoc);
+        }
+      } catch {
+        // Ignore
+      }
+    };
+    void nativeWindow.onResized(() => void refresh()).then((u) => (disposed ? u() : listeners.push(u)));
+    void nativeWindow.onFocusChanged(() => void refresh()).then((u) => (disposed ? u() : listeners.push(u)));
+    void refresh();
+    return () => {
+      disposed = true;
+      listeners.forEach((u) => u());
+    };
+  }, [nativeWindow]);
+
+  // Resolve branding and apply through official P2Sharer theme engine
   useEffect(() => {
     let active = true;
     void resolveBusinessBranding(config).then((resolved) => {
       if (!active) return;
       setBranding(resolved);
-      if (resolved.orgId) client.setOrgId(resolved.orgId);
+      if (resolved.orgId) setOrgId(resolved.orgId);
+
+      // Apply company colors via P2Sharer's canonical theme engine so every surface has proper contrast
+      if (resolved.accentColor) setAccentColor(resolved.accentColor);
+      if (resolved.baseColor) setBackgroundColor(resolved.baseColor);
+      if (!localStorage.getItem('p2sharer_theme_mode')) {
+        setThemeMode(resolved.themeMode);
+      }
       void applyNativeBusinessBrand(resolved);
     });
     return () => {
       active = false;
     };
-  }, [config, client]);
+  }, [config, setAccentColor, setBackgroundColor, setThemeMode]);
 
-  const loadWorkspaceData = useCallback(async () => {
-    try {
-      const [rRes, mRes, pRes, nRes] = await Promise.all([
-        client.listRooms().catch(() => ({ rooms: [] })),
-        client.listMeetings().catch(() => ({ meetings: [] })),
-        client.listLivePresence().catch(() => ({ presence: {} })),
-        client.listNotifications().catch(() => ({ notifications: [], unreadCount: 0, pendingInvitations: [] })),
-      ]);
-      setRooms(rRes.rooms);
-      setMeetings(mRes.meetings);
-      setPresence(pRes.presence);
-      setNotifications(nRes.notifications);
-      setUnreadCount(nRes.unreadCount);
-      setPendingInvites(nRes.pendingInvitations);
-    } catch {
-      // Handled gracefully
-    }
-  }, [client]);
-
-  // Restore saved desktop session
   useEffect(() => {
+    const title = activeSession ? `${branding.brandName} - ${activeSession.roomTitle}` : branding.brandName;
+    document.title = title;
+    if (nativeWindow) {
+      void nativeWindow.setTitle(title).catch(() => {});
+    }
+  }, [branding.brandName, activeSession, nativeWindow]);
+
+  // Bootstrap saved session
+  useEffect(() => {
+    let active = true;
     const token = getStoredDesktopToken();
     if (!token) {
-      setAuthChecking(false);
+      setAuthBooting(false);
       return;
     }
-    void client
+    const bootClient = new BusinessDesktopClient(config.apiBaseUrl, config.orgId);
+    void bootClient
       .portalMe()
       .then((res) => {
+        if (!active) return;
         setUser(res.user);
-        if (res.portal?.organization.id) {
-          client.setOrgId(res.portal.organization.id);
-        }
-        return loadWorkspaceData();
+        if (res.portal?.organization.id) setOrgId(res.portal.organization.id);
       })
       .catch(() => {
+        if (!active) return;
+        setStoredDesktopToken(null);
         setUser(null);
       })
-      .finally(() => setAuthChecking(false));
-  }, [client, loadWorkspaceData]);
+      .finally(() => {
+        if (active) setAuthBooting(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [config.apiBaseUrl, config.orgId]);
 
-  // Real-time SSE stream with auto-reconnect
+  const loadWorkspaceData = useCallback(
+    async (silent = false) => {
+      if (!user) return;
+      if (!silent) setLoadingWorkspace(true);
+      try {
+        const [roomsRes, meetingsRes, presenceRes, notifRes] = await Promise.all([
+          client.listRooms().catch(() => ({ rooms: [] as BusinessRoomItem[] })),
+          client.listMeetings().catch(() => ({ meetings: [] as BusinessMeetingItem[] })),
+          client.listLivePresence().catch(() => ({ presence: {} as LivePresenceMap })),
+          client.listNotifications().catch(() => ({
+            notifications: [] as BusinessNotificationItem[],
+            unreadCount: 0,
+            pendingInvitations: [] as BusinessPendingInvite[],
+          })),
+        ]);
+        setRooms(roomsRes.rooms);
+        setMeetings(meetingsRes.meetings);
+        setPresence(presenceRes.presence);
+        setNotifications(notifRes.notifications);
+        setUnreadCount(notifRes.unreadCount);
+        setPendingInvites(notifRes.pendingInvitations);
+      } finally {
+        if (!silent) setLoadingWorkspace(false);
+      }
+    },
+    [client, user],
+  );
+
+  const refreshPresenceOnly = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await client.listLivePresence();
+      setPresence(res.presence);
+    } catch {
+      // Keep last known presence
+    }
+  }, [client, user]);
+
   useEffect(() => {
     if (!user) return;
+    void loadWorkspaceData(false);
+  }, [user, loadWorkspaceData]);
+
+  // Real-time SSE with exponential backoff auto-reconnect
+  useEffect(() => {
+    if (!user) {
+      setRealtimeStatus('offline');
+      return;
+    }
     const token = getStoredDesktopToken();
     if (!token) return;
-    return connectBusinessRealtime(
+
+    const disconnect = connectBusinessRealtime(
       config.apiBaseUrl,
       token,
-      (eventType) => {
-        if (eventType === 'room.presence') {
-          void client
-            .listLivePresence()
-            .then((r) => setPresence(r.presence))
-            .catch(() => {});
+      (evType) => {
+        if (evType === 'room.presence') {
+          void refreshPresenceOnly();
         } else {
-          void loadWorkspaceData();
+          void loadWorkspaceData(true);
         }
       },
-      setRealtimeStatus,
-    );
-  }, [user, config.apiBaseUrl, client, loadWorkspaceData]);
-
-  useEffect(() => {
-    return () => {
-      connectedRoom?.disconnect();
-    };
-  }, [connectedRoom]);
-
-  const rebuildTracks = (room: Room, localName: string) => {
-    const videos: VideoTile[] = [];
-    const audios: Array<{ id: string; track: MediaStreamTrack }> = [];
-
-    for (const pub of room.localParticipant.videoTrackPublications.values()) {
-      const t = pub.track?.mediaStreamTrack;
-      if (t) {
-        videos.push({
-          id: `local-${pub.trackSid || pub.source}`,
-          identity: room.localParticipant.identity,
-          name: room.localParticipant.name || localName,
-          track: t,
-          isLocal: true,
-          isScreen: pub.source === Track.Source.ScreenShare,
-        });
-      }
-    }
-
-    for (const participant of room.remoteParticipants.values()) {
-      for (const pub of participant.trackPublications.values()) {
-        const track = pub.track as RemoteTrack | undefined;
-        const msTrack = track?.mediaStreamTrack;
-        if (!msTrack) continue;
-        if (pub.kind === Track.Kind.Video) {
-          videos.push({
-            id: `${participant.identity}-${pub.trackSid}`,
-            identity: participant.identity,
-            name: participant.name || participant.identity,
-            track: msTrack,
-            isLocal: false,
-            isScreen: pub.source === Track.Source.ScreenShare,
-          });
-        } else if (pub.kind === Track.Kind.Audio) {
-          audios.push({ id: `${participant.identity}-${pub.trackSid}`, track: msTrack });
+      (status) => {
+        setRealtimeStatus(status);
+        if (status === 'connected') {
+          void loadWorkspaceData(true);
         }
-      }
-    }
+      },
+    );
 
-    setVideoTiles(videos);
-    setAudioTracks(audios);
+    return disconnect;
+  }, [user, config.apiBaseUrl, loadWorkspaceData, refreshPresenceOnly]);
+
+  const handleLoginSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password) return;
+    setAuthSubmitting(true);
+    setAuthError(null);
+    try {
+      const res = await client.login(email.trim(), password);
+      const meClient = new BusinessDesktopClient(config.apiBaseUrl, orgId || branding.orgId);
+      const me = await meClient.portalMe().catch(() => null);
+      setUser(me?.user ?? res.user);
+      if (me?.portal?.organization.id) setOrgId(me.portal.organization.id);
+      setPassword('');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Falha ao autenticar');
+    } finally {
+      setAuthSubmitting(false);
+    }
   };
 
-  const handleEmployeeLogin = async (e: FormEvent) => {
+  const handleGuestJoinSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setAuthBusy(true);
+    const cleanCode = guestCode.trim();
+    const cleanName = guestName.trim();
+    if (!cleanCode || !cleanName) return;
+    setAuthSubmitting(true);
+    setAuthError(null);
     try {
-      const res = await client.login(loginEmail.trim(), loginPassword);
-      setUser(res.user);
-      const me = await client.portalMe();
-      if (me.portal?.organization.id) client.setOrgId(me.portal.organization.id);
-      setLoginPassword('');
-      await loadWorkspaceData();
+      const res = await client.joinRoomSession(config.orgSlug, cleanCode, cleanName, guestPassword || undefined);
+      setActiveSession({
+        roomTitle: res.room.title,
+        roomCode: cleanCode,
+        joinUrl: `${config.tenantUrl.replace(/\/$/, '')}/join/${encodeURIComponent(cleanCode)}`,
+        endpointUrl: res.session.endpointUrl,
+        token: res.session.token,
+        participantName: cleanName,
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao entrar');
+      setAuthError(err instanceof Error ? err.message : 'Não foi possível entrar na sala');
     } finally {
-      setAuthBusy(false);
+      setAuthSubmitting(false);
     }
   };
 
   const handleLogout = async () => {
-    connectedRoom?.disconnect();
-    setConnectedRoom(null);
     await client.logout();
     setUser(null);
     setRooms([]);
     setMeetings([]);
     setPresence({});
+    setNotifications([]);
+    setPendingInvites([]);
+    setUnreadCount(0);
+    setActiveSession(null);
   };
 
-  const joinByCode = async (rawCode: string, explicitName?: string, explicitPassword?: string) => {
-    const code = extractRoomCode(rawCode);
-    const participantName = (explicitName || user?.name || guestName).trim();
-    if (!code || !participantName) {
-      setError('Informe o código/link da sala e seu nome.');
-      return;
-    }
-    if (!user) localStorage.setItem('business_display_name', participantName);
-    setConnectingRoom(true);
-    setError(null);
+  const handleEnterRoom = async (
+    code: string,
+    title: string,
+    joinUrl: string,
+    hasPassword?: boolean,
+    explicitPassword?: string,
+  ) => {
+    if (!user) return;
+    setJoiningRoomCode(code);
     try {
-      const res = await client.joinRoomSession(branding.orgSlug, code, participantName, explicitPassword);
-      const room = new Room({ adaptiveStream: true, dynacast: true });
-      const sync = () => rebuildTracks(room, participantName);
-
-      room
-        .on(RoomEvent.TrackSubscribed, sync)
-        .on(RoomEvent.TrackUnsubscribed, sync)
-        .on(RoomEvent.LocalTrackPublished, sync)
-        .on(RoomEvent.LocalTrackUnpublished, sync)
-        .on(RoomEvent.ParticipantDisconnected, sync)
-        .on(RoomEvent.DataReceived, (payload: Uint8Array, participant?: RemoteParticipant) => {
-          try {
-            const parsed = JSON.parse(new TextDecoder().decode(payload)) as { text?: string };
-            if (!parsed.text) return;
-            setChat((prev) => [
-              ...prev,
-              {
-                id: `${Date.now()}-${Math.random()}`,
-                sender: participant?.name || participant?.identity || 'Participante',
-                text: parsed.text!,
-                at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              },
-            ]);
-          } catch {
-            // ignore
-          }
-        })
-        .on(RoomEvent.Disconnected, () => {
-          setConnectedRoom(null);
-          setActiveRoomTitle('');
-          setVideoTiles([]);
-          setAudioTracks([]);
-          setMicOn(false);
-          setCamOn(false);
-          setScreenOn(false);
-        });
-
-      await room.connect(res.session.endpointUrl, res.session.token);
-      setConnectedRoom(room);
-      setActiveRoomTitle(res.room.title || code);
-      setEnabledApps(res.room.enabledApps ?? []);
-      rebuildTracks(room, participantName);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível entrar na sala');
-    } finally {
-      setConnectingRoom(false);
-    }
-  };
-
-  const handleScheduleMeeting = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!mTitle.trim() || !mStart || !mEnd) return;
-    setMSaving(true);
-    setError(null);
-    try {
-      const attendeeEmails = mAttendees
-        .split(/[,;\s]+/)
-        .map((s) => s.trim())
-        .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
-      await client.scheduleMeeting({
-        title: mTitle.trim(),
-        startsAt: new Date(mStart).toISOString(),
-        endsAt: new Date(mEnd).toISOString(),
-        allowGuests: true,
-        attendeeEmails,
+      const res = await client.joinRoomSession(config.orgSlug, code, user.name, explicitPassword);
+      setPasswordPromptRoom(null);
+      setRoomPasswordInput('');
+      setJoinCodeOpen(false);
+      setManualCode('');
+      setManualCodePass('');
+      setActiveSession({
+        roomTitle: res.room.title || title,
+        roomCode: code,
+        joinUrl,
+        hasPassword,
+        endpointUrl: res.session.endpointUrl,
+        token: res.session.token,
+        participantName: user.name,
       });
-      setScheduleOpen(false);
-      setMTitle('');
-      setMStart('');
-      setMEnd('');
-      setMAttendees('');
-      await loadWorkspaceData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao agendar reunião');
+      const msg = err instanceof Error ? err.message : 'Erro ao entrar na sala';
+      if (msg.toLowerCase().includes('password') && !explicitPassword) {
+        setPasswordPromptRoom({ code, title, joinUrl });
+      } else {
+        showToast(msg, 4500, 'error');
+      }
     } finally {
-      setMSaving(false);
+      setJoiningRoomCode(null);
     }
   };
+
+  const handleScheduleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!schedTitle.trim()) return;
+    setSchedSubmitting(true);
+    try {
+      const attendeeEmails = schedEmails
+        .split(/[,;\n]/)
+        .map((s) => s.trim())
+        .filter((s) => s.includes('@'));
+      await client.scheduleMeeting({
+        title: schedTitle.trim(),
+        startsAt: new Date(schedStart).toISOString(),
+        endsAt: new Date(schedEnd).toISOString(),
+        allowGuests: schedGuests,
+        attendeeEmails: attendeeEmails.length > 0 ? attendeeEmails : undefined,
+      });
+      setSchedTitle('');
+      setSchedEmails('');
+      setScheduleOpen(false);
+      showToast('Reunião agendada com sucesso', 3500, 'success');
+      void loadWorkspaceData(true);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Falha ao agendar reunião', 4500, 'error');
+    } finally {
+      setSchedSubmitting(false);
+    }
+  };
+
+  const handleCopyLink = (url: string) => {
+    void navigator.clipboard.writeText(url);
+    showToast('Link copiado para a área de transferência', 2800, 'success');
+  };
+
+  const openWebPortal = () => {
+    const portalUrl = `${config.tenantUrl.replace(/\/$/, '')}/portal`;
+    if (isTauri()) {
+      void openUrl(portalUrl).catch(() => window.open(portalUrl, '_blank'));
+    } else {
+      window.open(portalUrl, '_blank');
+    }
+  };
+
+  const toggleTheme = () => {
+    setThemeMode(themeMode === 'light' ? 'dark' : 'light');
+  };
+
+  const runWindowAction = (action: 'minimize' | 'toggleMaximize' | 'close') => {
+    if (!nativeWindow) return;
+    void nativeWindow[action]().catch(() => {});
+  };
+
+  const filteredRooms = useMemo(() => {
+    const q = roomSearch.trim().toLowerCase();
+    if (!q) return rooms;
+    return rooms.filter((r) => r.title.toLowerCase().includes(q) || r.slug.toLowerCase().includes(q));
+  }, [rooms, roomSearch]);
+
+  const activeMeetings = useMemo(
+    () =>
+      meetings
+        .filter((m) => m.status !== 'canceled' && m.status !== 'ended')
+        .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()),
+    [meetings],
+  );
+
+  const totalNotifBadge = unreadCount + pendingInvites.length;
+  const realtimeLabel =
+    realtimeStatus === 'connected'
+      ? 'Tempo real ativo'
+      : realtimeStatus === 'reconnecting'
+        ? 'Reconectando...'
+        : 'Offline';
+
+  return (
+    <>
+      {/* Official P2Sharer WindowTitlebar chrome with company branding */}
+      {nativeWindow && (
+        <div
+          className={`window-titlebar ${focused ? '' : 'is-inactive'}`}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void invoke('show_window_menu').catch(() => {});
+          }}
+        >
+          <div
+            className="window-titlebar-drag"
+            data-tauri-drag-region
+            onDoubleClick={() => runWindowAction('toggleMaximize')}
+          >
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt=""
+                className="business-titlebar-logo"
+                draggable={false}
+                onDoubleClick={() => runWindowAction('toggleMaximize')}
+              />
+            ) : (
+              <span className="business-titlebar-badge" aria-hidden="true">
+                {branding.brandName.slice(0, 1).toUpperCase()}
+              </span>
+            )}
+            <span
+              className="window-titlebar-title"
+              data-tauri-drag-region
+              onDoubleClick={() => runWindowAction('toggleMaximize')}
+            >
+              {activeSession ? `${branding.brandName} - ${activeSession.roomTitle}` : branding.brandName}
+            </span>
+          </div>
+
+          <div className="window-caption-controls" role="group" aria-label="Controles da janela">
+            <Tooltip content="Minimizar">
+              <button
+                type="button"
+                className="btn window-caption-button"
+                aria-label="Minimizar"
+                onClick={() => runWindowAction('minimize')}
+              >
+                <Minus size={12} aria-hidden="true" />
+              </button>
+            </Tooltip>
+            <Tooltip content={maximized ? 'Restaurar' : 'Maximizar'}>
+              <button
+                type="button"
+                className="btn window-caption-button"
+                aria-label={maximized ? 'Restaurar' : 'Maximizar'}
+                onClick={() => runWindowAction('toggleMaximize')}
+              >
+                {maximized ? <Copy size={11} aria-hidden="true" /> : <Square size={11} aria-hidden="true" />}
+              </button>
+            </Tooltip>
+            <Tooltip content="Fechar">
+              <button
+                type="button"
+                className="btn window-caption-button window-caption-close"
+                aria-label="Fechar"
+                onClick={() => runWindowAction('close')}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+      )}
+
+      {/* Official P2Sharer App Workspace */}
+      <div className={`app-workspace${activeSession ? '' : ' is-home'}`}>
+        {/* Official AppHeader */}
+        <header
+          className={`app-header${activeSession ? ' is-in-room' : homeScrolled ? ' is-home-scrolled' : ''}`}
+          data-tauri-drag-region
+        >
+          <div className="header-room-info">
+            {activeSession && (
+              <div className="header-room-name">
+                <strong>{activeSession.roomTitle}</strong>
+                {activeSession.hasPassword && <LockKeyhole size={14} className="room-lock-icon" aria-hidden="true" />}
+                <TooltipButton
+                  tooltip="Copiar link de convite"
+                  aria-label="Copiar link de convite"
+                  className="btn btn-secondary btn-sm header-room-action"
+                  onClick={() => handleCopyLink(activeSession.joinUrl)}
+                >
+                  <AppIcon name="copy" size={14} />
+                  <span>Convidar</span>
+                </TooltipButton>
+              </div>
+            )}
+          </div>
+
+          <div className="header-user-info">
+            {user && (
+              <>
+                <Tooltip content={realtimeLabel}>
+                  <span className="business-header-status" aria-live="polite">
+                    <span
+                      className={`business-status-dot ${
+                        realtimeStatus === 'connected'
+                          ? 'is-online'
+                          : realtimeStatus === 'reconnecting'
+                            ? 'is-reconnecting'
+                            : ''
+                      }`}
+                    />
+                    <span>
+                      {realtimeStatus === 'connected'
+                        ? 'Ao vivo'
+                        : realtimeStatus === 'reconnecting'
+                          ? 'Reconectando'
+                          : 'Offline'}
+                    </span>
+                  </span>
+                </Tooltip>
+
+                <TooltipButton
+                  tooltip="Notificações"
+                  aria-label="Notificações"
+                  className="btn-icon-header is-home-ghost business-notif-trigger"
+                  onClick={() => setNotifOpen(true)}
+                >
+                  <Bell size={18} />
+                  {totalNotifBadge > 0 && <span className="business-notif-badge">{totalNotifBadge}</span>}
+                </TooltipButton>
+              </>
+            )}
+
+            <TooltipButton
+              tooltip={themeMode === 'light' ? 'Alternar para tema escuro' : 'Alternar para tema claro'}
+              aria-label="Alternar tema"
+              className="btn-icon-header is-home-ghost"
+              onClick={toggleTheme}
+            >
+              {themeMode === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+            </TooltipButton>
+
+            {user && (
+              <TooltipButton
+                tooltip={user.email}
+                aria-label="Menu da conta"
+                className="user-pill is-home-avatar"
+                onClick={(event) =>
+                  openContextMenu(
+                    event,
+                    [
+                      {
+                        id: 'portal',
+                        label: 'Abrir Portal Web',
+                        icon: <ExternalLink size={15} />,
+                        onSelect: openWebPortal,
+                      },
+                      {
+                        id: 'theme',
+                        label: themeMode === 'light' ? 'Tema escuro' : 'Tema claro',
+                        icon: themeMode === 'light' ? <Moon size={15} /> : <Sun size={15} />,
+                        onSelect: toggleTheme,
+                      },
+                      {
+                        id: 'logout',
+                        label: 'Sair da conta',
+                        icon: <LogOut size={15} />,
+                        danger: true,
+                        onSelect: () => void handleLogout(),
+                      },
+                    ],
+                    { toggle: true },
+                  )
+                }
+              >
+                <ProfileAvatar
+                  peerId={user.id}
+                  name={user.name}
+                  imageUrl={user.avatarUrl || undefined}
+                  color={branding.accentColor}
+                  className="header-profile-avatar"
+                />
+                <span id="current-username-display">{user.name}</span>
+              </TooltipButton>
+            )}
+          </div>
+        </header>
+
+        {/* Main Content Area */}
+        <main className="app-main" id="app-main">
+          {activeSession ? (
+            <BusinessLiveKitRoom
+              session={activeSession}
+              accentColor={branding.accentColor}
+              onLeave={() => {
+                setActiveSession(null);
+                void refreshPresenceOnly();
+              }}
+            />
+          ) : authBooting ? (
+            <div className="business-auth-view">
+              <span className="loading-spinner" aria-label="Carregando workspace" />
+            </div>
+          ) : !user ? (
+            /* Official P2Sharer-styled Login Screen */
+            <div className="business-auth-view">
+              <div className="modal-card business-auth-card">
+                <div className="modal-body">
+                  <div className="business-auth-brand">
+                    {branding.logoUrl ? (
+                      <img src={branding.logoUrl} alt="" className="business-auth-logo" draggable={false} />
+                    ) : (
+                      <span className="business-auth-logo-fallback" aria-hidden="true">
+                        {branding.brandName.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <div>
+                      <h1>{branding.brandName}</h1>
+                      <p>{branding.welcomeMessage || 'Entre com sua conta corporativa para acessar suas salas.'}</p>
+                    </div>
+                  </div>
+
+                  <div className="business-auth-tabs" role="tablist">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={authMode === 'login'}
+                      className={`business-auth-tab${authMode === 'login' ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setAuthMode('login');
+                        setAuthError(null);
+                      }}
+                    >
+                      <LogIn size={14} />
+                      <span>Conta corporativa</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={authMode === 'guest'}
+                      className={`business-auth-tab${authMode === 'guest' ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setAuthMode('guest');
+                        setAuthError(null);
+                      }}
+                    >
+                      <Users size={14} />
+                      <span>Convidado</span>
+                    </button>
+                  </div>
+
+                  {authError && <div className="business-inline-error">{authError}</div>}
+
+                  {authMode === 'login' ? (
+                    <form onSubmit={handleLoginSubmit} autoComplete="off" className="business-form-stack">
+                      <div className="form-group">
+                        <label htmlFor="biz-login-email">E-mail corporativo</label>
+                        <input
+                          id="biz-login-email"
+                          type="email"
+                          required
+                          autoComplete="off"
+                          className="text-input"
+                          placeholder="voce@empresa.com"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="biz-login-pass">Senha</label>
+                        <input
+                          id="biz-login-pass"
+                          type="password"
+                          required
+                          autoComplete="off"
+                          className="text-input"
+                          placeholder="Sua senha"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                        />
+                      </div>
+                      <button type="submit" className="btn btn-primary" disabled={authSubmitting}>
+                        <LogIn size={16} />
+                        <span>{authSubmitting ? 'Entrando...' : 'Entrar no Workspace'}</span>
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleGuestJoinSubmit} autoComplete="off" className="business-form-stack">
+                      <div className="form-group">
+                        <label htmlFor="biz-guest-name">Seu nome</label>
+                        <input
+                          id="biz-guest-name"
+                          type="text"
+                          required
+                          autoComplete="off"
+                          className="text-input"
+                          placeholder="Como você aparecerá na sala"
+                          value={guestName}
+                          onChange={(e) => setGuestName(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="biz-guest-code">Código da sala ou reunião</label>
+                        <input
+                          id="biz-guest-code"
+                          type="text"
+                          required
+                          autoComplete="off"
+                          className="text-input"
+                          placeholder="Ex.: daily-standup ou ABC123"
+                          value={guestCode}
+                          onChange={(e) => setGuestCode(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label htmlFor="biz-guest-pass">Senha da sala (opcional)</label>
+                        <input
+                          id="biz-guest-pass"
+                          type="password"
+                          autoComplete="off"
+                          className="text-input"
+                          placeholder="Se a sala exigir senha"
+                          value={guestPassword}
+                          onChange={(e) => setGuestPassword(e.target.value)}
+                        />
+                      </div>
+                      <button type="submit" className="btn btn-primary" disabled={authSubmitting}>
+                        <AppIcon name="sign-in" size={16} />
+                        <span>{authSubmitting ? 'Conectando...' : 'Entrar na sala'}</span>
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Official P2Sharer HomeView + SavedRoomsSection layout */
+            <section
+              className="view active"
+              id="view-home"
+              onScroll={(event) => setHomeScrolled(event.currentTarget.scrollTop > 8)}
+            >
+              {branding.logoUrl && (
+                <img
+                  src={branding.logoUrl}
+                  alt=""
+                  className="business-home-watermark"
+                  aria-hidden="true"
+                  draggable={false}
+                />
+              )}
+
+              <div className="hero-container home-dashboard">
+                <header className="home-greeting">
+                  <h1 className="home-greeting-title">Olá, {user.name}</h1>
+                  <p className="home-greeting-version">
+                    {branding.brandName} • {realtimeLabel}
+                  </p>
+                </header>
+
+                <div className="home-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary home-action-pill"
+                    onClick={() => setScheduleOpen(true)}
+                  >
+                    <CalendarPlus size={17} />
+                    <span>Agendar reunião</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline home-action-pill"
+                    onClick={() => setJoinCodeOpen(true)}
+                  >
+                    <AppIcon name="sign-in" size={17} />
+                    <span>Entrar por código</span>
+                  </button>
+                  <TooltipButton
+                    tooltip="Abrir Portal Web"
+                    aria-label="Abrir Portal Web"
+                    className="home-circle-icon-btn"
+                    onClick={openWebPortal}
+                  >
+                    <ExternalLink size={15} />
+                  </TooltipButton>
+                </div>
+
+                {/* Persistent Rooms Section (official SavedRoomsSection markup) */}
+                <section className="saved-rooms-section" aria-labelledby="biz-rooms-title">
+                  <div className="saved-rooms-heading">
+                    <div className="saved-rooms-title-group">
+                      <h2 id="biz-rooms-title">Salas persistentes</h2>
+                      <SavedRoomsSearch query={roomSearch} onQueryChange={setRoomSearch} />
+                    </div>
+                  </div>
+
+                  {loadingWorkspace && rooms.length === 0 ? (
+                    <div className="saved-rooms-empty">
+                      <span className="loading-spinner" aria-label="Carregando salas" />
+                    </div>
+                  ) : filteredRooms.length === 0 ? (
+                    <div className="saved-rooms-empty is-entering">
+                      <strong>{roomSearch.trim() ? 'Nenhuma sala encontrada' : 'Nenhuma sala criada ainda'}</strong>
+                      <p>
+                        {roomSearch.trim()
+                          ? 'Tente buscar por outro nome ou código.'
+                          : 'Crie salas persistentes pelo portal web ou agende uma reunião agora.'}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="saved-rooms-grid">
+                      {filteredRooms.map((room, index) => {
+                        const hue = roomBannerHue(room.id);
+                        const activeParticipants = presence[room.id] || [];
+                        const joinUrl =
+                          room.joinUrl ||
+                          `${config.tenantUrl.replace(/\/$/, '')}/join/${encodeURIComponent(room.slug)}`;
+                        const isJoining = joiningRoomCode === room.slug;
+
+                        return (
+                          <article
+                            key={room.id}
+                            className="saved-room-card"
+                            style={
+                              {
+                                '--room-banner-hue': String(hue),
+                                '--enter-index': Math.min(index, 8),
+                              } as React.CSSProperties
+                            }
+                            onContextMenu={(event) =>
+                              openContextMenu(event, [
+                                {
+                                  id: 'enter',
+                                  label: 'Entrar na sala',
+                                  icon: <AppIcon name="sign-in" size={15} />,
+                                  onSelect: () =>
+                                    void handleEnterRoom(room.slug, room.title, joinUrl, room.hasPassword),
+                                },
+                                {
+                                  id: 'copy',
+                                  label: 'Copiar link de convite',
+                                  icon: <AppIcon name="copy" size={15} />,
+                                  onSelect: () => handleCopyLink(joinUrl),
+                                },
+                              ])
+                            }
+                          >
+                            <div className="saved-room-banner room-banner-art">
+                              <div className="saved-room-banner-overlay" aria-hidden="true" />
+                              {activeParticipants.length > 0 && (
+                                <span className="business-room-live-pill">
+                                  <span className="business-status-dot is-online" />
+                                  <span>{activeParticipants.length} ao vivo</span>
+                                </span>
+                              )}
+                              {activeParticipants.length > 0 && (
+                                <ActivityParticipants
+                                  className="saved-room-participants"
+                                  maxVisible={4}
+                                  ariaLabel={`${activeParticipants.length} participantes ao vivo`}
+                                  people={activeParticipants.map((p) => ({
+                                    id: p.identity,
+                                    name: p.name,
+                                    color: colorForIdentity(p.identity || p.name),
+                                  }))}
+                                />
+                              )}
+                            </div>
+
+                            <div className="saved-room-body">
+                              <div className="saved-room-details">
+                                <strong>{room.title}</strong>
+                                <span className="saved-room-role">
+                                  {activeParticipants.length > 0
+                                    ? activeParticipants.map((p) => p.name).join(', ')
+                                    : room.allowGuests
+                                      ? 'Aberta a convidados'
+                                      : 'Somente equipe'}
+                                </span>
+                                <div className="saved-room-code-row">
+                                  <span className="saved-room-id">{`#${room.slug}`}</span>
+                                  {room.hasPassword && <LockKeyhole size={11} aria-label="Protegida por senha" />}
+                                </div>
+                              </div>
+
+                              <div className="saved-room-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-outline saved-room-enter"
+                                  disabled={isJoining}
+                                  onClick={() => void handleEnterRoom(room.slug, room.title, joinUrl, room.hasPassword)}
+                                >
+                                  <AppIcon name="sign-in" size={15} />
+                                  <span>{isJoining ? 'Entrando...' : 'Entrar'}</span>
+                                </button>
+                                <TooltipButton
+                                  className="btn saved-room-icon-button"
+                                  tooltip="Copiar link de convite"
+                                  aria-label={`Copiar link de ${room.title}`}
+                                  onClick={() => handleCopyLink(joinUrl)}
+                                >
+                                  <AppIcon name="copy" size={15} />
+                                </TooltipButton>
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {/* Scheduled & Ongoing Meetings Section */}
+                <section className="saved-rooms-section" aria-labelledby="biz-meetings-title">
+                  <div className="saved-rooms-heading">
+                    <div className="saved-rooms-title-group">
+                      <h2 id="biz-meetings-title">Reuniões agendadas</h2>
+                    </div>
+                  </div>
+
+                  {activeMeetings.length === 0 ? (
+                    <div className="saved-rooms-empty is-entering">
+                      <strong>Nenhuma reunião agendada</strong>
+                      <p>Use o botão "Agendar reunião" acima para criar um encontro com sua equipe ou clientes.</p>
+                    </div>
+                  ) : (
+                    <div className="saved-rooms-grid">
+                      {activeMeetings.map((m, index) => {
+                        const hue = roomBannerHue(m.id);
+                        const activeParticipants = presence[m.roomId] || [];
+                        const now = Date.now();
+                        const isLive =
+                          m.status === 'live' ||
+                          activeParticipants.length > 0 ||
+                          (new Date(m.startsAt).getTime() <= now && new Date(m.endsAt).getTime() >= now);
+                        const joinUrl =
+                          m.joinUrl || `${config.tenantUrl.replace(/\/$/, '')}/join/${encodeURIComponent(m.joinCode)}`;
+                        const isJoining = joiningRoomCode === m.joinCode;
+
+                        return (
+                          <article
+                            key={m.id}
+                            className="saved-room-card"
+                            style={
+                              {
+                                '--room-banner-hue': String(hue),
+                                '--enter-index': Math.min(index, 8),
+                              } as React.CSSProperties
+                            }
+                          >
+                            <div className="saved-room-banner room-banner-art">
+                              <div className="saved-room-banner-overlay" aria-hidden="true" />
+                              {isLive && (
+                                <span className="business-room-live-pill">
+                                  <span className="business-status-dot is-online" />
+                                  <span>
+                                    {activeParticipants.length > 0
+                                      ? `${activeParticipants.length} ao vivo`
+                                      : 'Em andamento'}
+                                  </span>
+                                </span>
+                              )}
+                              {activeParticipants.length > 0 && (
+                                <ActivityParticipants
+                                  className="saved-room-participants"
+                                  maxVisible={4}
+                                  ariaLabel={`${activeParticipants.length} participantes ao vivo`}
+                                  people={activeParticipants.map((p) => ({
+                                    id: p.identity,
+                                    name: p.name,
+                                    color: colorForIdentity(p.identity || p.name),
+                                  }))}
+                                />
+                              )}
+                            </div>
+
+                            <div className="saved-room-body">
+                              <div className="saved-room-details">
+                                <strong>{m.title}</strong>
+                                <span className="business-meeting-meta">
+                                  <CalendarClock size={12} />
+                                  <span>{formatMeetingTime(m.startsAt, m.endsAt)}</span>
+                                </span>
+                                <div className="saved-room-code-row">
+                                  <span className="saved-room-id">{`#${m.joinCode}`}</span>
+                                </div>
+                              </div>
+
+                              <div className="saved-room-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-outline saved-room-enter"
+                                  disabled={isJoining}
+                                  onClick={() => void handleEnterRoom(m.joinCode, m.title, joinUrl)}
+                                >
+                                  <AppIcon name="sign-in" size={15} />
+                                  <span>{isJoining ? 'Entrando...' : 'Entrar'}</span>
+                                </button>
+                                <TooltipButton
+                                  className="btn saved-room-icon-button"
+                                  tooltip="Copiar link da reunião"
+                                  aria-label={`Copiar link de ${m.title}`}
+                                  onClick={() => handleCopyLink(joinUrl)}
+                                >
+                                  <AppIcon name="copy" size={15} />
+                                </TooltipButton>
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {/* Canonical ModalDialog: Schedule Meeting */}
+      {scheduleOpen && (
+        <ModalDialog
+          title="Agendar reunião"
+          subtitle="Crie um encontro e envie convites automaticamente."
+          icon={<CalendarPlus size={18} />}
+          busy={schedSubmitting}
+          onClose={() => setScheduleOpen(false)}
+          footer={(close) => (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={close} disabled={schedSubmitting}>
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="biz-schedule-form"
+                className="btn btn-primary"
+                disabled={schedSubmitting || !schedTitle.trim()}
+              >
+                {schedSubmitting ? 'Agendando...' : 'Agendar reunião'}
+              </button>
+            </>
+          )}
+        >
+          <form
+            id="biz-schedule-form"
+            onSubmit={handleScheduleSubmit}
+            autoComplete="off"
+            className="business-form-stack"
+          >
+            <div className="form-group">
+              <label htmlFor="biz-sched-title">Título da reunião</label>
+              <input
+                id="biz-sched-title"
+                type="text"
+                required
+                autoComplete="off"
+                className="text-input"
+                placeholder="Ex.: Alinhamento semanal"
+                value={schedTitle}
+                onChange={(e) => setSchedTitle(e.target.value)}
+              />
+            </div>
+            <div className="business-form-grid-2">
+              <div className="form-group">
+                <label htmlFor="biz-sched-start">Início</label>
+                <input
+                  id="biz-sched-start"
+                  type="datetime-local"
+                  required
+                  className="text-input"
+                  value={schedStart}
+                  onChange={(e) => setSchedStart(e.target.value)}
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="biz-sched-end">Término</label>
+                <input
+                  id="biz-sched-end"
+                  type="datetime-local"
+                  required
+                  className="text-input"
+                  value={schedEnd}
+                  onChange={(e) => setSchedEnd(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="form-group">
+              <label htmlFor="biz-sched-emails">Convidados por e-mail (opcional)</label>
+              <input
+                id="biz-sched-emails"
+                type="text"
+                autoComplete="off"
+                className="text-input"
+                placeholder="cliente@empresa.com, colega@empresa.com"
+                value={schedEmails}
+                onChange={(e) => setSchedEmails(e.target.value)}
+              />
+            </div>
+            <label className="business-switch-row">
+              <span>Permitir entrada de convidados externos</span>
+              <span className="modern-switch">
+                <input type="checkbox" checked={schedGuests} onChange={(e) => setSchedGuests(e.target.checked)} />
+                <span className="switch-slider" />
+              </span>
+            </label>
+          </form>
+        </ModalDialog>
+      )}
+
+      {/* Canonical ModalDialog: Join by Code */}
+      {joinCodeOpen && (
+        <ModalDialog
+          title="Entrar por código"
+          subtitle="Informe o código da sala ou da reunião agendada."
+          icon={<AppIcon name="sign-in" size={18} />}
+          busy={Boolean(joiningRoomCode)}
+          onClose={() => setJoinCodeOpen(false)}
+          footer={(close) => (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={close}>
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="biz-join-code-form"
+                className="btn btn-primary"
+                disabled={!manualCode.trim() || Boolean(joiningRoomCode)}
+              >
+                {joiningRoomCode ? 'Entrando...' : 'Entrar'}
+              </button>
+            </>
+          )}
+        >
+          <form
+            id="biz-join-code-form"
+            autoComplete="off"
+            className="business-form-stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const clean = manualCode.trim();
+              if (!clean) return;
+              const url = `${config.tenantUrl.replace(/\/$/, '')}/join/${encodeURIComponent(clean)}`;
+              void handleEnterRoom(clean, clean, url, Boolean(manualCodePass), manualCodePass || undefined);
+            }}
+          >
+            <div className="form-group">
+              <label htmlFor="biz-manual-code">Código</label>
+              <input
+                id="biz-manual-code"
+                type="text"
+                required
+                autoComplete="off"
+                className="text-input"
+                placeholder="Ex.: daily-standup ou ABC123"
+                value={manualCode}
+                onChange={(e) => setManualCode(e.target.value)}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="biz-manual-pass">Senha (opcional)</label>
+              <input
+                id="biz-manual-pass"
+                type="password"
+                autoComplete="off"
+                className="text-input"
+                placeholder="Se a sala exigir senha"
+                value={manualCodePass}
+                onChange={(e) => setManualCodePass(e.target.value)}
+              />
+            </div>
+          </form>
+        </ModalDialog>
+      )}
+
+      {/* Canonical ModalDialog: Room Password Prompt */}
+      {passwordPromptRoom && (
+        <ModalDialog
+          title={`Senha para ${passwordPromptRoom.title}`}
+          icon={<LockKeyhole size={18} />}
+          busy={Boolean(joiningRoomCode)}
+          onClose={() => {
+            setPasswordPromptRoom(null);
+            setRoomPasswordInput('');
+          }}
+          footer={(close) => (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={close}>
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="biz-room-pass-form"
+                className="btn btn-primary"
+                disabled={!roomPasswordInput || Boolean(joiningRoomCode)}
+              >
+                Entrar
+              </button>
+            </>
+          )}
+        >
+          <form
+            id="biz-room-pass-form"
+            autoComplete="off"
+            className="business-form-stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleEnterRoom(
+                passwordPromptRoom.code,
+                passwordPromptRoom.title,
+                passwordPromptRoom.joinUrl,
+                true,
+                roomPasswordInput,
+              );
+            }}
+          >
+            <div className="form-group">
+              <label htmlFor="biz-room-pass-input">Senha da sala</label>
+              <input
+                id="biz-room-pass-input"
+                type="password"
+                required
+                autoComplete="off"
+                className="text-input"
+                placeholder="Digite a senha"
+                value={roomPasswordInput}
+                onChange={(e) => setRoomPasswordInput(e.target.value)}
+              />
+            </div>
+          </form>
+        </ModalDialog>
+      )}
+
+      {/* Canonical ModalDialog: Notifications & Invites */}
+      {notifOpen && (
+        <ModalDialog
+          title="Notificações"
+          icon={<Bell size={18} />}
+          className="modal-lg"
+          onClose={() => setNotifOpen(false)}
+          footer={(close) => (
+            <>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    void client.markAllNotificationsRead().then(() => loadWorkspaceData(true));
+                  }}
+                >
+                  <CheckCheck size={15} />
+                  <span>Marcar todas como lidas</span>
+                </button>
+              )}
+              <button type="button" className="btn btn-primary" onClick={close}>
+                Fechar
+              </button>
+            </>
+          )}
+        >
+          <div className="business-notif-list">
+            {pendingInvites.map((inv) => (
+              <div key={inv.id} className="business-notif-item is-unread">
+                <div className="business-notif-item-header">
+                  <strong>Convite para {inv.orgName}</strong>
+                </div>
+                <p>Você foi convidado para participar desta organização com o cargo {inv.role}.</p>
+                <div className="business-notif-actions">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      void client.acceptInvitation(inv.id).then(() => {
+                        showToast(`Convite aceito para ${inv.orgName}`, 3500, 'success');
+                        void loadWorkspaceData(true);
+                      });
+                    }}
+                  >
+                    <Check size={14} />
+                    <span>Aceitar</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      void client.declineInvitation(inv.id).then(() => void loadWorkspaceData(true));
+                    }}
+                  >
+                    Recusar
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {notifications.length === 0 && pendingInvites.length === 0 ? (
+              <div className="saved-rooms-empty">
+                <strong>Tudo em dia</strong>
+                <p>Você não tem novas notificações no momento.</p>
+              </div>
+            ) : (
+              notifications.map((n) => (
+                <div key={n.id} className={`business-notif-item${n.readAt ? '' : ' is-unread'}`}>
+                  <div className="business-notif-item-header">
+                    <strong>{n.title}</strong>
+                    <time>
+                      {new Date(n.createdAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                    </time>
+                  </div>
+                  <p>{n.body}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </ModalDialog>
+      )}
+
+      <ToastContainer />
+    </>
+  );
+};
+
+/* ==========================================================================
+   LIVEKIT ROOM VIEW (Official P2Sharer RoomDock + Floating Chat Sidebar)
+   ========================================================================== */
+
+const BusinessLiveKitRoom: React.FC<{
+  session: ActiveSession;
+  accentColor: string;
+  onLeave: () => void;
+}> = ({ session, accentColor, onLeave }) => {
+  const roomRef = useRef<Room | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  const [connecting, setConnecting] = useState(true);
+  const [micOn, setMicOn] = useState(false);
+  const [camOn, setCamOn] = useState(false);
+  const [screenOn, setScreenOn] = useState(false);
+  const [remoteTracks, setRemoteTracks] = useState<
+    Array<{ key: string; participant: RemoteParticipant; track: RemoteTrack }>
+  >([]);
+  const [remoteParticipants, setRemoteParticipants] = useState<RemoteParticipant[]>([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState('');
+
+  useEffect(() => {
+    const room = new Room({ adaptiveStream: true, dynacast: true });
+    roomRef.current = room;
+    let disposed = false;
+
+    const syncParticipants = () => {
+      if (disposed) return;
+      setRemoteParticipants(Array.from(room.remoteParticipants.values()));
+    };
+
+    const syncTracks = () => {
+      if (disposed) return;
+      const list: Array<{ key: string; participant: RemoteParticipant; track: RemoteTrack }> = [];
+      for (const participant of room.remoteParticipants.values()) {
+        for (const pub of participant.trackPublications.values()) {
+          if (pub.isSubscribed && pub.track && pub.track.kind === Track.Kind.Video) {
+            list.push({ key: `${participant.sid}:${pub.trackSid}`, participant, track: pub.track });
+          }
+        }
+      }
+      setRemoteTracks(list);
+    };
+
+    room.on(RoomEvent.ParticipantConnected, syncParticipants);
+    room.on(RoomEvent.ParticipantDisconnected, () => {
+      syncParticipants();
+      syncTracks();
+    });
+    room.on(RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === Track.Kind.Audio) {
+        const el = track.attach();
+        el.style.display = 'none';
+        document.body.appendChild(el);
+      }
+      syncTracks();
+    });
+    room.on(RoomEvent.TrackUnsubscribed, (track) => {
+      track.detach().forEach((el) => el.remove());
+      syncTracks();
+    });
+    room.on(RoomEvent.DataReceived, (payload, participant) => {
+      try {
+        const parsed = JSON.parse(new TextDecoder().decode(payload)) as { type?: string; text?: string };
+        if (parsed.type === 'chat' && parsed.text) {
+          setChatMessages((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}-${Math.random()}`,
+              sender: participant?.name || participant?.identity || 'Participante',
+              text: parsed.text!,
+              timestamp: Date.now(),
+              self: false,
+            },
+          ]);
+        }
+      } catch {
+        // Ignore non-chat payloads
+      }
+    });
+
+    void room
+      .connect(session.endpointUrl, session.token)
+      .then(() => {
+        if (disposed) return;
+        setConnecting(false);
+        syncParticipants();
+        syncTracks();
+      })
+      .catch((err) => {
+        if (disposed) return;
+        showToast(err instanceof Error ? err.message : 'Falha ao conectar à sala', 4500, 'error');
+        onLeave();
+      });
+
+    return () => {
+      disposed = true;
+      void room.disconnect();
+      roomRef.current = null;
+    };
+  }, [session.endpointUrl, session.token, onLeave]);
 
   const toggleMic = async () => {
-    if (!connectedRoom) return;
-    const next = !micOn;
-    await connectedRoom.localParticipant.setMicrophoneEnabled(next);
-    setMicOn(next);
-    rebuildTracks(connectedRoom, user?.name || guestName || 'Você');
+    const room = roomRef.current;
+    if (!room) return;
+    try {
+      const next = !micOn;
+      await room.localParticipant.setMicrophoneEnabled(next);
+      setMicOn(next);
+    } catch {
+      showToast('Não foi possível acessar o microfone', 3500, 'error');
+    }
   };
 
   const toggleCam = async () => {
-    if (!connectedRoom) return;
-    const next = !camOn;
-    await connectedRoom.localParticipant.setCameraEnabled(next);
-    setCamOn(next);
-    rebuildTracks(connectedRoom, user?.name || guestName || 'Você');
+    const room = roomRef.current;
+    if (!room) return;
+    try {
+      const next = !camOn;
+      await room.localParticipant.setCameraEnabled(next);
+      setCamOn(next);
+      const camPub = room.localParticipant.getTrackPublication(Track.Source.Camera);
+      if (next && camPub?.videoTrack && localVideoRef.current) {
+        camPub.videoTrack.attach(localVideoRef.current);
+      }
+    } catch {
+      showToast('Não foi possível acessar a câmera', 3500, 'error');
+    }
   };
 
   const toggleScreen = async () => {
-    if (!connectedRoom) return;
-    const next = !screenOn;
-    await connectedRoom.localParticipant.setScreenShareEnabled(next);
-    setScreenOn(next);
-    rebuildTracks(connectedRoom, user?.name || guestName || 'Você');
+    const room = roomRef.current;
+    if (!room) return;
+    try {
+      const next = !screenOn;
+      await room.localParticipant.setScreenShareEnabled(next);
+      setScreenOn(next);
+    } catch {
+      // Cancelled by user
+    }
   };
 
   const sendChat = async (e: FormEvent) => {
     e.preventDefault();
+    const room = roomRef.current;
     const text = chatInput.trim();
-    if (!text || !connectedRoom) return;
-    await connectedRoom.localParticipant.publishData(new TextEncoder().encode(JSON.stringify({ text })), {
-      reliable: true,
-    });
-    setChat((prev) => [
+    if (!room || !text) return;
+    const encoded = new TextEncoder().encode(JSON.stringify({ type: 'chat', text }));
+    await room.localParticipant.publishData(encoded, { reliable: true });
+    setChatMessages((prev) => [
       ...prev,
-      {
-        id: `${Date.now()}-self`,
-        sender: user?.name || guestName || 'Você',
-        text,
-        at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      },
+      { id: `${Date.now()}`, sender: session.participantName, text, timestamp: Date.now(), self: true },
     ]);
     setChatInput('');
   };
 
-  const openPortalWeb = () => {
-    const portalUrl = `${config.tenantUrl.replace(/\/$/, '')}/portal`;
-    if (isTauri()) void openUrl(portalUrl);
-    else window.open(portalUrl, '_blank', 'noopener,noreferrer');
-  };
-
-  const baseBg = branding.baseColor ? 'var(--business-base-bg, #090b10)' : 'var(--bg-primary, #090b10)';
-  const surfaceBg = branding.baseColor ? 'var(--business-surface-bg, #0f131c)' : 'var(--bg-secondary, #0f131c)';
-  const cardBg = branding.baseColor ? 'var(--business-card-bg, #141926)' : 'var(--bg-tertiary, #141926)';
-
-  const badgeCount = Math.max(unreadCount, pendingInvites.length);
-  const nowMs = Date.now();
-  const activeMeetings = meetings.filter((m) => m.status === 'scheduled');
+  const remoteWithoutVideo = remoteParticipants.filter((p) => !remoteTracks.some((t) => t.participant.sid === p.sid));
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100vh',
-        background: baseBg,
-        color: '#f1f5f9',
-      }}
-    >
-      {/* Native Frameless Titlebar — 100% Company Whitelabel */}
-      <header
-        data-tauri-drag-region
-        style={{
-          height: 40,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '0 10px 0 14px',
-          background: surfaceBg,
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
-          userSelect: 'none',
-          flexShrink: 0,
-        }}
-      >
-        <div data-tauri-drag-region style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          {branding.logoUrl ? (
-            <img
-              src={branding.logoUrl}
-              alt={branding.brandName}
-              width={20}
-              height={20}
-              style={{ borderRadius: 5, objectFit: 'contain' }}
-              draggable={false}
-            />
-          ) : (
-            <span
-              style={{
-                width: 20,
-                height: 20,
-                borderRadius: 5,
-                background: branding.accentColor,
-                display: 'inline-grid',
-                placeItems: 'center',
-                fontSize: 11,
-                fontWeight: 800,
-                color: '#fff',
-              }}
-            >
-              {branding.brandName.slice(0, 1).toUpperCase()}
-            </span>
-          )}
-          <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '-0.01em' }}>
-            {activeRoomTitle ? `${branding.brandName} — ${activeRoomTitle}` : branding.brandName}
-          </span>
-        </div>
+    <div className="room-layout">
+      <div className="stream-area">
+        {connecting ? (
+          <div className="business-auth-view">
+            <span className="loading-spinner" aria-label="Conectando à sala" />
+          </div>
+        ) : (
+          <div className="business-room-stage">
+            {/* Local tile */}
+            <div className="business-video-tile">
+              {camOn ? (
+                <video ref={localVideoRef} autoPlay playsInline muted />
+              ) : (
+                <ProfileAvatar
+                  peerId="local"
+                  name={session.participantName}
+                  color={accentColor}
+                  className="business-tile-avatar"
+                />
+              )}
+              <span className="business-tile-hud">
+                <span>{session.participantName} (Você)</span>
+                {!micOn && <MicOff size={13} />}
+              </span>
+            </div>
 
-        {nativeWindow && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <button
-              type="button"
-              onClick={() => void nativeWindow.minimize()}
-              className="btn-icon"
-              style={{
-                width: 32,
-                height: 28,
-                background: 'transparent',
-                border: 'none',
-                color: '#cbd5e1',
-                cursor: 'pointer',
-                display: 'grid',
-                placeItems: 'center',
-                borderRadius: 6,
-              }}
-              aria-label="Minimize"
-            >
-              <Minus size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void nativeWindow.toggleMaximize().then(() => nativeWindow.isMaximized().then(setMaximized))
-              }
-              className="btn-icon"
-              style={{
-                width: 32,
-                height: 28,
-                background: 'transparent',
-                border: 'none',
-                color: '#cbd5e1',
-                cursor: 'pointer',
-                display: 'grid',
-                placeItems: 'center',
-                borderRadius: 6,
-              }}
-              aria-label="Maximize"
-            >
-              {maximized ? <Copy size={13} /> : <Square size={12} />}
-            </button>
-            <button
-              type="button"
-              onClick={() => void nativeWindow.close()}
-              className="btn-icon"
-              style={{
-                width: 32,
-                height: 28,
-                background: 'transparent',
-                border: 'none',
-                color: '#cbd5e1',
-                cursor: 'pointer',
-                display: 'grid',
-                placeItems: 'center',
-                borderRadius: 6,
-              }}
-              aria-label="Close"
-            >
-              <X size={14} />
-            </button>
+            {/* Remote video tracks */}
+            {remoteTracks.map(({ key, participant, track }) => (
+              <RemoteVideoTile key={key} participant={participant} track={track} />
+            ))}
+
+            {/* Remote audio-only participants */}
+            {remoteWithoutVideo.map((p) => (
+              <div key={p.sid} className="business-video-tile">
+                <ProfileAvatar
+                  peerId={p.sid}
+                  name={p.name || p.identity}
+                  color={colorForIdentity(p.identity || p.sid)}
+                  className="business-tile-avatar"
+                />
+                <span className="business-tile-hud">
+                  <span>{p.name || p.identity}</span>
+                </span>
+              </div>
+            ))}
           </div>
         )}
-      </header>
 
-      {/* BODY */}
-      {authChecking ? (
-        <main style={{ flex: 1, display: 'grid', placeItems: 'center', color: '#94a3b8', fontSize: 14 }}>
-          Conectando ao ambiente {branding.brandName}...
-        </main>
-      ) : connectedRoom ? (
-        /* LIVE ROOM VIEW (100% LiveKit Server-Relayed) */
-        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr 300px', minHeight: 0 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0, padding: 14, gap: 12 }}>
-            {audioTracks.map((a) => (
-              <TrackAudio key={a.id} track={a.track} />
-            ))}
-            <div
-              style={{
-                flex: 1,
-                minHeight: 0,
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-                gap: 12,
-                overflow: 'auto',
-              }}
-            >
-              {videoTiles.length === 0 ? (
-                <div
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    background: cardBg,
-                    borderRadius: 14,
-                    color: '#94a3b8',
-                    fontSize: 14,
-                  }}
+        {/* Official P2Sharer RoomDock */}
+        <div className="room-dock-shell is-sending">
+          <div className="room-dock" role="toolbar" aria-label="Controles da sala">
+            <div className="room-dock-section">
+              <Tooltip content={micOn ? 'Silenciar microfone' : 'Ativar microfone'}>
+                <button
+                  type="button"
+                  className={`room-dock-btn${micOn ? ' is-active' : ' is-muted'}`}
+                  aria-label={micOn ? 'Silenciar microfone' : 'Ativar microfone'}
+                  onClick={() => void toggleMic()}
                 >
-                  Conectado em {activeRoomTitle}. Ative microfone, câmera ou compartilhamento de tela abaixo.
-                </div>
-              ) : (
-                videoTiles.map((tile) => (
-                  <div
-                    key={tile.id}
-                    style={{
-                      position: 'relative',
-                      background: '#0d1018',
-                      borderRadius: 12,
-                      overflow: 'hidden',
-                      minHeight: 220,
-                    }}
-                  >
-                    <TrackVideo track={tile.track} muted={tile.isLocal} />
-                    <span
-                      style={{
-                        position: 'absolute',
-                        left: 10,
-                        bottom: 10,
-                        background: 'rgba(0,0,0,0.65)',
-                        padding: '4px 9px',
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    >
-                      {tile.name} {tile.isScreen ? '(Tela)' : ''}
-                    </span>
-                  </div>
-                ))
-              )}
+                  {micOn ? <Mic size={18} /> : <MicOff size={18} />}
+                </button>
+              </Tooltip>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 10,
-                padding: '10px 14px',
-                background: cardBg,
-                borderRadius: 12,
-              }}
+            <div className="room-dock-section">
+              <Tooltip content={camOn ? 'Desligar câmera' : 'Ligar câmera'}>
+                <button
+                  type="button"
+                  className={`room-dock-btn${camOn ? ' is-active' : ''}`}
+                  aria-label={camOn ? 'Desligar câmera' : 'Ligar câmera'}
+                  onClick={() => void toggleCam()}
+                >
+                  {camOn ? <Video size={18} /> : <VideoOff size={18} />}
+                </button>
+              </Tooltip>
+              <Tooltip content={screenOn ? 'Parar compartilhamento' : 'Compartilhar tela'}>
+                <button
+                  type="button"
+                  className={`room-dock-btn${screenOn ? ' is-active' : ''}`}
+                  aria-label={screenOn ? 'Parar compartilhamento' : 'Compartilhar tela'}
+                  onClick={() => void toggleScreen()}
+                >
+                  <MonitorUp size={18} />
+                </button>
+              </Tooltip>
+            </div>
+
+            <div className="room-dock-section">
+              <Tooltip content="Sair da sala">
+                <button type="button" className="room-dock-btn is-leave" aria-label="Sair da sala" onClick={onLeave}>
+                  <PhoneOff size={18} />
+                </button>
+              </Tooltip>
+            </div>
+          </div>
+        </div>
+
+        {/* Official P2Sharer Floating Chat FAB */}
+        <div className="room-chat-fab-wrap">
+          <Tooltip content={chatOpen ? 'Fechar chat' : 'Abrir chat'}>
+            <button
+              type="button"
+              className="room-chat-fab"
+              aria-label={chatOpen ? 'Fechar chat' : 'Abrir chat'}
+              onClick={() => setChatOpen((v) => !v)}
             >
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void toggleMic()}
-                style={{
-                  background: micOn ? branding.accentColor : 'rgba(255,255,255,0.08)',
-                  color: '#fff',
-                  border: 'none',
-                }}
+              <MessageSquare size={20} />
+            </button>
+          </Tooltip>
+        </div>
+
+        {/* Official P2Sharer Floating Chat Sidebar */}
+        <aside className={`room-sidebar is-floating${chatOpen ? '' : ' collapsed'}`} aria-label="Chat da sala">
+          <div className="floating-chat-header">
+            <span className="floating-chat-title-btn active">Chat</span>
+            <div className="floating-chat-actions">
+              <TooltipButton
+                tooltip="Fechar chat"
+                aria-label="Fechar chat"
+                className="btn-icon-header"
+                onClick={() => setChatOpen(false)}
               >
-                {micOn ? <Mic size={16} /> : <MicOff size={16} />} {micOn ? 'Mic ativo' : 'Mic mudo'}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void toggleCam()}
-                style={{
-                  background: camOn ? branding.accentColor : 'rgba(255,255,255,0.08)',
-                  color: '#fff',
-                  border: 'none',
-                }}
-              >
-                {camOn ? <Video size={16} /> : <VideoOff size={16} />} Câmera
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void toggleScreen()}
-                style={{
-                  background: screenOn ? branding.accentColor : 'rgba(255,255,255,0.08)',
-                  color: '#fff',
-                  border: 'none',
-                }}
-              >
-                <MonitorUp size={16} /> Tela
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  connectedRoom.disconnect();
-                  setConnectedRoom(null);
-                  setActiveRoomTitle('');
-                  setChat([]);
-                }}
-                style={{ background: '#dc2626', color: '#fff', border: 'none', marginLeft: 'auto' }}
-              >
-                <PhoneOff size={16} /> Sair da Sala
-              </button>
+                <X size={16} />
+              </TooltipButton>
             </div>
           </div>
 
-          <aside
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              background: surfaceBg,
-              borderLeft: '1px solid rgba(255,255,255,0.06)',
-              minHeight: 0,
-            }}
-          >
-            <div style={{ padding: '12px 14px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-              <strong style={{ fontSize: 13 }}>Chat da Sala</strong>
-              {enabledApps.length > 0 && (
-                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
-                  Apps liberados: {enabledApps.join(', ')}
-                </div>
-              )}
-            </div>
-            <div style={{ flex: 1, overflow: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {chat.map((msg) => (
-                <div key={msg.id} style={{ background: cardBg, padding: '8px 10px', borderRadius: 9, fontSize: 13 }}>
-                  <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 2 }}>
-                    <strong style={{ color: '#e2e8f0' }}>{msg.sender}</strong> · {msg.at}
-                  </div>
-                  <div>{msg.text}</div>
-                </div>
-              ))}
-            </div>
-            <form
-              onSubmit={sendChat}
-              autoComplete="off"
-              style={{ display: 'flex', gap: 6, padding: 10, borderTop: '1px solid rgba(255,255,255,0.06)' }}
-            >
-              <input
-                className="text-input"
-                autoComplete="off"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Enviar mensagem..."
-                style={{ flex: 1 }}
-              />
-              <button
-                type="submit"
-                className="btn"
-                style={{ background: branding.accentColor, color: '#fff', border: 'none', padding: '0 12px' }}
-                aria-label="Send"
-              >
-                <Send size={15} />
-              </button>
-            </form>
-          </aside>
-        </div>
-      ) : !user ? (
-        /* EMPLOYEE LOGIN SCREEN (P2Sharer-inspired native card) */
-        <main style={{ flex: 1, display: 'grid', placeItems: 'center', padding: 24, overflow: 'auto' }}>
-          <div
-            style={{
-              width: '100%',
-              maxWidth: 430,
-              background: cardBg,
-              borderRadius: 18,
-              padding: 30,
-              boxShadow: '0 22px 54px rgba(0,0,0,0.45)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 18,
-            }}
-          >
-            <div
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 10 }}
-            >
-              {branding.logoUrl ? (
-                <img
-                  src={branding.logoUrl}
-                  alt={branding.brandName}
-                  width={54}
-                  height={54}
-                  style={{ borderRadius: 14, objectFit: 'contain', background: 'rgba(255,255,255,0.05)', padding: 6 }}
-                  draggable={false}
-                />
-              ) : (
-                <div
-                  style={{
-                    width: 54,
-                    height: 54,
-                    borderRadius: 14,
-                    background: branding.accentColor,
-                    display: 'grid',
-                    placeItems: 'center',
-                    fontSize: 22,
-                    fontWeight: 800,
-                    color: '#fff',
-                  }}
-                >
-                  {branding.brandName.slice(0, 1).toUpperCase()}
-                </div>
-              )}
-              <div>
-                <h1 style={{ margin: 0, fontSize: 22 }}>{branding.brandName}</h1>
-                <p style={{ margin: '4px 0 0', fontSize: 13, color: '#94a3b8' }}>
-                  {branding.welcomeMessage || 'Entre com sua conta corporativa para ver salas e reuniões ao vivo'}
-                </p>
+          <div className="business-chat-messages">
+            {chatMessages.length === 0 ? (
+              <div className="saved-rooms-empty">
+                <p>Nenhuma mensagem ainda.</p>
               </div>
-            </div>
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: 6,
-                background: 'rgba(255,255,255,0.04)',
-                padding: 4,
-                borderRadius: 10,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginMode('employee');
-                  setError(null);
-                }}
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: loginMode === 'employee' ? branding.accentColor : 'transparent',
-                  color: loginMode === 'employee' ? '#fff' : '#94a3b8',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                }}
-              >
-                Conta da Equipe
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginMode('guest');
-                  setError(null);
-                }}
-                style={{
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  border: 'none',
-                  background: loginMode === 'guest' ? branding.accentColor : 'transparent',
-                  color: loginMode === 'guest' ? '#fff' : '#94a3b8',
-                  fontWeight: 600,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                }}
-              >
-                Entrar com Código
-              </button>
-            </div>
-
-            {error && (
-              <div
-                style={{
-                  background: 'rgba(239,68,68,0.14)',
-                  color: '#fca5a5',
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  fontSize: 13,
-                }}
-              >
-                {error}
-              </div>
-            )}
-
-            {loginMode === 'employee' ? (
-              <form
-                onSubmit={handleEmployeeLogin}
-                autoComplete="off"
-                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-              >
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                  <span style={{ color: '#cbd5e1' }}>E-mail corporativo</span>
-                  <input
-                    type="email"
-                    className="text-input"
-                    autoComplete="off"
-                    required
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="voce@empresa.com"
-                  />
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                  <span style={{ color: '#cbd5e1' }}>Senha</span>
-                  <input
-                    type="password"
-                    className="text-input"
-                    autoComplete="off"
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="••••••••"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="btn"
-                  disabled={authBusy}
-                  style={{
-                    marginTop: 6,
-                    background: branding.accentColor,
-                    color: '#fff',
-                    border: 'none',
-                    justifyContent: 'center',
-                    padding: '11px 16px',
-                    fontWeight: 700,
-                  }}
-                >
-                  <LogIn size={16} />
-                  {authBusy ? 'Entrando...' : 'Entrar no Ambiente'}
-                </button>
-              </form>
             ) : (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void joinByCode(quickCode, guestName, roomPassword);
-                }}
-                autoComplete="off"
-                style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-              >
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                  <span style={{ color: '#cbd5e1' }}>Seu nome</span>
-                  <input
-                    className="text-input"
-                    autoComplete="off"
-                    required
-                    value={guestName}
-                    onChange={(e) => setGuestName(e.target.value)}
-                    placeholder="Ex.: Maria Silva"
-                  />
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                  <span style={{ color: '#cbd5e1' }}>Código ou link da sala</span>
-                  <input
-                    className="text-input"
-                    autoComplete="off"
-                    required
-                    value={quickCode}
-                    onChange={(e) => setQuickCode(e.target.value)}
-                    placeholder="Ex.: reuniao-semanal"
-                  />
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-                  <span style={{ color: '#cbd5e1' }}>Senha da sala (opcional)</span>
-                  <input
-                    type="password"
-                    className="text-input"
-                    autoComplete="off"
-                    value={roomPassword}
-                    onChange={(e) => setRoomPassword(e.target.value)}
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className="btn"
-                  disabled={connectingRoom}
-                  style={{
-                    marginTop: 6,
-                    background: branding.accentColor,
-                    color: '#fff',
-                    border: 'none',
-                    justifyContent: 'center',
-                    padding: '11px 16px',
-                    fontWeight: 700,
-                  }}
-                >
-                  <Video size={16} />
-                  {connectingRoom ? 'Conectando...' : 'Entrar na Sala'}
-                </button>
-              </form>
-            )}
-          </div>
-        </main>
-      ) : (
-        /* LOGGED-IN CORPORATE WORKSPACE HOME (Real-Time Rooms, Meetings & Notifications) */
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          {/* Top Workspace Action Bar */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              padding: '12px 20px',
-              background: surfaceBg,
-              borderBottom: '1px solid rgba(255,255,255,0.06)',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 700 }}>Olá, {user.name}</div>
-                <div style={{ fontSize: 12, color: '#94a3b8', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <span
-                    style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: 99,
-                      background: realtimeStatus === 'connected' ? '#10b981' : '#f59e0b',
-                    }}
-                  />
-                  {realtimeStatus === 'connected' ? 'Tempo real ativo' : 'Reconectando...'}
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, position: 'relative' }}>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setScheduleOpen(true)}
-                style={{
-                  background: branding.accentColor,
-                  color: '#fff',
-                  border: 'none',
-                  padding: '8px 13px',
-                  fontSize: 13,
-                }}
-              >
-                <Plus size={15} /> Agendar Reunião
-              </button>
-
-              <button
-                type="button"
-                className="btn"
-                onClick={openPortalWeb}
-                style={{
-                  background: 'rgba(255,255,255,0.06)',
-                  color: '#e2e8f0',
-                  border: 'none',
-                  padding: '8px 12px',
-                  fontSize: 13,
-                }}
-              >
-                <ExternalLink size={14} /> Portal Web
-              </button>
-
-              {/* Notifications Bell */}
-              <button
-                type="button"
-                onClick={() => setNotifOpen((v) => !v)}
-                style={{
-                  position: 'relative',
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  background: 'rgba(255,255,255,0.06)',
-                  border: 'none',
-                  color: '#e2e8f0',
-                  cursor: 'pointer',
-                  display: 'grid',
-                  placeItems: 'center',
-                }}
-                aria-label="Notificações"
-              >
-                <Bell size={16} />
-                {badgeCount > 0 && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: -3,
-                      right: -3,
-                      minWidth: 17,
-                      height: 17,
-                      borderRadius: 99,
-                      background: '#ef4444',
-                      color: '#fff',
-                      fontSize: 10,
-                      fontWeight: 700,
-                      display: 'grid',
-                      placeItems: 'center',
-                      padding: '0 4px',
-                    }}
-                  >
-                    {badgeCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  background: 'rgba(255,255,255,0.06)',
-                  border: 'none',
-                  color: '#94a3b8',
-                  cursor: 'pointer',
-                  display: 'grid',
-                  placeItems: 'center',
-                }}
-                aria-label="Sair"
-              >
-                <LogOut size={15} />
-              </button>
-
-              {notifOpen && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 44,
-                    right: 0,
-                    width: 320,
-                    maxHeight: 380,
-                    overflow: 'auto',
-                    background: cardBg,
-                    borderRadius: 14,
-                    boxShadow: '0 18px 46px rgba(0,0,0,0.55)',
-                    padding: 12,
-                    zIndex: 50,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: 13 }}>Notificações</strong>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => void client.markAllNotificationsRead().then(loadWorkspaceData)}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          color: branding.accentColor,
-                          fontSize: 11,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                        }}
-                      >
-                        <CheckCheck size={13} /> Marcar lidas
-                      </button>
-                    )}
+              chatMessages.map((msg) => (
+                <div key={msg.id} className={`business-chat-row${msg.self ? ' is-self' : ''}`}>
+                  <div className="business-chat-row-meta">
+                    <strong>{msg.sender}</strong>
+                    <time>
+                      {new Date(msg.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                    </time>
                   </div>
-                  {pendingInvites.map((inv) => (
-                    <div
-                      key={inv.id}
-                      style={{ background: 'rgba(255,255,255,0.04)', padding: 10, borderRadius: 10, fontSize: 12 }}
-                    >
-                      <div style={{ fontWeight: 600, marginBottom: 6 }}>
-                        Convite para {inv.orgName} ({inv.role})
-                      </div>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => void client.acceptInvitation(inv.id).then(loadWorkspaceData)}
-                          style={{
-                            padding: '5px 10px',
-                            borderRadius: 7,
-                            border: 'none',
-                            background: branding.accentColor,
-                            color: '#fff',
-                            fontSize: 11,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                          }}
-                        >
-                          <Check size={12} /> Aceitar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void client.declineInvitation(inv.id).then(loadWorkspaceData)}
-                          style={{
-                            padding: '5px 10px',
-                            borderRadius: 7,
-                            border: 'none',
-                            background: 'rgba(255,255,255,0.08)',
-                            color: '#cbd5e1',
-                            fontSize: 11,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Recusar
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {notifications.length === 0 && pendingInvites.length === 0 ? (
-                    <div style={{ fontSize: 12, color: '#94a3b8', padding: '14px 4px', textAlign: 'center' }}>
-                      Nenhuma notificação no momento.
-                    </div>
-                  ) : (
-                    notifications.slice(0, 8).map((n) => (
-                      <div
-                        key={n.id}
-                        style={{
-                          background: n.readAt ? 'transparent' : 'rgba(91,108,249,0.1)',
-                          padding: '8px 10px',
-                          borderRadius: 9,
-                          fontSize: 12,
-                        }}
-                      >
-                        <div style={{ fontWeight: 600 }}>{n.title}</div>
-                        <div style={{ color: '#94a3b8', marginTop: 2 }}>{n.body}</div>
-                      </div>
-                    ))
-                  )}
+                  <p>{msg.text}</p>
                 </div>
-              )}
-            </div>
+              ))
+            )}
           </div>
 
-          {/* Scrollable Main Dashboard */}
-          <main style={{ flex: 1, overflow: 'auto', padding: 22, display: 'flex', flexDirection: 'column', gap: 22 }}>
-            {error && (
-              <div
-                style={{
-                  background: 'rgba(239,68,68,0.14)',
-                  color: '#fca5a5',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  fontSize: 13,
-                }}
-              >
-                {error}
-              </div>
-            )}
-
-            {/* Quick Join Bar */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void joinByCode(quickCode, user.name);
-              }}
+          <form className="business-chat-composer" onSubmit={sendChat} autoComplete="off">
+            <input
+              type="text"
               autoComplete="off"
-              style={{
-                display: 'flex',
-                gap: 10,
-                background: cardBg,
-                padding: 12,
-                borderRadius: 14,
-                alignItems: 'center',
-              }}
-            >
-              <input
-                className="text-input"
-                autoComplete="off"
-                value={quickCode}
-                onChange={(e) => setQuickCode(e.target.value)}
-                placeholder="Entrar rápido com código ou link de sala..."
-                style={{ flex: 1 }}
-              />
-              <button
-                type="submit"
-                className="btn"
-                disabled={connectingRoom || !quickCode.trim()}
-                style={{ background: branding.accentColor, color: '#fff', border: 'none', padding: '9px 16px' }}
-              >
-                <Video size={15} /> {connectingRoom ? 'Entrando...' : 'Entrar'}
-              </button>
-            </form>
+              className="text-input text-input-sm"
+              placeholder="Escreva uma mensagem..."
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary btn-sm" aria-label="Enviar mensagem">
+              <Send size={14} />
+            </button>
+          </form>
+        </aside>
+      </div>
+    </div>
+  );
+};
 
-            {/* Persistent Rooms (Real-time Live Presence) */}
-            <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <h2 style={{ margin: 0, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <Radio size={16} style={{ color: '#10b981' }} /> Salas da Empresa ({rooms.length})
-                </h2>
-              </div>
-              {rooms.length === 0 ? (
-                <div style={{ background: cardBg, borderRadius: 14, padding: 22, color: '#94a3b8', fontSize: 13 }}>
-                  Nenhuma sala criada ainda. Crie salas persistentes pelo Portal Web ou agende uma reunião acima.
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
-                  {rooms.map((r) => {
-                    const activePeople = presence[r.id] ?? [];
-                    const isLive = activePeople.length > 0;
-                    return (
-                      <article
-                        key={r.id}
-                        style={{
-                          background: cardBg,
-                          borderRadius: 14,
-                          padding: 16,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 10,
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                          <strong style={{ fontSize: 15 }}>{r.title}</strong>
-                          {isLive ? (
-                            <span
-                              style={{
-                                fontSize: 11,
-                                fontWeight: 700,
-                                color: '#34d399',
-                                background: 'rgba(16,185,129,0.14)',
-                                padding: '3px 8px',
-                                borderRadius: 99,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                              }}
-                            >
-                              <Users size={11} /> {activePeople.length} ao vivo
-                            </span>
-                          ) : (
-                            <span style={{ fontSize: 11, color: '#64748b' }}>Livre</span>
-                          )}
-                        </div>
+const RemoteVideoTile: React.FC<{ participant: RemoteParticipant; track: RemoteTrack }> = ({ participant, track }) => {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    track.attach(el);
+    return () => {
+      track.detach(el);
+    };
+  }, [track]);
 
-                        {isLive && (
-                          <div style={{ fontSize: 12, color: '#cbd5e1' }}>
-                            Na sala: {activePeople.map((p) => p.name).join(', ')}
-                          </div>
-                        )}
-
-                        <div style={{ display: 'flex', gap: 6, fontSize: 11, color: '#94a3b8' }}>
-                          {r.hasPassword && (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              <Lock size={11} /> Senha
-                            </span>
-                          )}
-                          <span>{r.type === 'persistent' ? 'Sala Persistente' : 'Temporária'}</span>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={connectingRoom}
-                          onClick={() => void joinByCode(r.slug, user.name)}
-                          style={{
-                            marginTop: 'auto',
-                            background: isLive ? '#10b981' : branding.accentColor,
-                            color: '#fff',
-                            border: 'none',
-                            justifyContent: 'center',
-                            padding: '8px 12px',
-                            fontSize: 13,
-                            fontWeight: 600,
-                          }}
-                        >
-                          <Video size={14} /> {isLive ? 'Entrar Agora' : 'Abrir Sala'}
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* Scheduled & In-Progress Meetings */}
-            <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <h2 style={{ margin: 0, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <CalendarClock size={16} style={{ color: branding.accentColor }} /> Reuniões Agendadas (
-                {activeMeetings.length})
-              </h2>
-              {activeMeetings.length === 0 ? (
-                <div style={{ background: cardBg, borderRadius: 14, padding: 22, color: '#94a3b8', fontSize: 13 }}>
-                  Nenhuma reunião agendada no momento.
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 14 }}>
-                  {activeMeetings.map((m) => {
-                    const sMs = new Date(m.startsAt).getTime();
-                    const eMs = new Date(m.endsAt).getTime();
-                    const ongoing = nowMs >= sMs && nowMs <= eMs;
-                    return (
-                      <article
-                        key={m.id}
-                        style={{
-                          background: cardBg,
-                          borderRadius: 14,
-                          padding: 16,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 8,
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                          <strong style={{ fontSize: 15 }}>{m.title}</strong>
-                          {ongoing && (
-                            <span
-                              style={{
-                                fontSize: 11,
-                                fontWeight: 700,
-                                color: '#34d399',
-                                background: 'rgba(16,185,129,0.14)',
-                                padding: '3px 8px',
-                                borderRadius: 99,
-                              }}
-                            >
-                              Em andamento
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: 12, color: '#94a3b8' }}>
-                          {new Date(m.startsAt).toLocaleString()} —{' '}
-                          {new Date(m.endsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={connectingRoom}
-                          onClick={() => void joinByCode(m.joinCode, user.name)}
-                          style={{
-                            marginTop: 'auto',
-                            background: ongoing ? '#10b981' : 'rgba(255,255,255,0.08)',
-                            color: '#fff',
-                            border: 'none',
-                            justifyContent: 'center',
-                            padding: '8px 12px',
-                            fontSize: 13,
-                          }}
-                        >
-                          <Video size={14} /> Entrar na Reunião
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </main>
-
-          {/* Schedule Meeting Inline Modal */}
-          {scheduleOpen && (
-            <div
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(0,0,0,0.6)',
-                display: 'grid',
-                placeItems: 'center',
-                zIndex: 100,
-                padding: 18,
-              }}
-              onClick={() => setScheduleOpen(false)}
-            >
-              <div
-                style={{
-                  width: '100%',
-                  maxWidth: 420,
-                  background: cardBg,
-                  borderRadius: 16,
-                  padding: 24,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 14,
-                }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ fontSize: 16 }}>Agendar Reunião</strong>
-                  <button
-                    type="button"
-                    onClick={() => setScheduleOpen(false)}
-                    style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-                <form
-                  onSubmit={handleScheduleMeeting}
-                  autoComplete="off"
-                  style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-                >
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13 }}>
-                    <span>Título</span>
-                    <input
-                      className="text-input"
-                      required
-                      value={mTitle}
-                      onChange={(e) => setMTitle(e.target.value)}
-                      placeholder="Ex.: Alinhamento Semanal"
-                    />
-                  </label>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13 }}>
-                    <span>Início</span>
-                    <input
-                      type="datetime-local"
-                      className="text-input"
-                      required
-                      value={mStart}
-                      onChange={(e) => setMStart(e.target.value)}
-                    />
-                  </label>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13 }}>
-                    <span>Término</span>
-                    <input
-                      type="datetime-local"
-                      className="text-input"
-                      required
-                      value={mEnd}
-                      onChange={(e) => setMEnd(e.target.value)}
-                    />
-                  </label>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 13 }}>
-                    <span>E-mails convidados (opcional, separados por vírgula)</span>
-                    <input
-                      className="text-input"
-                      value={mAttendees}
-                      onChange={(e) => setMAttendees(e.target.value)}
-                      placeholder="cliente@empresa.com"
-                    />
-                  </label>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => setScheduleOpen(false)}
-                      style={{ background: 'rgba(255,255,255,0.06)', color: '#e2e8f0', border: 'none' }}
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="submit"
-                      className="btn"
-                      disabled={mSaving}
-                      style={{ background: branding.accentColor, color: '#fff', border: 'none' }}
-                    >
-                      {mSaving ? 'Agendando...' : 'Agendar'}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+  return (
+    <div className="business-video-tile">
+      <video ref={ref} autoPlay playsInline />
+      <span className="business-tile-hud">
+        <span>{participant.name || participant.identity}</span>
+      </span>
     </div>
   );
 };
