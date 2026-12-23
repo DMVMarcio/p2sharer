@@ -9,6 +9,7 @@ import {
   type BusinessDisconnectCause,
   type BusinessParticipant,
 } from '../../../services/business_media_transport';
+import type { BusinessDesktopClient } from '../../../services/business_workspace';
 import { startBusinessNativeCapture } from './business_native_capture';
 
 type AppEventListener = (event: unknown, sender: string) => void;
@@ -19,11 +20,17 @@ interface BusinessRoomGrant {
   endpointUrl: string;
   token: string;
   maxVideoBitrateKbps?: number;
+  chat?: {
+    client: BusinessDesktopClient;
+    roomId: string;
+    chatToken?: string;
+    identity?: string;
+  };
 }
 
 /** Owns the media connection for as long as the room is on screen. */
 export function useBusinessRoom(
-  { endpointUrl, token, maxVideoBitrateKbps }: BusinessRoomGrant,
+  { endpointUrl, token, maxVideoBitrateKbps, chat }: BusinessRoomGrant,
   onExit: (cause: BusinessDisconnectCause) => void,
 ) {
   const [connected, setConnected] = useState(false);
@@ -40,6 +47,8 @@ export function useBusinessRoom(
   // Kept out of the effect: a new callback identity must never restart the call.
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
+  const chatRef = useRef(chat);
+  chatRef.current = chat;
 
   useEffect(() => {
     let disposed = false;
@@ -51,7 +60,11 @@ export function useBusinessRoom(
     const transport = new BusinessMediaTransport(
       {
         onParticipantsChanged: whileActive(setParticipants),
-        onChatMessage: whileActive((message) => setMessages((previous) => [...previous, message])),
+        onChatMessage: whileActive((message) =>
+          setMessages((previous) =>
+            previous.some((existing) => existing.id === message.id) ? previous : [...previous, message],
+          ),
+        ),
         onAppEvent: whileActive((event, sender) => appListenerRef.current?.(event, sender)),
         onCaptureChanged: whileActive(setCapture),
         onReconnecting: whileActive(setReconnecting),
@@ -65,7 +78,31 @@ export function useBusinessRoom(
     transportRef.current = transport;
     transport
       .connect(endpointUrl, token)
-      .then(whileActive(() => setConnected(true)))
+      .then(
+        whileActive(() => {
+          setConnected(true);
+          const chatCtx = chatRef.current;
+          if (chatCtx?.chatToken) {
+            void chatCtx.client
+              .listRoomMessages(chatCtx.roomId, chatCtx.chatToken)
+              .then(({ messages: history }) => {
+                if (disposed) return;
+                const mapped: BusinessChatMessage[] = history.map((m) => ({
+                  id: m.id,
+                  senderName: m.senderName,
+                  isLocal: Boolean(chatCtx.identity && m.senderIdentity === chatCtx.identity),
+                  text: m.body,
+                  sentAt: Date.parse(m.createdAt) || Date.now(),
+                }));
+                setMessages((prev) => {
+                  const seen = new Set(mapped.map((m) => m.id));
+                  return [...mapped, ...prev.filter((m) => !seen.has(m.id))];
+                });
+              })
+              .catch(() => {});
+          }
+        }),
+      )
       .catch(
         whileActive(() => {
           disposed = true;
@@ -138,7 +175,11 @@ export function useBusinessRoom(
 
   const sendChat = useCallback(async (text: string) => {
     try {
-      await transportRef.current?.sendChat(text);
+      const id = await transportRef.current?.sendChat(text);
+      const chatCtx = chatRef.current;
+      if (chatCtx?.chatToken) {
+        void chatCtx.client.postRoomMessage(chatCtx.roomId, chatCtx.chatToken, { id, body: text }).catch(() => {});
+      }
       return true;
     } catch {
       showToast(t('business.room.actionFailed'), 3500, 'error');

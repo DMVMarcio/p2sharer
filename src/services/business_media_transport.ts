@@ -363,7 +363,7 @@ export class BusinessMediaTransport {
     }
   }
 
-  async sendChat(text: string): Promise<void> {
+  async sendChat(text: string): Promise<string> {
     const message = { type: 'chat', id: crypto.randomUUID(), text, sentAt: new Date().toISOString() };
     const local = this.room.localParticipant;
     await local.publishData(this.encoder.encode(JSON.stringify(message)), { reliable: true });
@@ -374,6 +374,7 @@ export class BusinessMediaTransport {
       text,
       sentAt: Date.parse(message.sentAt),
     });
+    return message.id;
   }
 
   sendAppEvent(event: unknown, target?: string): Promise<void> {

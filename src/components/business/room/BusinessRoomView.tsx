@@ -48,7 +48,16 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
 
   const canModerate = joined.canModerate === true;
   const room = useBusinessRoom(
-    { ...joined.session, maxVideoBitrateKbps: joined.qualityPolicy?.maxVideoBitrateKbps },
+    {
+      ...joined.session,
+      maxVideoBitrateKbps: joined.qualityPolicy?.maxVideoBitrateKbps,
+      chat: {
+        client,
+        roomId: joined.room.id,
+        chatToken: joined.chatToken,
+        identity: joined.participantIdentity,
+      },
+    },
     onExit,
   );
   const host = useBusinessRoomHost({

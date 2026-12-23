@@ -90,9 +90,19 @@ export interface BusinessRoomJoinInput {
   admissionToken?: string;
 }
 
+export interface BusinessRoomMessageRecord {
+  id: string;
+  senderIdentity: string;
+  senderName: string;
+  body: string;
+  createdAt: string;
+}
+
 export interface BusinessRoomJoinResult {
   /** Null while the guest is in the waiting room. */
   session: { endpointUrl: string; token: string } | null;
+  chatToken?: string;
+  participantIdentity?: string;
   admission: { status: 'waiting' | 'admitted'; token: string } | null;
   room: { id: string; slug: string; title: string; enabledApps?: string[] };
   organization: { id: string };
@@ -407,6 +417,24 @@ export class BusinessDesktopClient {
     return this.request<BusinessRoomJoinResult>(
       `/api/v1/join/${encodeURIComponent(orgSlug)}/${encodeURIComponent(code)}/session`,
       { method: 'POST', body: JSON.stringify({ ...input, password: input.password || undefined }) },
+    );
+  }
+
+  listRoomMessages(roomId: string, chatToken: string) {
+    return this.request<{ messages: BusinessRoomMessageRecord[] }>(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/messages`,
+      { headers: { 'X-Room-Chat-Token': chatToken } },
+    );
+  }
+
+  postRoomMessage(roomId: string, chatToken: string, input: { id?: string; body: string }) {
+    return this.request<{ message: BusinessRoomMessageRecord | null }>(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/messages`,
+      {
+        method: 'POST',
+        headers: { 'X-Room-Chat-Token': chatToken },
+        body: JSON.stringify(input),
+      },
     );
   }
 
