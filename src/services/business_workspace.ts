@@ -67,6 +67,50 @@ export interface BusinessPendingInvite {
   role: string;
 }
 
+/** Error answered by the workspace API; `code` is stable while the message is not translated. */
+export class BusinessApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface BusinessRoomPublicInfo {
+  room: { title: string; requiresPassword: boolean; recorded: boolean; transcribed: boolean };
+}
+
+export interface BusinessRoomJoinInput {
+  participantName: string;
+  password?: string;
+  admissionToken?: string;
+}
+
+export interface BusinessRoomJoinResult {
+  /** Null while the guest is in the waiting room. */
+  session: { endpointUrl: string; token: string } | null;
+  admission: { status: 'waiting' | 'admitted'; token: string } | null;
+  room: { id: string; slug: string; title: string; enabledApps?: string[] };
+  organization: { id: string };
+  canModerate?: boolean;
+  /** What the workspace allows a host to start. */
+  capture?: { recording: boolean; transcription: boolean };
+  qualityPolicy?: { maxVideoBitrateKbps: number };
+}
+
+export interface BusinessRoomAdmission {
+  id: string;
+  displayName: string;
+}
+
+export type BusinessRoomModeration =
+  { action: 'mute'; identity: string } | { action: 'remove'; identity: string } | { action: 'end' };
+
+export type BusinessCaptureKind = 'recording' | 'transcription';
+
 export type LivePresenceMap = Record<string, Array<{ identity: string; name: string }>>;
 
 const TOKEN_STORAGE_KEY = 'p2sb_desktop_session_token';
@@ -199,6 +243,11 @@ export async function applyNativeBusinessBrand(branding: ResolvedBusinessBrandin
   }
 }
 
+/** Room link on the workspace's own website, for when the API did not send one. */
+export function businessRoomUrl(config: BusinessWorkspaceConfig, code: string): string {
+  return `${config.tenantUrl.replace(/\/$/, '')}/r/${encodeURIComponent(code)}`;
+}
+
 export class BusinessDesktopClient {
   private readonly baseUrl: string;
   private orgId?: string;
@@ -227,10 +276,11 @@ export class BusinessDesktopClient {
     const raw = (await res.json().catch(() => ({}))) as {
       data?: T;
       message?: string;
+      code?: string;
       error?: { message?: string };
     } & T;
     if (!res.ok) {
-      throw new Error(raw.error?.message || raw.message || `HTTP ${res.status}`);
+      throw new BusinessApiError(raw.error?.message || raw.message || `HTTP ${res.status}`, res.status, raw.code);
     }
     return (raw.data !== undefined ? raw.data : raw) as T;
   }
@@ -326,13 +376,46 @@ export class BusinessDesktopClient {
     return this.request<{ declined: boolean }>(`/api/v1/invitations/${id}/decline`, { method: 'POST' });
   }
 
-  joinRoomSession(orgSlug: string, code: string, participantName: string, password?: string) {
-    return this.request<{
-      session: { endpointUrl: string; token: string; roomName: string };
-      room: { id: string; slug: string; title: string; enabledApps?: string[] };
-    }>(`/api/v1/join/${encodeURIComponent(orgSlug)}/${encodeURIComponent(code)}/session`, {
+  getPublicRoomInfo(orgSlug: string, code: string) {
+    return this.request<BusinessRoomPublicInfo>(
+      `/api/v1/join/${encodeURIComponent(orgSlug)}/${encodeURIComponent(code)}`,
+    );
+  }
+
+  joinRoomSession(orgSlug: string, code: string, input: BusinessRoomJoinInput) {
+    return this.request<BusinessRoomJoinResult>(
+      `/api/v1/join/${encodeURIComponent(orgSlug)}/${encodeURIComponent(code)}/session`,
+      { method: 'POST', body: JSON.stringify({ ...input, password: input.password || undefined }) },
+    );
+  }
+
+  listRoomAdmissions(orgId: string, roomId: string) {
+    return this.request<{ admissions: BusinessRoomAdmission[] }>(`/api/v1/portal/rooms/${roomId}/admissions`, {
+      headers: { 'X-Org-Id': orgId },
+    });
+  }
+
+  decideRoomAdmission(orgId: string, roomId: string, admissionId: string, decision: 'admit' | 'deny') {
+    return this.request<{ status: string }>(`/api/v1/portal/rooms/${roomId}/admissions/${admissionId}`, {
       method: 'POST',
-      body: JSON.stringify({ participantName, password: password || undefined }),
+      headers: { 'X-Org-Id': orgId },
+      body: JSON.stringify({ decision }),
+    });
+  }
+
+  moderateRoom(orgId: string, roomId: string, input: BusinessRoomModeration) {
+    return this.request<{ ok: boolean }>(`/api/v1/portal/rooms/${roomId}/moderation`, {
+      method: 'POST',
+      headers: { 'X-Org-Id': orgId },
+      body: JSON.stringify(input),
+    });
+  }
+
+  controlRoomCapture(orgId: string, roomId: string, kind: BusinessCaptureKind, action: 'start' | 'stop') {
+    return this.request<{ ok: boolean }>(`/api/v1/portal/rooms/${roomId}/capture`, {
+      method: 'POST',
+      headers: { 'X-Org-Id': orgId },
+      body: JSON.stringify({ kind, action }),
     });
   }
 }
@@ -354,6 +437,7 @@ export function connectBusinessRealtime(
     'branding.updated',
     'room.presence',
     'room.updated',
+    'room.admission',
     'meeting.updated',
     'notification.created',
     'invitation.updated',

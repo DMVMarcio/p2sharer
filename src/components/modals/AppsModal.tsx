@@ -11,7 +11,12 @@ import { ModalDialog } from '../common/overlays/ModalDialog';
 import { useModal } from '../../hooks/useModal';
 import { showToast } from '../../hooks/useToast';
 
-export const AppsModal: React.FC = () => {
+interface AppsModalProps {
+  /** Limits the library to these apps; every registered app is offered when omitted. */
+  kinds?: readonly string[];
+}
+
+export const AppsModal: React.FC<AppsModalProps> = ({ kinds }) => {
   useLocale();
   const { closeModal } = useModal();
   const [, setRegistryTick] = useState(0);
@@ -44,7 +49,7 @@ export const AppsModal: React.FC = () => {
         onClick={() => start(close)}><Play size={15} strokeWidth={2} aria-hidden="true" />  {t("message.99bae897c2a6")}</button>
     </div>}>
     <div className="apps-library-grid">
-      {listRoomApps().map((app) => {
+      {listRoomApps().filter((app) => !kinds || kinds.includes(app.kind)).map((app) => {
         const isDesktopOnly = !isTauri() && Boolean(app.desktopOnly || ['tunnels', 'browser'].includes(app.kind));
         return (
           <button type="button"

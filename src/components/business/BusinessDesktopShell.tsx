@@ -1,7 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { Room, RoomEvent, Track, type RemoteParticipant, type RemoteTrack } from 'livekit-client';
 import {
   Bell,
   CalendarClock,
@@ -14,33 +13,28 @@ import {
   LockKeyhole,
   LogIn,
   LogOut,
-  MessageSquare,
-  Mic,
-  MicOff,
   Minus,
-  MonitorUp,
   Moon,
-  PhoneOff,
   Plus,
-  Send,
   Square,
   Sun,
   Trash2,
   Users,
-  Video,
-  VideoOff,
   X,
 } from 'lucide-react';
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { roomBannerHue } from '../../core/room/room_banner_image';
+import { t } from '../../i18n';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { useLocale } from '../../hooks/useLocale';
 import { useModal } from '../../hooks/useModal';
 import { useSortableGrid } from '../../hooks/ui/useSortableGrid';
 import { showToast } from '../../hooks/useToast';
+import type { BusinessDisconnectCause } from '../../services/business_media_transport';
 import {
   applyNativeBusinessBrand,
   BusinessDesktopClient,
+  businessRoomUrl,
   connectBusinessRealtime,
   getStoredDesktopToken,
   resolveBusinessBranding,
@@ -64,38 +58,21 @@ import { Tooltip } from '../common/overlays/Tooltip';
 import { TooltipButton } from '../common/overlays/TooltipButton';
 import { ProfileAvatar } from '../common/profile/ProfileAvatar';
 import { SavedRoomsSearch } from '../home/SavedRoomsSearch';
+import { BusinessRoomEntryDialogs } from './room/BusinessRoomEntryDialogs';
+import { participantColor } from './room/participant_color';
+import { useBusinessRoomEntry, type JoinedBusinessRoom, type RoomEntryRequest } from './room/useBusinessRoomEntry';
 import './BusinessDesktopShell.css';
 
+const BusinessRoomView = lazy(() => import('./room/BusinessRoomView').then((m) => ({ default: m.BusinessRoomView })));
 const SettingsModal = lazy(() =>
   import('../modals/settings/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
 
-interface ChatMessage {
-  id: string;
-  sender: string;
-  text: string;
-  timestamp: number;
-  self: boolean;
-}
-
 interface ActiveSession {
+  joined: JoinedBusinessRoom;
   roomTitle: string;
-  roomCode: string;
   joinUrl: string;
-  hasPassword?: boolean;
-  endpointUrl: string;
-  token: string;
-  participantName: string;
-}
-
-const PARTICIPANT_COLORS = ['#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#10b981', '#f59e0b', '#f43f5e', '#14b8a6'];
-
-function colorForIdentity(seed: string): string {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = (hash * 31 + seed.charCodeAt(i)) | 0;
-  }
-  return PARTICIPANT_COLORS[Math.abs(hash) % PARTICIPANT_COLORS.length];
+  hasPassword: boolean;
 }
 
 function formatDateTimeInput(date: Date): string {
@@ -114,6 +91,12 @@ function formatMeetingTime(startsAt: string, endsAt: string): string {
     : e.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return endTime ? `${datePart} • ${startTime} – ${endTime}` : `${datePart} • ${startTime}`;
 }
+
+const ROOM_EXIT_MESSAGES: Record<Exclude<BusinessDisconnectCause, 'left'>, string> = {
+  removed: 'business.room.removed',
+  ended: 'business.room.ended',
+  lost: 'business.room.disconnected',
+};
 
 export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }> = ({ config }) => {
   useLocale();
@@ -139,7 +122,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
   // Auth & workspace data
   const [authBooting, setAuthBooting] = useState(true);
   const [user, setUser] = useState<BusinessUser | null>(null);
-  const [portalRole, setPortalRole] = useState<string | null>(null);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [orgId, setOrgId] = useState<string | undefined>(config.orgId);
   const [authMode, setAuthMode] = useState<'login' | 'guest'>('login');
 
@@ -194,16 +177,9 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
   const [schedEmails, setSchedEmails] = useState('');
   const [schedSubmitting, setSchedSubmitting] = useState(false);
 
-  const [passwordPromptRoom, setPasswordPromptRoom] = useState<{
-    code: string;
-    title: string;
-    joinUrl: string;
-  } | null>(null);
-  const [roomPasswordInput, setRoomPasswordInput] = useState('');
-  const [joiningRoomCode, setJoiningRoomCode] = useState<string | null>(null);
-
   // Active LiveKit room
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
+  const [admissionRevision, setAdmissionRevision] = useState(0);
 
   const client = useMemo(
     () => new BusinessDesktopClient(config.apiBaseUrl, orgId || branding.orgId),
@@ -273,7 +249,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       .then((res) => {
         if (!active) return;
         setUser(res.user);
-        setPortalRole(res.portal?.role ?? null);
+        setPermissions(res.portal?.permissions ?? []);
         if (res.portal?.organization.id) setOrgId(res.portal.organization.id);
       })
       .catch(() => {
@@ -349,6 +325,8 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
           void refreshBranding();
         } else if (evType === 'room.presence') {
           void refreshPresenceOnly();
+        } else if (evType === 'room.admission') {
+          setAdmissionRevision((revision) => revision + 1);
         } else {
           void loadWorkspaceData(true);
         }
@@ -374,7 +352,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       const meClient = new BusinessDesktopClient(config.apiBaseUrl, orgId || branding.orgId);
       const me = await meClient.portalMe().catch(() => null);
       setUser(me?.user ?? res.user);
-      setPortalRole(me?.portal?.role ?? null);
+      setPermissions(me?.portal?.permissions ?? []);
       if (me?.portal?.organization.id) setOrgId(me.portal.organization.id);
       setPassword('');
     } catch (err) {
@@ -384,34 +362,52 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
     }
   };
 
-  const handleGuestJoinSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const cleanCode = guestCode.trim();
-    const cleanName = guestName.trim();
-    if (!cleanCode || !cleanName) return;
-    setAuthSubmitting(true);
-    setAuthError(null);
-    try {
-      const res = await client.joinRoomSession(config.orgSlug, cleanCode, cleanName, guestPassword || undefined);
+  const roomEntry = useBusinessRoomEntry(
+    client,
+    config.orgSlug,
+    (joined, request) => {
+      setJoinCodeOpen(false);
+      setManualCode('');
+      setManualCodePass('');
       setActiveSession({
-        roomTitle: res.room.title,
-        roomCode: cleanCode,
-        joinUrl: `${config.tenantUrl.replace(/\/$/, '')}/join/${encodeURIComponent(cleanCode)}`,
-        endpointUrl: res.session.endpointUrl,
-        token: res.session.token,
-        participantName: cleanName,
+        joined,
+        roomTitle: joined.room.title || request.title,
+        joinUrl: request.joinUrl,
+        hasPassword: rooms.some((room) => room.id === joined.room.id && room.hasPassword),
       });
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Não foi possível entrar na sala');
-    } finally {
-      setAuthSubmitting(false);
-    }
+    },
+    (message) => {
+      if (user) showToast(message, 4500, 'error');
+      else setAuthError(message);
+    },
+  );
+  const joiningRoomCode = roomEntry.joiningCode;
+
+  const handleGuestJoinSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const code = guestCode.trim();
+    const participantName = guestName.trim();
+    if (!code || !participantName) return;
+    setAuthError(null);
+    void roomEntry.enter({
+      code,
+      title: code,
+      joinUrl: businessRoomUrl(config, code),
+      participantName,
+      password: guestPassword || undefined,
+    });
+  };
+
+  const handleRoomExit = (cause: BusinessDisconnectCause) => {
+    setActiveSession(null);
+    if (cause !== 'left') showToast(t(ROOM_EXIT_MESSAGES[cause]), 5000, cause === 'lost' ? 'error' : 'info');
+    void refreshPresenceOnly();
   };
 
   const handleLogout = async () => {
     await client.logout();
     setUser(null);
-    setPortalRole(null);
+    setPermissions([]);
     setRooms([]);
     setMeetings([]);
     setPresence({});
@@ -421,41 +417,8 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
     setActiveSession(null);
   };
 
-  const handleEnterRoom = async (
-    code: string,
-    title: string,
-    joinUrl: string,
-    hasPassword?: boolean,
-    explicitPassword?: string,
-  ) => {
-    if (!user) return;
-    setJoiningRoomCode(code);
-    try {
-      const res = await client.joinRoomSession(config.orgSlug, code, user.name, explicitPassword);
-      setPasswordPromptRoom(null);
-      setRoomPasswordInput('');
-      setJoinCodeOpen(false);
-      setManualCode('');
-      setManualCodePass('');
-      setActiveSession({
-        roomTitle: res.room.title || title,
-        roomCode: code,
-        joinUrl,
-        hasPassword,
-        endpointUrl: res.session.endpointUrl,
-        token: res.session.token,
-        participantName: user.name,
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao entrar na sala';
-      if (msg.toLowerCase().includes('password') && !explicitPassword) {
-        setPasswordPromptRoom({ code, title, joinUrl });
-      } else {
-        showToast(msg, 4500, 'error');
-      }
-    } finally {
-      setJoiningRoomCode(null);
-    }
+  const handleEnterRoom = (request: Omit<RoomEntryRequest, 'participantName'>) => {
+    if (user) void roomEntry.enter({ ...request, participantName: user.name });
   };
 
   const handleScheduleSubmit = async (e: FormEvent) => {
@@ -547,7 +510,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
     void nativeWindow[action]().catch(() => {});
   };
 
-  const canDeleteRooms = portalRole === 'owner' || portalRole === 'admin';
+  const canManageRooms = permissions.includes('rooms.manage');
 
   const orderedRooms = useMemo(() => {
     if (savedRoomOrder.length === 0) return rooms;
@@ -779,14 +742,14 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
         {/* Main Content Area */}
         <main className="app-main" id="app-main">
           {activeSession ? (
-            <BusinessLiveKitRoom
-              session={activeSession}
-              accentColor={branding.accentColor}
-              onLeave={() => {
-                setActiveSession(null);
-                void refreshPresenceOnly();
-              }}
-            />
+            <Suspense fallback={null}>
+              <BusinessRoomView
+                client={client}
+                joined={activeSession.joined}
+                admissionRevision={admissionRevision}
+                onExit={handleRoomExit}
+              />
+            </Suspense>
           ) : authBooting ? (
             <div className="business-auth-view">
               <span className="loading-spinner" aria-label="Carregando workspace" />
@@ -914,9 +877,9 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                           onChange={(e) => setGuestPassword(e.target.value)}
                         />
                       </div>
-                      <button type="submit" className="btn btn-primary" disabled={authSubmitting}>
+                      <button type="submit" className="btn btn-primary" disabled={Boolean(joiningRoomCode)}>
                         <AppIcon name="sign-in" size={16} />
-                        <span>{authSubmitting ? 'Conectando...' : 'Entrar na sala'}</span>
+                        <span>{joiningRoomCode ? 'Conectando...' : 'Entrar na sala'}</span>
                       </button>
                     </form>
                   )}
@@ -949,22 +912,26 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 </header>
 
                 <div className="home-actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary home-action-pill"
-                    onClick={() => setCreateRoomOpen(true)}
-                  >
-                    <Plus size={17} />
-                    <span>Nova sala</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-outline home-action-pill"
-                    onClick={() => setScheduleOpen(true)}
-                  >
-                    <CalendarPlus size={17} />
-                    <span>Agendar reunião</span>
-                  </button>
+                  {canManageRooms && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-primary home-action-pill"
+                        onClick={() => setCreateRoomOpen(true)}
+                      >
+                        <Plus size={17} />
+                        <span>Nova sala</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline home-action-pill"
+                        onClick={() => setScheduleOpen(true)}
+                      >
+                        <CalendarPlus size={17} />
+                        <span>Agendar reunião</span>
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     className="btn btn-outline home-action-pill"
@@ -1013,9 +980,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                       {filteredRooms.map((room, index) => {
                         const hue = roomBannerHue(room.id);
                         const activeParticipants = presence[room.id] || [];
-                        const joinUrl =
-                          room.joinUrl ||
-                          `${config.tenantUrl.replace(/\/$/, '')}/join/${encodeURIComponent(room.slug)}`;
+                        const joinUrl = room.joinUrl || businessRoomUrl(config, room.slug);
                         const isJoining = joiningRoomCode === room.slug;
 
                         return (
@@ -1036,8 +1001,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   id: 'enter',
                                   label: 'Entrar na sala',
                                   icon: <AppIcon name="sign-in" size={15} />,
-                                  onSelect: () =>
-                                    void handleEnterRoom(room.slug, room.title, joinUrl, room.hasPassword),
+                                  onSelect: () => handleEnterRoom({ code: room.slug, title: room.title, joinUrl }),
                                 },
                                 {
                                   id: 'copy',
@@ -1045,7 +1009,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   icon: <AppIcon name="copy" size={15} />,
                                   onSelect: () => handleCopyLink(joinUrl),
                                 },
-                                ...(canDeleteRooms
+                                ...(canManageRooms
                                   ? [
                                       {
                                         id: 'delete',
@@ -1071,7 +1035,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                 >
                                   <GripVertical size={15} />
                                 </button>
-                                {canDeleteRooms && (
+                                {canManageRooms && (
                                   <TooltipButton
                                     className="btn saved-room-remove"
                                     onClick={() => setDeletingRoom(room)}
@@ -1090,7 +1054,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   people={activeParticipants.map((p) => ({
                                     id: p.identity,
                                     name: p.name,
-                                    color: colorForIdentity(p.identity || p.name),
+                                    color: participantColor(p.identity || p.name),
                                   }))}
                                 />
                               )}
@@ -1117,7 +1081,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   type="button"
                                   className="btn btn-outline saved-room-enter"
                                   disabled={isJoining}
-                                  onClick={() => void handleEnterRoom(room.slug, room.title, joinUrl, room.hasPassword)}
+                                  onClick={() => handleEnterRoom({ code: room.slug, title: room.title, joinUrl })}
                                 >
                                   <AppIcon name="sign-in" size={15} />
                                   <span>{isJoining ? 'Entrando...' : 'Entrar'}</span>
@@ -1162,8 +1126,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                           m.status === 'live' ||
                           activeParticipants.length > 0 ||
                           (new Date(m.startsAt).getTime() <= now && new Date(m.endsAt).getTime() >= now);
-                        const joinUrl =
-                          m.joinUrl || `${config.tenantUrl.replace(/\/$/, '')}/join/${encodeURIComponent(m.joinCode)}`;
+                        const joinUrl = m.joinUrl || businessRoomUrl(config, m.joinCode);
                         const isJoining = joiningRoomCode === m.joinCode;
 
                         return (
@@ -1197,7 +1160,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   people={activeParticipants.map((p) => ({
                                     id: p.identity,
                                     name: p.name,
-                                    color: colorForIdentity(p.identity || p.name),
+                                    color: participantColor(p.identity || p.name),
                                   }))}
                                 />
                               )}
@@ -1220,7 +1183,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   type="button"
                                   className="btn btn-outline saved-room-enter"
                                   disabled={isJoining}
-                                  onClick={() => void handleEnterRoom(m.joinCode, m.title, joinUrl)}
+                                  onClick={() => handleEnterRoom({ code: m.joinCode, title: m.title, joinUrl })}
                                 >
                                   <AppIcon name="sign-in" size={15} />
                                   <span>{isJoining ? 'Entrando...' : 'Entrar'}</span>
@@ -1338,7 +1301,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       )}
 
       {/* Canonical ModalDialog: Join by Code */}
-      {joinCodeOpen && (
+      {joinCodeOpen && (roomEntry.step.kind === 'idle' || roomEntry.step.kind === 'joining') && (
         <ModalDialog
           title="Entrar por código"
           subtitle="Informe o código da sala ou da reunião agendada."
@@ -1369,8 +1332,12 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
               e.preventDefault();
               const clean = manualCode.trim();
               if (!clean) return;
-              const url = `${config.tenantUrl.replace(/\/$/, '')}/join/${encodeURIComponent(clean)}`;
-              void handleEnterRoom(clean, clean, url, Boolean(manualCodePass), manualCodePass || undefined);
+              handleEnterRoom({
+                code: clean,
+                title: clean,
+                joinUrl: businessRoomUrl(config, clean),
+                password: manualCodePass || undefined,
+              });
             }}
           >
             <div className="form-group">
@@ -1402,63 +1369,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
         </ModalDialog>
       )}
 
-      {/* Canonical ModalDialog: Room Password Prompt */}
-      {passwordPromptRoom && (
-        <ModalDialog
-          title={`Senha para ${passwordPromptRoom.title}`}
-          icon={<LockKeyhole size={18} />}
-          busy={Boolean(joiningRoomCode)}
-          onClose={() => {
-            setPasswordPromptRoom(null);
-            setRoomPasswordInput('');
-          }}
-          footer={(close) => (
-            <>
-              <button type="button" className="btn btn-secondary" onClick={close}>
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                form="biz-room-pass-form"
-                className="btn btn-primary"
-                disabled={!roomPasswordInput || Boolean(joiningRoomCode)}
-              >
-                Entrar
-              </button>
-            </>
-          )}
-        >
-          <form
-            id="biz-room-pass-form"
-            autoComplete="off"
-            className="business-form-stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleEnterRoom(
-                passwordPromptRoom.code,
-                passwordPromptRoom.title,
-                passwordPromptRoom.joinUrl,
-                true,
-                roomPasswordInput,
-              );
-            }}
-          >
-            <div className="form-group">
-              <label htmlFor="biz-room-pass-input">Senha da sala</label>
-              <input
-                id="biz-room-pass-input"
-                type="password"
-                required
-                autoComplete="off"
-                className="text-input"
-                placeholder="Digite a senha"
-                value={roomPasswordInput}
-                onChange={(e) => setRoomPasswordInput(e.target.value)}
-              />
-            </div>
-          </form>
-        </ModalDialog>
-      )}
+      <BusinessRoomEntryDialogs step={roomEntry.step} onConfirm={roomEntry.confirm} onCancel={roomEntry.cancel} />
 
       {/* Canonical ModalDialog: Notifications & Invites */}
       {notifOpen && (
@@ -1644,354 +1555,5 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
 
       <ToastContainer />
     </>
-  );
-};
-
-/* ==========================================================================
-   LIVEKIT ROOM VIEW (Official P2Sharer RoomDock + Floating Chat Sidebar)
-   ========================================================================== */
-
-const BusinessLiveKitRoom: React.FC<{
-  session: ActiveSession;
-  accentColor: string;
-  onLeave: () => void;
-}> = ({ session, accentColor, onLeave }) => {
-  const roomRef = useRef<Room | null>(null);
-  const localVideoRef = useRef<HTMLVideoElement | null>(null);
-
-  const [connecting, setConnecting] = useState(true);
-  const [micOn, setMicOn] = useState(false);
-  const [camOn, setCamOn] = useState(false);
-  const [screenOn, setScreenOn] = useState(false);
-  const [remoteTracks, setRemoteTracks] = useState<
-    Array<{ key: string; participant: RemoteParticipant; track: RemoteTrack }>
-  >([]);
-  const [remoteParticipants, setRemoteParticipants] = useState<RemoteParticipant[]>([]);
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [chatInput, setChatInput] = useState('');
-
-  useEffect(() => {
-    const room = new Room({ adaptiveStream: true, dynacast: true });
-    roomRef.current = room;
-    let disposed = false;
-
-    const syncParticipants = () => {
-      if (disposed) return;
-      setRemoteParticipants(Array.from(room.remoteParticipants.values()));
-    };
-
-    const syncTracks = () => {
-      if (disposed) return;
-      const list: Array<{ key: string; participant: RemoteParticipant; track: RemoteTrack }> = [];
-      for (const participant of room.remoteParticipants.values()) {
-        for (const pub of participant.trackPublications.values()) {
-          if (pub.isSubscribed && pub.track && pub.track.kind === Track.Kind.Video) {
-            list.push({ key: `${participant.sid}:${pub.trackSid}`, participant, track: pub.track });
-          }
-        }
-      }
-      setRemoteTracks(list);
-    };
-
-    room.on(RoomEvent.ParticipantConnected, syncParticipants);
-    room.on(RoomEvent.ParticipantDisconnected, () => {
-      syncParticipants();
-      syncTracks();
-    });
-    room.on(RoomEvent.TrackSubscribed, (track) => {
-      if (track.kind === Track.Kind.Audio) {
-        const el = track.attach();
-        el.style.display = 'none';
-        document.body.appendChild(el);
-      }
-      syncTracks();
-    });
-    room.on(RoomEvent.TrackUnsubscribed, (track) => {
-      track.detach().forEach((el) => el.remove());
-      syncTracks();
-    });
-    room.on(RoomEvent.DataReceived, (payload, participant) => {
-      try {
-        const parsed = JSON.parse(new TextDecoder().decode(payload)) as { type?: string; text?: string };
-        if (parsed.type === 'chat' && parsed.text) {
-          setChatMessages((prev) => [
-            ...prev,
-            {
-              id: `${Date.now()}-${Math.random()}`,
-              sender: participant?.name || participant?.identity || 'Participante',
-              text: parsed.text!,
-              timestamp: Date.now(),
-              self: false,
-            },
-          ]);
-        }
-      } catch {
-        // Ignore non-chat payloads
-      }
-    });
-
-    void room
-      .connect(session.endpointUrl, session.token)
-      .then(() => {
-        if (disposed) return;
-        setConnecting(false);
-        syncParticipants();
-        syncTracks();
-      })
-      .catch((err) => {
-        if (disposed) return;
-        showToast(err instanceof Error ? err.message : 'Falha ao conectar à sala', 4500, 'error');
-        onLeave();
-      });
-
-    return () => {
-      disposed = true;
-      void room.disconnect();
-      roomRef.current = null;
-    };
-  }, [session.endpointUrl, session.token, onLeave]);
-
-  const toggleMic = async () => {
-    const room = roomRef.current;
-    if (!room) return;
-    try {
-      const next = !micOn;
-      await room.localParticipant.setMicrophoneEnabled(next);
-      setMicOn(next);
-    } catch {
-      showToast('Não foi possível acessar o microfone', 3500, 'error');
-    }
-  };
-
-  const toggleCam = async () => {
-    const room = roomRef.current;
-    if (!room) return;
-    try {
-      const next = !camOn;
-      await room.localParticipant.setCameraEnabled(next);
-      setCamOn(next);
-      const camPub = room.localParticipant.getTrackPublication(Track.Source.Camera);
-      if (next && camPub?.videoTrack && localVideoRef.current) {
-        camPub.videoTrack.attach(localVideoRef.current);
-      }
-    } catch {
-      showToast('Não foi possível acessar a câmera', 3500, 'error');
-    }
-  };
-
-  const toggleScreen = async () => {
-    const room = roomRef.current;
-    if (!room) return;
-    try {
-      const next = !screenOn;
-      await room.localParticipant.setScreenShareEnabled(next);
-      setScreenOn(next);
-    } catch {
-      // Cancelled by user
-    }
-  };
-
-  const sendChat = async (e: FormEvent) => {
-    e.preventDefault();
-    const room = roomRef.current;
-    const text = chatInput.trim();
-    if (!room || !text) return;
-    const encoded = new TextEncoder().encode(JSON.stringify({ type: 'chat', text }));
-    await room.localParticipant.publishData(encoded, { reliable: true });
-    setChatMessages((prev) => [
-      ...prev,
-      { id: `${Date.now()}`, sender: session.participantName, text, timestamp: Date.now(), self: true },
-    ]);
-    setChatInput('');
-  };
-
-  const remoteWithoutVideo = remoteParticipants.filter((p) => !remoteTracks.some((t) => t.participant.sid === p.sid));
-
-  return (
-    <div className="room-layout">
-      <div className="stream-area">
-        {connecting ? (
-          <div className="business-auth-view">
-            <span className="loading-spinner" aria-label="Conectando à sala" />
-          </div>
-        ) : (
-          <div className="business-room-stage">
-            {/* Local tile */}
-            <div className="business-video-tile">
-              {camOn ? (
-                <video ref={localVideoRef} autoPlay playsInline muted />
-              ) : (
-                <ProfileAvatar
-                  peerId="local"
-                  name={session.participantName}
-                  color={accentColor}
-                  className="business-tile-avatar"
-                />
-              )}
-              <span className="business-tile-hud">
-                <span>{session.participantName} (Você)</span>
-                {!micOn && <MicOff size={13} />}
-              </span>
-            </div>
-
-            {/* Remote video tracks */}
-            {remoteTracks.map(({ key, participant, track }) => (
-              <RemoteVideoTile key={key} participant={participant} track={track} />
-            ))}
-
-            {/* Remote audio-only participants */}
-            {remoteWithoutVideo.map((p) => (
-              <div key={p.sid} className="business-video-tile">
-                <ProfileAvatar
-                  peerId={p.sid}
-                  name={p.name || p.identity}
-                  color={colorForIdentity(p.identity || p.sid)}
-                  className="business-tile-avatar"
-                />
-                <span className="business-tile-hud">
-                  <span>{p.name || p.identity}</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Official P2Sharer RoomDock */}
-        <div className="room-dock-shell is-sending">
-          <div className="room-dock" role="toolbar" aria-label="Controles da sala">
-            <div className="room-dock-section">
-              <Tooltip content={micOn ? 'Silenciar microfone' : 'Ativar microfone'}>
-                <button
-                  type="button"
-                  className={`room-dock-btn${micOn ? ' is-active' : ' is-muted'}`}
-                  aria-label={micOn ? 'Silenciar microfone' : 'Ativar microfone'}
-                  onClick={() => void toggleMic()}
-                >
-                  {micOn ? <Mic size={18} /> : <MicOff size={18} />}
-                </button>
-              </Tooltip>
-            </div>
-
-            <div className="room-dock-section">
-              <Tooltip content={camOn ? 'Desligar câmera' : 'Ligar câmera'}>
-                <button
-                  type="button"
-                  className={`room-dock-btn${camOn ? ' is-active' : ''}`}
-                  aria-label={camOn ? 'Desligar câmera' : 'Ligar câmera'}
-                  onClick={() => void toggleCam()}
-                >
-                  {camOn ? <Video size={18} /> : <VideoOff size={18} />}
-                </button>
-              </Tooltip>
-              <Tooltip content={screenOn ? 'Parar compartilhamento' : 'Compartilhar tela'}>
-                <button
-                  type="button"
-                  className={`room-dock-btn${screenOn ? ' is-active' : ''}`}
-                  aria-label={screenOn ? 'Parar compartilhamento' : 'Compartilhar tela'}
-                  onClick={() => void toggleScreen()}
-                >
-                  <MonitorUp size={18} />
-                </button>
-              </Tooltip>
-            </div>
-
-            <div className="room-dock-section">
-              <Tooltip content="Sair da sala">
-                <button type="button" className="room-dock-btn is-leave" aria-label="Sair da sala" onClick={onLeave}>
-                  <PhoneOff size={18} />
-                </button>
-              </Tooltip>
-            </div>
-          </div>
-        </div>
-
-        {/* Official P2Sharer Floating Chat FAB */}
-        <div className="room-chat-fab-wrap">
-          <Tooltip content={chatOpen ? 'Fechar chat' : 'Abrir chat'}>
-            <button
-              type="button"
-              className="room-chat-fab"
-              aria-label={chatOpen ? 'Fechar chat' : 'Abrir chat'}
-              onClick={() => setChatOpen((v) => !v)}
-            >
-              <MessageSquare size={20} />
-            </button>
-          </Tooltip>
-        </div>
-
-        {/* Official P2Sharer Floating Chat Sidebar */}
-        <aside className={`room-sidebar is-floating${chatOpen ? '' : ' collapsed'}`} aria-label="Chat da sala">
-          <div className="floating-chat-header">
-            <span className="floating-chat-title-btn active">Chat</span>
-            <div className="floating-chat-actions">
-              <TooltipButton
-                tooltip="Fechar chat"
-                aria-label="Fechar chat"
-                className="btn-icon-header"
-                onClick={() => setChatOpen(false)}
-              >
-                <X size={16} />
-              </TooltipButton>
-            </div>
-          </div>
-
-          <div className="business-chat-messages">
-            {chatMessages.length === 0 ? (
-              <div className="saved-rooms-empty">
-                <p>Nenhuma mensagem ainda.</p>
-              </div>
-            ) : (
-              chatMessages.map((msg) => (
-                <div key={msg.id} className={`business-chat-row${msg.self ? ' is-self' : ''}`}>
-                  <div className="business-chat-row-meta">
-                    <strong>{msg.sender}</strong>
-                    <time>
-                      {new Date(msg.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-                    </time>
-                  </div>
-                  <p>{msg.text}</p>
-                </div>
-              ))
-            )}
-          </div>
-
-          <form className="business-chat-composer" onSubmit={sendChat} autoComplete="off">
-            <input
-              type="text"
-              autoComplete="off"
-              className="text-input text-input-sm"
-              placeholder="Escreva uma mensagem..."
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-            />
-            <button type="submit" className="btn btn-primary btn-sm" aria-label="Enviar mensagem">
-              <Send size={14} />
-            </button>
-          </form>
-        </aside>
-      </div>
-    </div>
-  );
-};
-
-const RemoteVideoTile: React.FC<{ participant: RemoteParticipant; track: RemoteTrack }> = ({ participant, track }) => {
-  const ref = useRef<HTMLVideoElement | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    track.attach(el);
-    return () => {
-      track.detach(el);
-    };
-  }, [track]);
-
-  return (
-    <div className="business-video-tile">
-      <video ref={ref} autoPlay playsInline />
-      <span className="business-tile-hud">
-        <span>{participant.name || participant.identity}</span>
-      </span>
-    </div>
   );
 };
