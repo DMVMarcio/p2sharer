@@ -145,7 +145,7 @@ export class BusinessMediaTransport {
       dynacast: true,
       publishDefaults: {
         videoEncoding: { maxBitrate: Math.min(CAMERA_MAX_KBPS, maxVideoBitrateKbps) * 1000, maxFramerate: 30 },
-        screenShareEncoding: { maxBitrate: Math.min(SCREEN_MAX_KBPS, maxVideoBitrateKbps) * 1000, maxFramerate: 30 },
+        screenShareEncoding: { maxBitrate: Math.min(SCREEN_MAX_KBPS, maxVideoBitrateKbps) * 1000, maxFramerate: 60 },
       },
     });
     const { room } = this;
@@ -224,7 +224,7 @@ export class BusinessMediaTransport {
     await this.room.localParticipant.publishTrack(lkVideo, {
       source: Track.Source.ScreenShare,
       simulcast: false,
-      videoEncoding: {
+      screenShareEncoding: {
         maxBitrate: effectiveBitrate,
         maxFramerate: Math.min(60, Math.max(15, fps)),
       },
