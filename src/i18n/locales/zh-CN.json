@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "房间已创建",
   "business.shell.createFailed": "无法创建房间。",
   "business.shell.roomLimit": "您的公司已达到永久房间数量上限。",
-  "business.shell.yourName": "您的名字"
+  "business.shell.yourName": "您的名字",
+  "business.shell.signInSso": "使用企业 SSO 登录",
+  "business.shell.ssoWaiting": "正在等待浏览器登录...（取消）",
+  "business.shell.ssoFailed": "无法完成单点登录，请重试。"
 }

@@ -20,6 +20,12 @@ import { useBusinessRoomHost } from './useBusinessRoomHost';
 import './business_room.css';
 
 const AppsModal = lazy(() => import('../../modals/AppsModal').then((m) => ({ default: m.AppsModal })));
+const ScreenPickerModal = lazy(() =>
+  import('../../modals/capture/ScreenPickerModal').then((m) => ({ default: m.ScreenPickerModal })),
+);
+const AudioFilterModal = lazy(() =>
+  import('../../modals/AudioFilterModal').then((m) => ({ default: m.AudioFilterModal })),
+);
 
 interface BusinessRoomViewProps {
   client: BusinessDesktopClient;
@@ -113,12 +119,18 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
               camera: local?.cameraEnabled ?? false,
               screen: local?.screenEnabled ?? false,
             }}
+            deafened={room.deafened}
             isLocalSpeaking={Boolean(local?.isSpeaking && local?.micEnabled)}
+            inputDeviceId={room.inputDeviceId}
+            outputDeviceId={room.outputDeviceId}
             appsAvailable={apps.available && room.connected}
             captureKinds={captureKinds}
             capture={capture}
             busyCapture={host.busyCapture}
             onToggleDevice={(device, enabled) => void room.toggleDevice(device, enabled)}
+            onToggleDeafened={room.toggleDeafened}
+            onSelectInput={(id) => void room.switchAudioInput(id)}
+            onSelectOutput={(id) => void room.switchAudioOutput(id)}
             onToggleCapture={(kind, action) => void host.setCapture(kind, action)}
             onLeave={() => onExit('left')}
           />
@@ -132,9 +144,11 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
           unreadChat={unreadChat}
           waitingCount={waitingCount}
           participants={participants}
+          volumes={room.volumes}
           messages={messages}
           host={canModerate ? host : null}
           onSelectTab={setSidebarTab}
+          onSetVolume={room.setParticipantVolume}
           onToggleDocked={toggleDocked}
           onClose={() => setSidebarOpen(false)}
           onSendChat={room.sendChat}
@@ -157,7 +171,11 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
           </TooltipButton>
         </div>
       </div>
-      <Suspense fallback={null}>{activeModal === 'apps' && <AppsModal kinds={apps.kinds} />}</Suspense>
+      <Suspense fallback={null}>
+        {activeModal === 'apps' && <AppsModal kinds={apps.kinds} />}
+        {activeModal === 'screenPicker' && <ScreenPickerModal onConfirmCustom={room.startNativeCapture} />}
+        {activeModal === 'audioFilter' && <AudioFilterModal />}
+      </Suspense>
     </section>
   );
 };

@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "ルームを作成しました",
   "business.shell.createFailed": "ルームを作成できませんでした。",
   "business.shell.roomLimit": "会社の常設ルーム数が上限に達しました。",
-  "business.shell.yourName": "お名前"
+  "business.shell.yourName": "お名前",
+  "business.shell.signInSso": "企業 SSO でサインイン",
+  "business.shell.ssoWaiting": "ブラウザでのサインインを待機中...（キャンセル）",
+  "business.shell.ssoFailed": "シングルサインオンを完了できませんでした。もう一度お試しください。"
 }

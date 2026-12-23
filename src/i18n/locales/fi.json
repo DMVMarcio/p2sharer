@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "Huone luotu",
   "business.shell.createFailed": "Huonetta ei voitu luoda.",
   "business.shell.roomLimit": "Yrityksesi pysyvien huoneiden raja on täynnä.",
-  "business.shell.yourName": "Nimesi"
+  "business.shell.yourName": "Nimesi",
+  "business.shell.signInSso": "Kirjaudu yrityksen SSO:lla",
+  "business.shell.ssoWaiting": "Odotetaan selainkirjautumista... (Peruuta)",
+  "business.shell.ssoFailed": "Kertakirjautumista ei voitu suorittaa loppuun. Yritä uudelleen."
 }

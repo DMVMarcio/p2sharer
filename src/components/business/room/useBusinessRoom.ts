@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../../../i18n';
+import type { CustomScreenPickerPayload } from '../../../hooks/media/useScreenPicker';
 import { showToast } from '../../../hooks/useToast';
 import {
   BusinessMediaTransport,
@@ -8,6 +9,7 @@ import {
   type BusinessDisconnectCause,
   type BusinessParticipant,
 } from '../../../services/business_media_transport';
+import { startBusinessNativeCapture } from './business_native_capture';
 
 type AppEventListener = (event: unknown, sender: string) => void;
 
@@ -29,6 +31,10 @@ export function useBusinessRoom(
   const [participants, setParticipants] = useState<BusinessParticipant[]>([]);
   const [messages, setMessages] = useState<BusinessChatMessage[]>([]);
   const [capture, setCapture] = useState<BusinessCaptureState>({ recording: false, transcription: false });
+  const [deafened, setDeafenedState] = useState(false);
+  const [inputDeviceId, setInputDeviceId] = useState('default');
+  const [outputDeviceId, setOutputDeviceId] = useState('default');
+  const [volumes, setVolumes] = useState<Record<string, number>>({});
   const transportRef = useRef<BusinessMediaTransport | null>(null);
   const appListenerRef = useRef<AppEventListener | null>(null);
   // Kept out of the effect: a new callback identity must never restart the call.
@@ -77,14 +83,57 @@ export function useBusinessRoom(
     const transport = transportRef.current;
     if (!transport) return;
     try {
-      if (device === 'mic') await transport.setMicrophoneEnabled(enabled);
-      else if (device === 'camera') await transport.setCameraEnabled(enabled);
-      else await transport.setScreenShareEnabled(enabled);
+      if (device === 'mic') {
+        if (enabled && transport.getDeafened()) setDeafenedState(false);
+        await transport.setMicrophoneEnabled(enabled);
+      } else if (device === 'camera') {
+        await transport.setCameraEnabled(enabled);
+      } else {
+        await transport.setScreenShareEnabled(enabled);
+      }
     } catch (error) {
       // Closing the screen picker is a choice, not a failure.
       if (device === 'screen' && error instanceof Error && error.name === 'NotAllowedError') return;
       showToast(t('business.room.deviceError'), 4000, 'error');
     }
+  }, []);
+
+  const toggleDeafened = useCallback(() => {
+    const transport = transportRef.current;
+    if (!transport) return;
+    const next = !transport.getDeafened();
+    transport.setDeafened(next);
+    setDeafenedState(next);
+  }, []);
+
+  const switchAudioInput = useCallback(async (deviceId: string) => {
+    setInputDeviceId(deviceId);
+    try {
+      await transportRef.current?.switchAudioInput(deviceId);
+    } catch {
+      showToast(t('business.room.deviceError'), 3500, 'error');
+    }
+  }, []);
+
+  const switchAudioOutput = useCallback(async (deviceId: string) => {
+    setOutputDeviceId(deviceId);
+    try {
+      await transportRef.current?.switchAudioOutput(deviceId);
+    } catch {
+      showToast(t('business.room.deviceError'), 3500, 'error');
+    }
+  }, []);
+
+  const setParticipantVolume = useCallback((identity: string, volume: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(volume)));
+    setVolumes((prev) => ({ ...prev, [identity]: clamped }));
+    transportRef.current?.setParticipantVolume(identity, clamped);
+  }, []);
+
+  const startNativeCapture = useCallback(async (payload: CustomScreenPickerPayload) => {
+    const transport = transportRef.current;
+    if (!transport) return;
+    await startBusinessNativeCapture(transport, payload);
   }, []);
 
   const sendChat = useCallback(async (text: string) => {
@@ -108,5 +157,24 @@ export function useBusinessRoom(
     };
   }, []);
 
-  return { connected, reconnecting, participants, messages, capture, toggleDevice, sendChat, sendAppEvent, onAppEvent };
+  return {
+    connected,
+    reconnecting,
+    participants,
+    messages,
+    capture,
+    deafened,
+    inputDeviceId,
+    outputDeviceId,
+    volumes,
+    toggleDevice,
+    toggleDeafened,
+    switchAudioInput,
+    switchAudioOutput,
+    setParticipantVolume,
+    startNativeCapture,
+    sendChat,
+    sendAppEvent,
+    onAppEvent,
+  };
 }

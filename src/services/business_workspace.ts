@@ -21,6 +21,7 @@ export interface ResolvedBusinessBranding {
   logoUrl: string | null;
   welcomeMessage: string | null;
   themeMode: 'dark' | 'light' | 'system';
+  ssoEnabled?: boolean;
 }
 
 export interface BusinessUser {
@@ -170,6 +171,7 @@ export async function resolveBusinessBranding(config: BusinessWorkspaceConfig): 
     logoUrl: config.logoUrl?.trim() || null,
     welcomeMessage: null,
     themeMode: 'dark',
+    ssoEnabled: false,
   };
 
   try {
@@ -184,6 +186,7 @@ export async function resolveBusinessBranding(config: BusinessWorkspaceConfig): 
         orgSlug?: string;
         orgName?: string;
         divisionName?: string;
+        ssoEnabled?: boolean;
         branding?: {
           appName?: string;
           logoUrl?: string;
@@ -206,6 +209,7 @@ export async function resolveBusinessBranding(config: BusinessWorkspaceConfig): 
       logoUrl: b.logoUrl?.trim() || fallback.logoUrl,
       welcomeMessage: b.welcomeMessage?.trim() || null,
       themeMode: b.themeMode || 'dark',
+      ssoEnabled: d.ssoEnabled === true,
     };
   } catch {
     return fallback;
@@ -292,6 +296,23 @@ export class BusinessDesktopClient {
     });
     if (res.sessionToken) setStoredDesktopToken(res.sessionToken);
     return res;
+  }
+
+  startDesktopSso(orgSlug: string): Promise<{ loginUrl: string; pollToken: string }> {
+    return this.request<{ loginUrl: string; pollToken: string }>(
+      `/api/v1/sso/${encodeURIComponent(orgSlug)}/desktop/start`,
+      { method: 'POST' },
+    );
+  }
+
+  pollDesktopSso(
+    pollToken: string,
+  ): Promise<
+    | { status: 'pending' }
+    | { status: 'completed'; sessionToken: string; orgSlug: string }
+    | { status: 'error'; code: string }
+  > {
+    return this.request(`/api/v1/sso/desktop/poll?token=${encodeURIComponent(pollToken)}`);
   }
 
   async logout(): Promise<void> {

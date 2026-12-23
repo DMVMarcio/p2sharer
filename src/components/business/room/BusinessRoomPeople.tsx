@@ -1,6 +1,6 @@
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
-import { Check, MicOff, PhoneOff, UserX, X } from 'lucide-react';
+import { Check, MicOff, PhoneOff, UserX, Volume2, VolumeX, X } from 'lucide-react';
 import React, { useState } from 'react';
 import type { BusinessParticipant } from '../../../services/business_media_transport';
 import { ModalDialog } from '../../common/overlays/ModalDialog';
@@ -11,13 +11,15 @@ import type { useBusinessRoomHost } from './useBusinessRoomHost';
 
 interface BusinessRoomPeopleProps {
   participants: BusinessParticipant[];
+  volumes: Record<string, number>;
+  onSetVolume: (identity: string, volume: number) => void;
   /** Null for participants without permission to moderate. */
   host: ReturnType<typeof useBusinessRoomHost> | null;
 }
 
 type Confirmation = { kind: 'remove'; participant: BusinessParticipant } | { kind: 'end' };
 
-export const BusinessRoomPeople: React.FC<BusinessRoomPeopleProps> = ({ participants, host }) => {
+export const BusinessRoomPeople: React.FC<BusinessRoomPeopleProps> = ({ participants, volumes, onSetVolume, host }) => {
   useLocale();
   const [confirming, setConfirming] = useState<Confirmation | null>(null);
 
@@ -55,48 +57,75 @@ export const BusinessRoomPeople: React.FC<BusinessRoomPeopleProps> = ({ particip
         </section>
       )}
 
-      {participants.map((participant) => (
-        <div key={participant.identity} className="business-room-person">
-          <ProfileAvatar
-            peerId={participant.identity}
-            name={participant.name}
-            color={participantColor(participant.identity)}
-            isLocal={participant.isLocal}
-            className="business-room-person-avatar"
-          />
-          <span className="business-room-person-name">
-            {participant.name}
-            {(participant.isLocal || participant.isGuest) && (
-              <small>{t(participant.isLocal ? 'business.room.you' : 'business.room.guest')}</small>
+      {participants.map((participant) => {
+        const vol = volumes[participant.identity] ?? 100;
+        return (
+          <div key={participant.identity} className="business-room-person-card">
+            <div className="business-room-person">
+              <ProfileAvatar
+                peerId={participant.identity}
+                name={participant.name}
+                color={participantColor(participant.identity)}
+                isLocal={participant.isLocal}
+                className="business-room-person-avatar"
+              />
+              <span className="business-room-person-name">
+                {participant.name}
+                {(participant.isLocal || participant.isGuest) && (
+                  <small>{t(participant.isLocal ? 'business.room.you' : 'business.room.guest')}</small>
+                )}
+              </span>
+              {host && !participant.isLocal ? (
+                <>
+                  <TooltipButton
+                    tooltip={t('business.room.mute')}
+                    className="btn btn-secondary btn-sm"
+                    disabled={!participant.micEnabled}
+                    onClick={() => void host.mute(participant.identity)}
+                  >
+                    <MicOff size={14} />
+                  </TooltipButton>
+                  <TooltipButton
+                    tooltip={t('business.room.remove')}
+                    className="btn btn-danger btn-sm"
+                    onClick={() => setConfirming({ kind: 'remove', participant })}
+                  >
+                    <UserX size={14} />
+                  </TooltipButton>
+                </>
+              ) : (
+                !participant.micEnabled && <MicOff size={14} aria-hidden="true" />
+              )}
+            </div>
+
+            {!participant.isLocal && (
+              <div className="business-person-volume">
+                <TooltipButton
+                  tooltip={vol === 0 ? t('voice.unmuteUser') : t('voice.muteUser')}
+                  className="btn-icon-header"
+                  onClick={() => onSetVolume(participant.identity, vol === 0 ? 100 : 0)}
+                >
+                  {vol === 0 ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+                </TooltipButton>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={vol}
+                  aria-label={`${participant.name} volume`}
+                  className="business-volume-slider"
+                  onChange={(e) => onSetVolume(participant.identity, Number(e.target.value))}
+                />
+                <span className="business-volume-pct">{vol}%</span>
+              </div>
             )}
-          </span>
-          {host && !participant.isLocal ? (
-            <>
-              <TooltipButton
-                tooltip={t('business.room.mute')}
-                className="btn btn-secondary btn-sm"
-                disabled={!participant.micEnabled}
-                onClick={() => void host.mute(participant.identity)}
-              >
-                <MicOff size={14} />
-              </TooltipButton>
-              <TooltipButton
-                tooltip={t('business.room.remove')}
-                className="btn btn-secondary btn-sm"
-                onClick={() => setConfirming({ kind: 'remove', participant })}
-              >
-                <UserX size={14} />
-              </TooltipButton>
-            </>
-          ) : (
-            !participant.micEnabled && <MicOff size={14} aria-hidden="true" />
-          )}
-        </div>
-      ))}
+          </div>
+        );
+      })}
 
       {host && (
         <button type="button" className="btn btn-danger btn-sm" onClick={() => setConfirming({ kind: 'end' })}>
-          <PhoneOff size={14} />
+          <PhoneOff size={14} aria-hidden="true" />
           <span>{t('business.room.endRoom')}</span>
         </button>
       )}
@@ -108,7 +137,7 @@ export const BusinessRoomPeople: React.FC<BusinessRoomPeopleProps> = ({ particip
           footer={(close) => (
             <>
               <button type="button" className="btn btn-secondary" onClick={close}>
-                {t('business.room.cancel')}
+                {t('common.cancel')}
               </button>
               <button type="button" className="btn btn-danger" onClick={confirm}>
                 {confirmLabel}
@@ -119,7 +148,7 @@ export const BusinessRoomPeople: React.FC<BusinessRoomPeopleProps> = ({ particip
           <p>
             {confirming.kind === 'end'
               ? t('business.room.endRoomConfirm')
-              : t('business.room.removeConfirm', { v0: confirming.participant.name })}
+              : t('business.room.removeConfirm', { name: confirming.participant.name })}
           </p>
         </ModalDialog>
       )}

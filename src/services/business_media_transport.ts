@@ -1,4 +1,16 @@
-import { DisconnectReason, Room, RoomEvent, Track, type Participant, type RemoteTrack } from 'livekit-client';
+import {
+  DisconnectReason,
+  LocalAudioTrack,
+  LocalVideoTrack,
+  Room,
+  RoomEvent,
+  Track,
+  type LocalTrack,
+  type Participant,
+  type RemoteParticipant,
+  type RemoteTrack,
+  type RemoteTrackPublication,
+} from 'livekit-client';
 import { BUSINESS_ROOM_APP_TOPIC, BusinessRoomAppChannel } from './business_room_app_channel.ts';
 
 /** A video the transport renders itself, so it can match what it downloads to the size on screen. */
@@ -106,7 +118,15 @@ function toView(participant: Participant): BusinessParticipant {
 export class BusinessMediaTransport {
   private readonly room: Room;
   private readonly listeners: BusinessTransportListeners;
-  private readonly audioElements = new Set<HTMLMediaElement>();
+  private readonly maxVideoBitrateKbps: number;
+  private readonly audioElements = new Map<HTMLMediaElement, string>();
+  private readonly participantVolumes = new Map<string, number>();
+  private deafened = false;
+  private outputDeviceId = 'default';
+  private customScreenTracks: LocalTrack[] = [];
+  private customScreenCleanup: (() => void) | null = null;
+  private customCameraTrack: LocalTrack | null = null;
+  private customCameraCleanup: (() => void) | null = null;
   private readonly encoder = new TextEncoder();
   private readonly decoder = new TextDecoder();
   private readonly appChannel = new BusinessRoomAppChannel(async (packet, target) => {
@@ -119,6 +139,7 @@ export class BusinessMediaTransport {
 
   constructor(listeners: BusinessTransportListeners, maxVideoBitrateKbps = SCREEN_MAX_KBPS) {
     this.listeners = listeners;
+    this.maxVideoBitrateKbps = maxVideoBitrateKbps;
     this.room = new Room({
       adaptiveStream: true,
       dynacast: true,
@@ -137,7 +158,10 @@ export class BusinessMediaTransport {
         const event = participant && this.appChannel.receive(payload, participant.identity);
         if (participant && event !== undefined) listeners.onAppEvent(event, participant.identity);
       })
-      .on(RoomEvent.ParticipantDisconnected, (participant) => this.appChannel.forget(participant.identity))
+      .on(RoomEvent.ParticipantDisconnected, (participant) => {
+        this.appChannel.forget(participant.identity);
+        this.participantVolumes.delete(participant.identity);
+      })
       .on(RoomEvent.RoomMetadataChanged, (metadata) => listeners.onCaptureChanged(toCapture(metadata)))
       .on(RoomEvent.Reconnecting, () => listeners.onReconnecting(true))
       .on(RoomEvent.Reconnected, () => {
@@ -145,7 +169,9 @@ export class BusinessMediaTransport {
         this.emitParticipants();
       })
       .on(RoomEvent.Disconnected, (reason) => {
-        this.audioElements.forEach(this.dropAudio);
+        this.cleanupCustomMedia();
+        for (const el of this.audioElements.keys()) el.remove();
+        this.audioElements.clear();
         listeners.onDisconnected(toCause(reason));
       });
   }
@@ -158,19 +184,183 @@ export class BusinessMediaTransport {
   }
 
   async disconnect(): Promise<void> {
+    this.cleanupCustomMedia();
     await this.room.disconnect();
   }
 
   async setMicrophoneEnabled(enabled: boolean): Promise<void> {
+    if (enabled && this.deafened) {
+      this.setDeafened(false);
+    }
     await this.room.localParticipant.setMicrophoneEnabled(enabled);
   }
 
   async setCameraEnabled(enabled: boolean): Promise<void> {
+    if (!enabled && this.customCameraTrack) {
+      await this.stopCustomCamera();
+      return;
+    }
     await this.room.localParticipant.setCameraEnabled(enabled);
   }
 
   async setScreenShareEnabled(enabled: boolean): Promise<void> {
+    if (!enabled && this.customScreenTracks.length > 0) {
+      await this.stopCustomScreenShare();
+      return;
+    }
     await this.room.localParticipant.setScreenShareEnabled(enabled);
+  }
+
+  async publishCustomScreenTrack(
+    videoTrack: MediaStreamTrack,
+    audioTrack: MediaStreamTrack | null,
+    bitrateKbps: number,
+    fps: number,
+    cleanup: () => void,
+  ): Promise<void> {
+    await this.stopCustomScreenShare();
+    const effectiveBitrate = Math.min(Math.max(500, bitrateKbps), this.maxVideoBitrateKbps) * 1000;
+    const lkVideo = new LocalVideoTrack(videoTrack, undefined, false);
+    await this.room.localParticipant.publishTrack(lkVideo, {
+      source: Track.Source.ScreenShare,
+      simulcast: false,
+      videoEncoding: {
+        maxBitrate: effectiveBitrate,
+        maxFramerate: Math.min(60, Math.max(15, fps)),
+      },
+    });
+    const published: LocalTrack[] = [lkVideo];
+    if (audioTrack) {
+      const lkAudio = new LocalAudioTrack(audioTrack, undefined, false);
+      await this.room.localParticipant.publishTrack(lkAudio, {
+        source: Track.Source.ScreenShareAudio,
+        dtx: false,
+      });
+      published.push(lkAudio);
+    }
+    this.customScreenTracks = published;
+    this.customScreenCleanup = cleanup;
+    videoTrack.addEventListener('ended', () => {
+      void this.stopCustomScreenShare();
+    });
+    this.emitParticipants();
+  }
+
+  async stopCustomScreenShare(): Promise<void> {
+    const tracks = this.customScreenTracks;
+    this.customScreenTracks = [];
+    const cleanup = this.customScreenCleanup;
+    this.customScreenCleanup = null;
+    for (const track of tracks) {
+      try {
+        await this.room.localParticipant.unpublishTrack(track, true);
+      } catch {
+        // ignore if already disconnected
+      }
+      track.stop();
+    }
+    try {
+      cleanup?.();
+    } catch {
+      // ignore cleanup errors
+    }
+    this.emitParticipants();
+  }
+
+  async publishCustomCameraTrack(
+    videoTrack: MediaStreamTrack,
+    bitrateKbps: number,
+    fps: number,
+    cleanup: () => void,
+  ): Promise<void> {
+    await this.stopCustomCamera();
+    try {
+      await this.room.localParticipant.setCameraEnabled(false);
+    } catch {
+      // ignore
+    }
+    const effectiveBitrate = Math.min(Math.max(400, bitrateKbps), this.maxVideoBitrateKbps) * 1000;
+    const lkVideo = new LocalVideoTrack(videoTrack, undefined, false);
+    await this.room.localParticipant.publishTrack(lkVideo, {
+      source: Track.Source.Camera,
+      videoEncoding: {
+        maxBitrate: effectiveBitrate,
+        maxFramerate: Math.min(60, Math.max(15, fps)),
+      },
+    });
+    this.customCameraTrack = lkVideo;
+    this.customCameraCleanup = cleanup;
+    videoTrack.addEventListener('ended', () => {
+      void this.stopCustomCamera();
+    });
+    this.emitParticipants();
+  }
+
+  async stopCustomCamera(): Promise<void> {
+    const track = this.customCameraTrack;
+    this.customCameraTrack = null;
+    const cleanup = this.customCameraCleanup;
+    this.customCameraCleanup = null;
+    if (track) {
+      try {
+        await this.room.localParticipant.unpublishTrack(track, true);
+      } catch {
+        // ignore
+      }
+      track.stop();
+    }
+    try {
+      cleanup?.();
+    } catch {
+      // ignore
+    }
+    this.emitParticipants();
+  }
+
+  setDeafened(deafened: boolean): void {
+    this.deafened = deafened;
+    for (const element of this.audioElements.keys()) {
+      element.muted = deafened;
+    }
+    if (deafened && this.room.localParticipant.isMicrophoneEnabled) {
+      void this.room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+    }
+  }
+
+  getDeafened(): boolean {
+    return this.deafened;
+  }
+
+  setParticipantVolume(identity: string, volumePercent: number): void {
+    const clamped = Math.max(0, Math.min(100, Math.round(volumePercent)));
+    this.participantVolumes.set(identity, clamped);
+    for (const [element, owner] of this.audioElements.entries()) {
+      if (owner === identity) {
+        element.volume = clamped / 100;
+      }
+    }
+  }
+
+  getParticipantVolume(identity: string): number {
+    return this.participantVolumes.get(identity) ?? 100;
+  }
+
+  async switchAudioInput(deviceId: string): Promise<void> {
+    if (!deviceId || deviceId === 'default') return;
+    await this.room.switchActiveDevice('audioinput', deviceId);
+  }
+
+  async switchAudioOutput(deviceId: string): Promise<void> {
+    this.outputDeviceId = deviceId || 'default';
+    if (deviceId && deviceId !== 'default') {
+      await this.room.switchActiveDevice('audiooutput', deviceId).catch(() => {});
+    }
+    for (const element of this.audioElements.keys()) {
+      const sinkEl = element as HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> };
+      if (typeof sinkEl.setSinkId === 'function') {
+        void sinkEl.setSinkId(this.outputDeviceId === 'default' ? '' : this.outputDeviceId).catch(() => {});
+      }
+    }
   }
 
   async sendChat(text: string): Promise<void> {
@@ -190,17 +380,47 @@ export class BusinessMediaTransport {
     return this.appChannel.send(event, target);
   }
 
+  private cleanupCustomMedia(): void {
+    for (const track of this.customScreenTracks) track.stop();
+    this.customScreenTracks = [];
+    try {
+      this.customScreenCleanup?.();
+    } catch {
+      // ignore
+    }
+    this.customScreenCleanup = null;
+
+    this.customCameraTrack?.stop();
+    this.customCameraTrack = null;
+    try {
+      this.customCameraCleanup?.();
+    } catch {
+      // ignore
+    }
+    this.customCameraCleanup = null;
+  }
+
   private readonly emitParticipants = (): void => {
     const { localParticipant, remoteParticipants } = this.room;
     this.listeners.onParticipantsChanged([localParticipant, ...remoteParticipants.values()].map(toView));
   };
 
-  private readonly playAudio = (track: RemoteTrack): void => {
+  private readonly playAudio = (
+    track: RemoteTrack,
+    _publication: RemoteTrackPublication,
+    participant: RemoteParticipant,
+  ): void => {
     if (track.kind !== Track.Kind.Audio) return;
     const element = track.attach();
     element.hidden = true;
+    element.muted = this.deafened;
+    element.volume = this.getParticipantVolume(participant.identity) / 100;
+    const sinkEl = element as HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> };
+    if (this.outputDeviceId !== 'default' && typeof sinkEl.setSinkId === 'function') {
+      void sinkEl.setSinkId(this.outputDeviceId).catch(() => {});
+    }
     document.body.appendChild(element);
-    this.audioElements.add(element);
+    this.audioElements.set(element, participant.identity);
   };
 
   private readonly dropAudio = (element: HTMLMediaElement): void => {

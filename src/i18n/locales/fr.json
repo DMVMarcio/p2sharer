@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "Salon créé",
   "business.shell.createFailed": "Impossible de créer le salon.",
   "business.shell.roomLimit": "Votre entreprise a atteint sa limite de salons permanents.",
-  "business.shell.yourName": "Votre nom"
+  "business.shell.yourName": "Votre nom",
+  "business.shell.signInSso": "Se connecter avec le SSO d'entreprise",
+  "business.shell.ssoWaiting": "En attente de connexion dans le navigateur... (Annuler)",
+  "business.shell.ssoFailed": "Impossible de terminer la connexion SSO. Veuillez réessayer."
 }

@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "Room created",
   "business.shell.createFailed": "Could not create the room.",
   "business.shell.roomLimit": "Your company reached its limit of persistent rooms.",
-  "business.shell.yourName": "Your name"
+  "business.shell.yourName": "Your name",
+  "business.shell.signInSso": "Sign in with company SSO",
+  "business.shell.ssoWaiting": "Waiting for browser sign-in... (Cancel)",
+  "business.shell.ssoFailed": "Single sign-on could not be completed. Try again."
 }

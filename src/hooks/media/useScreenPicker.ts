@@ -10,7 +10,22 @@ import { useCapturePreview } from './useCapturePreview';
 import { showToast } from '../useToast';
 import { logDiagnostic } from '../../core/logger.ts';
 
-export function useScreenPicker(onClose?: () => void, isClosing = false) {
+export interface CustomScreenPickerPayload {
+  sourceId: string;
+  fps: number;
+  resolution: { width: number; height: number };
+  showCursor: boolean;
+  quality: number;
+  label?: string;
+  prepared: unknown;
+  bitrate: number;
+}
+
+export function useScreenPicker(
+  onClose?: () => void,
+  isClosing = false,
+  onConfirmCustom?: (payload: CustomScreenPickerPayload) => Promise<void>,
+) {
   const editingId = useStore((state) => state.editingStreamId);
   const editing = editingId ? roomService.capture.localCaptures.get(editingId) : undefined;
   const screenEditing = editing?.kind === 'screen' ? editing : undefined;
@@ -217,18 +232,32 @@ export function useScreenPicker(onClose?: () => void, isClosing = false) {
         monitors.find((source) => source.id === chosen)?.name ||
         windows.find((source) => source.id === chosen)?.title ||
         cameras.find((source) => `camera:${source.deviceId}` === chosen)?.label;
-      if (!editingId && !chosen.startsWith('camera:')) roomService.capture.prepareCaptureAudio();
-      const prepared = await preview.take(!chosen.startsWith('camera:'));
-      await roomService.capture.startCapture(
-        chosen,
-        fps,
-        { width: resConfig.width, height: resConfig.height },
-        showCursor,
-        quality,
-        label,
-        prepared,
-        bitrate,
-      );
+      if (onConfirmCustom) {
+        const prepared = await preview.take(!chosen.startsWith('camera:'));
+        await onConfirmCustom({
+          sourceId: chosen,
+          fps,
+          resolution: { width: resConfig.width, height: resConfig.height },
+          showCursor,
+          quality,
+          label,
+          prepared,
+          bitrate,
+        });
+      } else {
+        if (!editingId && !chosen.startsWith('camera:')) roomService.capture.prepareCaptureAudio();
+        const prepared = await preview.take(!chosen.startsWith('camera:'));
+        await roomService.capture.startCapture(
+          chosen,
+          fps,
+          { width: resConfig.width, height: resConfig.height },
+          showCursor,
+          quality,
+          label,
+          prepared,
+          bitrate,
+        );
+      }
       if (!chosen.startsWith('camera:'))
         stateStore.set((s) => {
           s.currentResolution = resConfig;
@@ -252,7 +281,7 @@ export function useScreenPicker(onClose?: () => void, isClosing = false) {
       }
       if (onClose) onClose();
     } catch (err) {
-      roomService.capture.releaseUnusedCaptureAudio();
+      if (!onConfirmCustom) roomService.capture.releaseUnusedCaptureAudio();
       logDiagnostic('ERROR', 'capture.start', 'Transmission confirmation failed', {
         sourceId: selectedSourceId,
         editingId,
@@ -285,6 +314,7 @@ export function useScreenPicker(onClose?: () => void, isClosing = false) {
     preview.take,
     preview.retry,
     preview.busy,
+    onConfirmCustom,
   ]);
 
   return {

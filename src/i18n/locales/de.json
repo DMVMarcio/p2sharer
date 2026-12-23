@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "Raum erstellt",
   "business.shell.createFailed": "Der Raum konnte nicht erstellt werden.",
   "business.shell.roomLimit": "Deine Firma hat das Limit dauerhafter Räume erreicht.",
-  "business.shell.yourName": "Dein Name"
+  "business.shell.yourName": "Dein Name",
+  "business.shell.signInSso": "Mit Unternehmens-SSO anmelden",
+  "business.shell.ssoWaiting": "Warte auf Anmeldung im Browser... (Abbrechen)",
+  "business.shell.ssoFailed": "Single Sign-On konnte nicht abgeschlossen werden. Bitte erneut versuchen."
 }

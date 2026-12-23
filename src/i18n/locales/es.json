@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "Sala creada",
   "business.shell.createFailed": "No se pudo crear la sala.",
   "business.shell.roomLimit": "Tu empresa alcanzó su límite de salas permanentes.",
-  "business.shell.yourName": "Tu nombre"
+  "business.shell.yourName": "Tu nombre",
+  "business.shell.signInSso": "Iniciar sesión con SSO corporativo",
+  "business.shell.ssoWaiting": "Esperando inicio de sesión en el navegador... (Cancelar)",
+  "business.shell.ssoFailed": "No se pudo completar el inicio de sesión SSO. Inténtalo de nuevo."
 }

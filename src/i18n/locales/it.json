@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "Stanza creata",
   "business.shell.createFailed": "Impossibile creare la stanza.",
   "business.shell.roomLimit": "La tua azienda ha raggiunto il limite di stanze permanenti.",
-  "business.shell.yourName": "Il tuo nome"
+  "business.shell.yourName": "Il tuo nome",
+  "business.shell.signInSso": "Accedi con SSO aziendale",
+  "business.shell.ssoWaiting": "In attesa di accesso nel browser... (Annulla)",
+  "business.shell.ssoFailed": "Impossibile completare il Single Sign-On. Riprova."
 }

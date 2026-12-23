@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "방이 생성되었습니다",
   "business.shell.createFailed": "방을 만들 수 없습니다.",
   "business.shell.roomLimit": "회사의 상설 방 한도에 도달했습니다.",
-  "business.shell.yourName": "이름"
+  "business.shell.yourName": "이름",
+  "business.shell.signInSso": "회사 SSO로 로그인",
+  "business.shell.ssoWaiting": "브라우저 로그인 대기 중... (취소)",
+  "business.shell.ssoFailed": "싱글 사인온을 완료할 수 없습니다. 다시 시도해 주세요."
 }

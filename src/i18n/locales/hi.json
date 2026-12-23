@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "रूम बन गया",
   "business.shell.createFailed": "रूम नहीं बन सका।",
   "business.shell.roomLimit": "आपकी कंपनी स्थायी रूम की सीमा तक पहुँच गई है।",
-  "business.shell.yourName": "आपका नाम"
+  "business.shell.yourName": "आपका नाम",
+  "business.shell.signInSso": "कंपनी SSO से साइन इन करें",
+  "business.shell.ssoWaiting": "ब्राउज़र साइन-इन की प्रतीक्षा है... (रद्द करें)",
+  "business.shell.ssoFailed": "सिंगल साइन-ऑन पूरा नहीं हो सका। कृपया पुनः प्रयास करें।"
 }

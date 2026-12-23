@@ -2408,5 +2408,8 @@
   "business.shell.roomCreated": "Комната создана",
   "business.shell.createFailed": "Не удалось создать комнату.",
   "business.shell.roomLimit": "Ваша компания достигла лимита постоянных комнат.",
-  "business.shell.yourName": "Ваше имя"
+  "business.shell.yourName": "Ваше имя",
+  "business.shell.signInSso": "Войти через корпоративный SSO",
+  "business.shell.ssoWaiting": "Ожидание входа в браузере... (Отмена)",
+  "business.shell.ssoFailed": "Не удалось завершить вход через SSO. Попробуйте снова."
 }

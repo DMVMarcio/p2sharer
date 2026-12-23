@@ -10,6 +10,7 @@ import {
   Copy,
   ExternalLink,
   GripVertical,
+  KeyRound,
   LockKeyhole,
   LogIn,
   LogOut,
@@ -22,7 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { roomBannerHue } from '../../core/room/room_banner_image';
 import { t } from '../../i18n';
 import { useAppTheme } from '../../hooks/useAppTheme';
@@ -342,6 +343,60 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
 
     return disconnect;
   }, [user, config.apiBaseUrl, loadWorkspaceData, refreshPresenceOnly]);
+
+  const [ssoWaiting, setSsoWaiting] = useState(false);
+  const ssoCancelRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    return () => {
+      ssoCancelRef.current = true;
+    };
+  }, []);
+
+  const handleSsoSignIn = async () => {
+    setAuthError(null);
+    setSsoWaiting(true);
+    ssoCancelRef.current = false;
+    try {
+      const { loginUrl, pollToken } = await client.startDesktopSso(branding.orgSlug || config.orgSlug);
+      if (isTauri()) {
+        await openUrl(loginUrl);
+      } else {
+        window.open(loginUrl, '_blank', 'noopener,noreferrer');
+      }
+      const deadline = Date.now() + 5 * 60 * 1000;
+      while (!ssoCancelRef.current && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        if (ssoCancelRef.current) return;
+        const status = await client.pollDesktopSso(pollToken);
+        if (status.status === 'completed') {
+          setStoredDesktopToken(status.sessionToken);
+          const meClient = new BusinessDesktopClient(config.apiBaseUrl, orgId || branding.orgId);
+          const me = await meClient.portalMe();
+          setUser(me.user);
+          setPermissions(me.portal?.permissions ?? []);
+          if (me.portal?.organization.id) setOrgId(me.portal.organization.id);
+          return;
+        }
+        if (status.status === 'error') {
+          setAuthError(t('business.shell.ssoFailed'));
+          return;
+        }
+      }
+      if (!ssoCancelRef.current) {
+        setAuthError(t('business.shell.ssoFailed'));
+      }
+    } catch {
+      if (!ssoCancelRef.current) setAuthError(t('business.shell.ssoFailed'));
+    } finally {
+      setSsoWaiting(false);
+    }
+  };
+
+  const handleCancelSso = () => {
+    ssoCancelRef.current = true;
+    setSsoWaiting(false);
+  };
 
   const handleLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -845,10 +900,27 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                           onChange={(e) => setPassword(e.target.value)}
                         />
                       </div>
-                      <button type="submit" className="btn btn-primary" disabled={authSubmitting}>
+                      <button type="submit" className="btn btn-primary" disabled={authSubmitting || ssoWaiting}>
                         <LogIn size={16} />
                         <span>{authSubmitting ? t('business.shell.signingIn') : t('business.shell.signIn')}</span>
                       </button>
+                      {branding.ssoEnabled &&
+                        (ssoWaiting ? (
+                          <button type="button" className="btn btn-secondary" onClick={handleCancelSso}>
+                            <span className="loading-spinner" style={{ width: 14, height: 14 }} aria-hidden="true" />
+                            <span>{t('business.shell.ssoWaiting')}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            disabled={authSubmitting}
+                            onClick={() => void handleSsoSignIn()}
+                          >
+                            <KeyRound size={15} aria-hidden="true" />
+                            <span>{t('business.shell.signInSso')}</span>
+                          </button>
+                        ))}
                     </form>
                   ) : (
                     <form onSubmit={handleGuestJoinSubmit} autoComplete="off" className="business-form-stack">

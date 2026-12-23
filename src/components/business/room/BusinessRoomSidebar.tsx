@@ -24,9 +24,11 @@ interface BusinessRoomSidebarProps {
   unreadChat: number;
   waitingCount: number;
   participants: BusinessParticipant[];
+  volumes: Record<string, number>;
   messages: BusinessChatMessage[];
   host: ReturnType<typeof useBusinessRoomHost> | null;
   onSelectTab: (tab: 'chat' | 'participants') => void;
+  onSetVolume: (identity: string, volume: number) => void;
   onToggleDocked: () => void;
   onClose: () => void;
   onSendChat: (text: string) => Promise<boolean>;
@@ -41,9 +43,11 @@ export const BusinessRoomSidebar: React.FC<BusinessRoomSidebarProps> = ({
   unreadChat,
   waitingCount,
   participants,
+  volumes,
   messages,
   host,
   onSelectTab,
+  onSetVolume,
   onToggleDocked,
   onClose,
   onSendChat,
@@ -134,7 +138,7 @@ export const BusinessRoomSidebar: React.FC<BusinessRoomSidebarProps> = ({
           tab === 'chat' ? (
             <BusinessRoomChat messages={messages} onSend={onSendChat} />
           ) : (
-            <BusinessRoomPeople participants={participants} host={host} />
+            <BusinessRoomPeople participants={participants} volumes={volumes} onSetVolume={onSetVolume} host={host} />
           )
         }
       </ContentTransition>
