@@ -1,9 +1,15 @@
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { stateStore } from '../../../core/state_store';
+import { useIsMobile } from '../../../hooks/ui/useIsMobile';
 import { useModal } from '../../../hooks/useModal';
+import { useStore } from '../../../hooks/useStore';
 import type { BusinessDisconnectCause } from '../../../services/business_media_transport';
 import type { BusinessCaptureKind, BusinessDesktopClient } from '../../../services/business_workspace';
+import { AppIcon } from '../../common/AppIcon';
+import { TooltipButton } from '../../common/overlays/TooltipButton';
+import { UnreadChatBadge } from '../../room/chat/UnreadChatBadge';
 import { BusinessRoomDock } from './BusinessRoomDock';
 import { BusinessRoomSidebar } from './BusinessRoomSidebar';
 import { BusinessRoomStage } from './BusinessRoomStage';
@@ -22,10 +28,18 @@ interface BusinessRoomViewProps {
   onExit: (cause: BusinessDisconnectCause) => void;
 }
 
-/** Server-hosted workspace room. */
+/** Server-hosted workspace room sharing the official RoomView layout structure. */
 export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, joined, admissionRevision, onExit }) => {
   useLocale();
   const { activeModal } = useModal();
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
+  const isDocked = useStore((s) => s.isChatDocked) && !isMobile;
+
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<'chat' | 'participants'>('chat');
+  const [readCount, setReadCount] = useState(0);
+
   const canModerate = joined.canModerate === true;
   const room = useBusinessRoom(
     { ...joined.session, maxVideoBitrateKbps: joined.qualityPolicy?.maxVideoBitrateKbps },
@@ -40,51 +54,110 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
   });
   const apps = useBusinessRoomApps(room, joined.room.enabledApps);
 
-  const { capture, participants } = room;
+  useEffect(() => {
+    if (isMobile) setSidebarOpen(false);
+  }, [isMobile]);
+
+  const { capture, participants, messages } = room;
   const local = participants.find((participant) => participant.isLocal);
   const captureKinds = (['recording', 'transcription'] as BusinessCaptureKind[]).filter(
     (kind) => canModerate && joined.capture?.[kind],
   );
 
-  return (
-    <div className="room-layout">
-      <div className="stream-area">
-        {room.connected ? (
-          <BusinessRoomStage participants={participants} apps={apps.instances} />
-        ) : (
-          <div className="business-auth-view">
-            <span className="loading-spinner" role="status" aria-label={t('business.room.joining')} />
-          </div>
-        )}
+  const readingChat = sidebarOpen && sidebarTab === 'chat';
+  useEffect(() => {
+    if (readingChat && readCount !== messages.length) {
+      setReadCount(messages.length);
+    }
+  }, [readingChat, readCount, messages.length]);
 
-        <div className="business-room-status" role="status">
-          {capture.recording && <span className="is-live">{t('business.room.recording')}</span>}
-          {capture.transcription && <span className="is-live">{t('business.room.transcribing')}</span>}
-          {room.reconnecting && <span>{t('business.room.reconnecting')}</span>}
+  const unreadChat = readingChat ? 0 : messages.slice(readCount).filter((message) => !message.isLocal).length;
+  const waitingCount = host.admissions.length;
+  const badgeTotal = unreadChat + waitingCount;
+
+  const toggleSidebar = () => {
+    if (!sidebarOpen && waitingCount > 0) setSidebarTab('participants');
+    setSidebarOpen((prev) => !prev);
+  };
+
+  const toggleDocked = () => {
+    localStorage.setItem('p2sharer_chat_docked', String(!isDocked));
+    stateStore.set((state) => {
+      state.isChatDocked = !isDocked;
+    });
+  };
+
+  return (
+    <section className="view active" id="view-group-room">
+      <div className={`room-layout ${isMobile ? 'is-mobile' : ''}`} id="room-layout-container" ref={layoutRef}>
+        <div className="stream-area">
+          {room.connected ? (
+            <BusinessRoomStage participants={participants} apps={apps.instances} />
+          ) : (
+            <div className="business-auth-view">
+              <span className="loading-spinner" role="status" aria-label={t('business.room.joining')} />
+            </div>
+          )}
+
+          {(capture.recording || capture.transcription || room.reconnecting) && (
+            <div className="business-room-status" role="status">
+              {capture.recording && <span className="is-live">{t('business.room.recording')}</span>}
+              {capture.transcription && <span className="is-live">{t('business.room.transcribing')}</span>}
+              {room.reconnecting && <span>{t('business.room.reconnecting')}</span>}
+            </div>
+          )}
+
+          <BusinessRoomDock
+            devices={{
+              mic: local?.micEnabled ?? false,
+              camera: local?.cameraEnabled ?? false,
+              screen: local?.screenEnabled ?? false,
+            }}
+            isLocalSpeaking={Boolean(local?.isSpeaking && local?.micEnabled)}
+            appsAvailable={apps.available && room.connected}
+            captureKinds={captureKinds}
+            capture={capture}
+            busyCapture={host.busyCapture}
+            onToggleDevice={(device, enabled) => void room.toggleDevice(device, enabled)}
+            onToggleCapture={(kind, action) => void host.setCapture(kind, action)}
+            onLeave={() => onExit('left')}
+          />
         </div>
 
-        <BusinessRoomDock
-          devices={{
-            mic: local?.micEnabled ?? false,
-            camera: local?.cameraEnabled ?? false,
-            screen: local?.screenEnabled ?? false,
-          }}
-          appsAvailable={apps.available && room.connected}
-          captureKinds={captureKinds}
-          capture={capture}
-          busyCapture={host.busyCapture}
-          onToggleDevice={(device, enabled) => void room.toggleDevice(device, enabled)}
-          onToggleCapture={(kind, action) => void host.setCapture(kind, action)}
-          onLeave={() => onExit('left')}
-        />
         <BusinessRoomSidebar
+          layoutRef={layoutRef}
+          docked={isDocked}
+          open={sidebarOpen}
+          activeTab={sidebarTab}
+          unreadChat={unreadChat}
+          waitingCount={waitingCount}
           participants={participants}
-          messages={room.messages}
+          messages={messages}
           host={canModerate ? host : null}
+          onSelectTab={setSidebarTab}
+          onToggleDocked={toggleDocked}
+          onClose={() => setSidebarOpen(false)}
           onSendChat={room.sendChat}
         />
+
+        <div
+          className={`room-chat-fab-wrap ${badgeTotal > 0 ? 'has-unread' : ''} ${isDocked && sidebarOpen ? 'is-hidden' : ''}`}
+        >
+          <TooltipButton
+            tooltip={sidebarOpen ? t('message.182641374267') : t('message.86d416fc47cf')}
+            className={`room-chat-fab ${sidebarOpen ? 'is-open' : ''}`}
+            id="btn-sidebar-edge-toggle"
+            onClick={toggleSidebar}
+            aria-expanded={sidebarOpen}
+            aria-controls="room-sidebar"
+            aria-label={sidebarOpen ? t('message.182641374267') : t('message.86d416fc47cf')}
+          >
+            <AppIcon name="messages" size={22} />
+            {!sidebarOpen && <UnreadChatBadge count={badgeTotal} />}
+          </TooltipButton>
+        </div>
       </div>
       <Suspense fallback={null}>{activeModal === 'apps' && <AppsModal kinds={apps.kinds} />}</Suspense>
-    </div>
+    </section>
   );
 };

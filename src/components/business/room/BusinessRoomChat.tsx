@@ -26,7 +26,7 @@ export const BusinessRoomChat: React.FC<BusinessRoomChatProps> = ({ messages, on
   };
 
   return (
-    <>
+    <div className="business-chat-pane">
       <div className="business-chat-messages" ref={listRef}>
         {messages.length === 0 ? (
           <div className="saved-rooms-empty">
@@ -61,6 +61,6 @@ export const BusinessRoomChat: React.FC<BusinessRoomChatProps> = ({ messages, on
           <Send size={14} />
         </button>
       </form>
-    </>
+    </div>
   );
 };

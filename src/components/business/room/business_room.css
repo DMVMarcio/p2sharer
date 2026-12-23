@@ -94,6 +94,14 @@
   font-weight: 600;
 }
 
+.business-chat-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
 .business-chat-messages {
   flex: 1;
   min-height: 0;
@@ -181,34 +189,6 @@
   border-radius: 50%;
   background: var(--danger-text);
   content: '';
-}
-
-.business-room-tabs {
-  display: flex;
-  gap: 4px;
-}
-
-.business-room-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.business-room-tab:hover,
-.business-room-tab.is-active {
-  color: var(--text-primary);
-}
-
-.business-room-tab.is-active {
-  background: var(--bg-control-hover);
 }
 
 .business-room-people,
