@@ -33,6 +33,7 @@ import { showToast } from '../../hooks/useToast';
 import type { BusinessDisconnectCause } from '../../services/business_media_transport';
 import {
   applyNativeBusinessBrand,
+  BusinessApiError,
   BusinessDesktopClient,
   businessRoomUrl,
   connectBusinessRealtime,
@@ -356,7 +357,8 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       if (me?.portal?.organization.id) setOrgId(me.portal.organization.id);
       setPassword('');
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Falha ao autenticar');
+      const rejected = err instanceof BusinessApiError && err.code === 'INVALID_CREDENTIALS';
+      setAuthError(t(rejected ? 'business.shell.badCredentials' : 'business.shell.signInFailed'));
     } finally {
       setAuthSubmitting(false);
     }
@@ -440,10 +442,10 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       setSchedTitle('');
       setSchedEmails('');
       setScheduleOpen(false);
-      showToast('Reunião agendada com sucesso', 3500, 'success');
+      showToast(t('business.shell.meetingScheduled'), 3500, 'success');
       void loadWorkspaceData(true);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Falha ao agendar reunião', 4500, 'error');
+    } catch {
+      showToast(t('business.shell.scheduleFailed'), 4500, 'error');
     } finally {
       setSchedSubmitting(false);
     }
@@ -463,10 +465,11 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       setNewRoomPass('');
       setNewRoomGuests(true);
       setCreateRoomOpen(false);
-      showToast('Sala criada com sucesso', 3200, 'success');
+      showToast(t('business.shell.roomCreated'), 3200, 'success');
       void loadWorkspaceData(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Falha ao criar sala', 4500, 'error');
+      const full = err instanceof BusinessApiError && err.code === 'ROOM_LIMIT_REACHED';
+      showToast(t(full ? 'business.shell.roomLimit' : 'business.shell.createFailed'), 4500, 'error');
     } finally {
       setCreatingRoom(false);
     }
@@ -478,18 +481,29 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
     try {
       await client.deleteRoom(deletingRoom.id);
       setDeletingRoom(null);
-      showToast('Sala excluída', 3000, 'success');
+      showToast(t('business.shell.roomDeleted'), 3000, 'success');
       void loadWorkspaceData(true);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Sem permissão para excluir esta sala', 4500, 'error');
+    } catch {
+      showToast(t('business.shell.deleteFailed'), 4500, 'error');
     } finally {
       setDeletingBusy(false);
     }
   };
 
+  const answerInvitation = async (id: string, accept: boolean) => {
+    try {
+      if (accept) await client.acceptInvitation(id);
+      else await client.declineInvitation(id);
+      if (accept) showToast(t('business.shell.inviteAccepted'), 3500, 'success');
+    } catch {
+      showToast(t('business.room.actionFailed'), 3500, 'error');
+    }
+    void loadWorkspaceData(true);
+  };
+
   const handleCopyLink = (url: string) => {
     void navigator.clipboard.writeText(url);
-    showToast('Link copiado para a área de transferência', 2800, 'success');
+    showToast(t('business.shell.linkCopied'), 2800, 'success');
   };
 
   const openWebPortal = () => {
@@ -566,10 +580,10 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
   const totalNotifBadge = unreadCount + pendingInvites.length;
   const realtimeLabel =
     realtimeStatus === 'connected'
-      ? 'Tempo real ativo'
+      ? t('business.shell.realtimeOn')
       : realtimeStatus === 'reconnecting'
-        ? 'Reconectando...'
-        : 'Offline';
+        ? t('business.room.reconnecting')
+        : t('business.shell.offline');
 
   return (
     <>
@@ -610,32 +624,32 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             </span>
           </div>
 
-          <div className="window-caption-controls" role="group" aria-label="Controles da janela">
-            <Tooltip content="Minimizar">
+          <div className="window-caption-controls" role="group" aria-label={t('message.a64ca0dc164b')}>
+            <Tooltip content={t('message.3fc5f90b27f1')}>
               <button
                 type="button"
                 className="btn window-caption-button"
-                aria-label="Minimizar"
+                aria-label={t('message.3fc5f90b27f1')}
                 onClick={() => runWindowAction('minimize')}
               >
                 <Minus size={12} aria-hidden="true" />
               </button>
             </Tooltip>
-            <Tooltip content={maximized ? 'Restaurar' : 'Maximizar'}>
+            <Tooltip content={maximized ? t('message.eda02893d340') : t('message.092b9ccfbf63')}>
               <button
                 type="button"
                 className="btn window-caption-button"
-                aria-label={maximized ? 'Restaurar' : 'Maximizar'}
+                aria-label={maximized ? t('message.eda02893d340') : t('message.092b9ccfbf63')}
                 onClick={() => runWindowAction('toggleMaximize')}
               >
                 {maximized ? <Copy size={11} aria-hidden="true" /> : <Square size={11} aria-hidden="true" />}
               </button>
             </Tooltip>
-            <Tooltip content="Fechar">
+            <Tooltip content={t('message.0f2bd88ef0ac')}>
               <button
                 type="button"
                 className="btn window-caption-button window-caption-close"
-                aria-label="Fechar"
+                aria-label={t('message.0f2bd88ef0ac')}
                 onClick={() => runWindowAction('close')}
               >
                 <X size={14} aria-hidden="true" />
@@ -658,13 +672,13 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 <strong>{activeSession.roomTitle}</strong>
                 {activeSession.hasPassword && <LockKeyhole size={14} className="room-lock-icon" aria-hidden="true" />}
                 <TooltipButton
-                  tooltip="Copiar link de convite"
-                  aria-label="Copiar link de convite"
+                  tooltip={t('business.shell.copyInvite')}
+                  aria-label={t('business.shell.copyInvite')}
                   className="btn btn-secondary btn-sm header-room-action"
                   onClick={() => handleCopyLink(activeSession.joinUrl)}
                 >
                   <AppIcon name="copy" size={14} />
-                  <span>Convidar</span>
+                  <span>{t('header.invite')}</span>
                 </TooltipButton>
               </div>
             )}
@@ -673,8 +687,8 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
           <div className="header-user-info">
             {user && (
               <TooltipButton
-                tooltip="Notificações"
-                aria-label="Notificações"
+                tooltip={t('business.shell.notifications')}
+                aria-label={t('business.shell.notifications')}
                 className="btn-icon-header is-home-ghost business-notif-trigger"
                 onClick={() => setNotifOpen(true)}
               >
@@ -686,7 +700,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             {user && (
               <TooltipButton
                 tooltip={user.email}
-                aria-label="Menu da conta"
+                aria-label={t('business.shell.accountMenu')}
                 className="user-pill is-home-avatar"
                 onClick={(event) =>
                   openContextMenu(
@@ -694,19 +708,19 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                     [
                       {
                         id: 'portal',
-                        label: 'Abrir Portal Web',
+                        label: t('business.shell.openPortal'),
                         icon: <ExternalLink size={15} />,
                         onSelect: openWebPortal,
                       },
                       {
                         id: 'theme',
-                        label: themeMode === 'light' ? 'Tema escuro' : 'Tema claro',
+                        label: themeMode === 'light' ? t('business.shell.darkTheme') : t('business.shell.lightTheme'),
                         icon: themeMode === 'light' ? <Moon size={15} /> : <Sun size={15} />,
                         onSelect: toggleTheme,
                       },
                       {
                         id: 'logout',
-                        label: 'Sair da conta',
+                        label: t('business.shell.signOut'),
                         icon: <LogOut size={15} />,
                         danger: true,
                         onSelect: () => void handleLogout(),
@@ -728,8 +742,8 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             )}
 
             <TooltipButton
-              tooltip="Configurações"
-              aria-label="Configurações"
+              tooltip={t('message.76b0fb6ad189')}
+              aria-label={t('message.76b0fb6ad189')}
               className="btn-icon-header is-home-ghost"
               id="btn-open-settings"
               onClick={() => openModal('settings')}
@@ -752,7 +766,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             </Suspense>
           ) : authBooting ? (
             <div className="business-auth-view">
-              <span className="loading-spinner" aria-label="Carregando workspace" />
+              <span className="loading-spinner" aria-label={t('business.shell.loading')} />
             </div>
           ) : !user ? (
             /* Official P2Sharer-styled Login Screen */
@@ -769,7 +783,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                     )}
                     <div>
                       <h1>{branding.brandName}</h1>
-                      <p>{branding.welcomeMessage || 'Entre com sua conta corporativa para acessar suas salas.'}</p>
+                      <p>{branding.welcomeMessage || t('business.shell.welcome')}</p>
                     </div>
                   </div>
 
@@ -785,7 +799,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                       }}
                     >
                       <LogIn size={14} />
-                      <span>Conta corporativa</span>
+                      <span>{t('business.shell.companyAccount')}</span>
                     </button>
                     <button
                       type="button"
@@ -798,7 +812,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                       }}
                     >
                       <Users size={14} />
-                      <span>Convidado</span>
+                      <span>{t('business.room.guest')}</span>
                     </button>
                   </div>
 
@@ -807,79 +821,78 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                   {authMode === 'login' ? (
                     <form onSubmit={handleLoginSubmit} autoComplete="off" className="business-form-stack">
                       <div className="form-group">
-                        <label htmlFor="biz-login-email">E-mail corporativo</label>
+                        <label htmlFor="biz-login-email">{t('business.shell.workEmail')}</label>
                         <input
                           id="biz-login-email"
                           type="email"
                           required
                           autoComplete="off"
                           className="text-input"
-                          placeholder="voce@empresa.com"
+                          placeholder={t('business.shell.emailExample')}
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                         />
                       </div>
                       <div className="form-group">
-                        <label htmlFor="biz-login-pass">Senha</label>
+                        <label htmlFor="biz-login-pass">{t('business.shell.password')}</label>
                         <input
                           id="biz-login-pass"
                           type="password"
                           required
                           autoComplete="off"
                           className="text-input"
-                          placeholder="Sua senha"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                         />
                       </div>
                       <button type="submit" className="btn btn-primary" disabled={authSubmitting}>
                         <LogIn size={16} />
-                        <span>{authSubmitting ? 'Entrando...' : 'Entrar no Workspace'}</span>
+                        <span>{authSubmitting ? t('business.shell.signingIn') : t('business.shell.signIn')}</span>
                       </button>
                     </form>
                   ) : (
                     <form onSubmit={handleGuestJoinSubmit} autoComplete="off" className="business-form-stack">
                       <div className="form-group">
-                        <label htmlFor="biz-guest-name">Seu nome</label>
+                        <label htmlFor="biz-guest-name">{t('business.shell.yourName')}</label>
                         <input
                           id="biz-guest-name"
                           type="text"
                           required
                           autoComplete="off"
                           className="text-input"
-                          placeholder="Como você aparecerá na sala"
+                          placeholder={t('business.shell.guestNameHint')}
                           value={guestName}
                           onChange={(e) => setGuestName(e.target.value)}
                         />
                       </div>
                       <div className="form-group">
-                        <label htmlFor="biz-guest-code">Código da sala ou reunião</label>
+                        <label htmlFor="biz-guest-code">{t('business.shell.roomOrMeetingCode')}</label>
                         <input
                           id="biz-guest-code"
                           type="text"
                           required
                           autoComplete="off"
                           className="text-input"
-                          placeholder="Ex.: daily-standup ou ABC123"
+                          placeholder={t('business.shell.codeExample')}
                           value={guestCode}
                           onChange={(e) => setGuestCode(e.target.value)}
                         />
                       </div>
                       <div className="form-group">
-                        <label htmlFor="biz-guest-pass">Senha da sala (opcional)</label>
+                        <label htmlFor="biz-guest-pass">{t('business.shell.passwordOptional')}</label>
                         <input
                           id="biz-guest-pass"
                           type="password"
                           autoComplete="off"
                           className="text-input"
-                          placeholder="Se a sala exigir senha"
+                          placeholder={t('business.shell.passwordIfNeeded')}
                           value={guestPassword}
                           onChange={(e) => setGuestPassword(e.target.value)}
                         />
                       </div>
                       <button type="submit" className="btn btn-primary" disabled={Boolean(joiningRoomCode)}>
                         <AppIcon name="sign-in" size={16} />
-                        <span>{joiningRoomCode ? 'Conectando...' : 'Entrar na sala'}</span>
+                        <span>{joiningRoomCode ? t('business.room.joining') : t('message.f1388bfdc0f9')}</span>
                       </button>
                     </form>
                   )}
@@ -905,7 +918,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
 
               <div className="hero-container home-dashboard">
                 <header className="home-greeting">
-                  <h1 className="home-greeting-title">Olá, {user.name}</h1>
+                  <h1 className="home-greeting-title">{t('business.shell.greeting', { v0: user.name })}</h1>
                   <p className="home-greeting-version">
                     {branding.brandName} • {realtimeLabel}
                   </p>
@@ -920,7 +933,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                         onClick={() => setCreateRoomOpen(true)}
                       >
                         <Plus size={17} />
-                        <span>Nova sala</span>
+                        <span>{t('home.newRoom')}</span>
                       </button>
                       <button
                         type="button"
@@ -928,7 +941,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                         onClick={() => setScheduleOpen(true)}
                       >
                         <CalendarPlus size={17} />
-                        <span>Agendar reunião</span>
+                        <span>{t('business.shell.scheduleMeeting')}</span>
                       </button>
                     </>
                   )}
@@ -938,11 +951,11 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                     onClick={() => setJoinCodeOpen(true)}
                   >
                     <AppIcon name="sign-in" size={17} />
-                    <span>Entrar por código</span>
+                    <span>{t('business.shell.joinByCode')}</span>
                   </button>
                   <TooltipButton
-                    tooltip="Abrir Portal Web"
-                    aria-label="Abrir Portal Web"
+                    tooltip={t('business.shell.openPortal')}
+                    aria-label={t('business.shell.openPortal')}
                     className="home-circle-icon-btn"
                     onClick={openWebPortal}
                   >
@@ -954,22 +967,22 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 <section className="saved-rooms-section" aria-labelledby="biz-rooms-title">
                   <div className="saved-rooms-heading">
                     <div className="saved-rooms-title-group">
-                      <h2 id="biz-rooms-title">Salas persistentes</h2>
+                      <h2 id="biz-rooms-title">{t('business.shell.persistentRooms')}</h2>
                       <SavedRoomsSearch query={roomSearch} onQueryChange={setRoomSearch} />
                     </div>
                   </div>
 
                   {loadingWorkspace && rooms.length === 0 ? (
                     <div className="saved-rooms-empty">
-                      <span className="loading-spinner" aria-label="Carregando salas" />
+                      <span className="loading-spinner" aria-label={t('business.shell.loading')} />
                     </div>
                   ) : filteredRooms.length === 0 ? (
                     <div className="saved-rooms-empty is-entering">
-                      <strong>{roomSearch.trim() ? 'Nenhuma sala encontrada' : 'Nenhuma sala criada ainda'}</strong>
+                      <strong>
+                        {roomSearch.trim() ? t('business.shell.noRoomsFound') : t('business.shell.noRooms')}
+                      </strong>
                       <p>
-                        {roomSearch.trim()
-                          ? 'Tente buscar por outro nome ou código.'
-                          : 'Crie salas persistentes pelo portal web ou agende uma reunião agora.'}
+                        {roomSearch.trim() ? t('business.shell.noRoomsFoundHint') : t('business.shell.noRoomsHint')}
                       </p>
                     </div>
                   ) : (
@@ -999,13 +1012,13 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                               openContextMenu(event, [
                                 {
                                   id: 'enter',
-                                  label: 'Entrar na sala',
+                                  label: t('message.f1388bfdc0f9'),
                                   icon: <AppIcon name="sign-in" size={15} />,
                                   onSelect: () => handleEnterRoom({ code: room.slug, title: room.title, joinUrl }),
                                 },
                                 {
                                   id: 'copy',
-                                  label: 'Copiar link de convite',
+                                  label: t('business.shell.copyInvite'),
                                   icon: <AppIcon name="copy" size={15} />,
                                   onSelect: () => handleCopyLink(joinUrl),
                                 },
@@ -1013,7 +1026,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   ? [
                                       {
                                         id: 'delete',
-                                        label: 'Excluir sala',
+                                        label: t('business.shell.deleteRoom'),
                                         icon: <Trash2 size={15} />,
                                         danger: true,
                                         onSelect: () => setDeletingRoom(room),
@@ -1029,7 +1042,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                 <button
                                   type="button"
                                   className="btn saved-room-drag-handle"
-                                  aria-label={`Reordenar ${room.title}`}
+                                  aria-label={t('business.shell.reorderNamed', { v0: room.title })}
                                   disabled={orderedRooms.length < 2 || isFilteringRooms}
                                   {...sortable.handleProps(room.id)}
                                 >
@@ -1039,8 +1052,8 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   <TooltipButton
                                     className="btn saved-room-remove"
                                     onClick={() => setDeletingRoom(room)}
-                                    tooltip={`Excluir ${room.title}`}
-                                    aria-label={`Excluir ${room.title}`}
+                                    tooltip={t('business.shell.deleteNamed', { v0: room.title })}
+                                    aria-label={t('business.shell.deleteNamed', { v0: room.title })}
                                   >
                                     <Trash2 size={14} aria-hidden="true" />
                                   </TooltipButton>
@@ -1050,7 +1063,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                 <ActivityParticipants
                                   className="saved-room-participants"
                                   maxVisible={4}
-                                  ariaLabel={`${activeParticipants.length} participantes ao vivo`}
+                                  ariaLabel={t('business.shell.peopleLive', { v0: activeParticipants.length })}
                                   people={activeParticipants.map((p) => ({
                                     id: p.identity,
                                     name: p.name,
@@ -1067,12 +1080,12 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   {activeParticipants.length > 0
                                     ? activeParticipants.map((p) => p.name).join(', ')
                                     : room.allowGuests
-                                      ? 'Aberta a convidados'
-                                      : 'Somente equipe'}
+                                      ? t('business.shell.openToGuests')
+                                      : t('business.shell.teamOnly')}
                                 </span>
                                 <div className="saved-room-code-row">
                                   <span className="saved-room-id">{`#${room.slug}`}</span>
-                                  {room.hasPassword && <LockKeyhole size={11} aria-label="Protegida por senha" />}
+                                  {room.hasPassword && <LockKeyhole size={11} aria-label={t('message.b7ceb0729ce2')} />}
                                 </div>
                               </div>
 
@@ -1084,12 +1097,12 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   onClick={() => handleEnterRoom({ code: room.slug, title: room.title, joinUrl })}
                                 >
                                   <AppIcon name="sign-in" size={15} />
-                                  <span>{isJoining ? 'Entrando...' : 'Entrar'}</span>
+                                  <span>{isJoining ? t('business.shell.joining') : t('business.room.join')}</span>
                                 </button>
                                 <TooltipButton
                                   className="btn saved-room-icon-button"
-                                  tooltip="Copiar link de convite"
-                                  aria-label={`Copiar link de ${room.title}`}
+                                  tooltip={t('business.shell.copyInvite')}
+                                  aria-label={t('business.shell.copyLinkOf', { v0: room.title })}
                                   onClick={() => handleCopyLink(joinUrl)}
                                 >
                                   <AppIcon name="copy" size={15} />
@@ -1107,14 +1120,14 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 <section className="saved-rooms-section" aria-labelledby="biz-meetings-title">
                   <div className="saved-rooms-heading">
                     <div className="saved-rooms-title-group">
-                      <h2 id="biz-meetings-title">Reuniões agendadas</h2>
+                      <h2 id="biz-meetings-title">{t('business.shell.meetings')}</h2>
                     </div>
                   </div>
 
                   {activeMeetings.length === 0 ? (
                     <div className="saved-rooms-empty is-entering">
-                      <strong>Nenhuma reunião agendada</strong>
-                      <p>Use o botão "Agendar reunião" acima para criar um encontro com sua equipe ou clientes.</p>
+                      <strong>{t('business.shell.noMeetings')}</strong>
+                      <p>{t('business.shell.noMeetingsHint')}</p>
                     </div>
                   ) : (
                     <div className="saved-rooms-grid">
@@ -1147,8 +1160,8 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   <span className="business-status-dot is-online" />
                                   <span>
                                     {activeParticipants.length > 0
-                                      ? `${activeParticipants.length} ao vivo`
-                                      : 'Em andamento'}
+                                      ? t('business.shell.peopleLive', { v0: activeParticipants.length })
+                                      : t('business.shell.inProgress')}
                                   </span>
                                 </span>
                               )}
@@ -1156,7 +1169,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                 <ActivityParticipants
                                   className="saved-room-participants"
                                   maxVisible={4}
-                                  ariaLabel={`${activeParticipants.length} participantes ao vivo`}
+                                  ariaLabel={t('business.shell.peopleLive', { v0: activeParticipants.length })}
                                   people={activeParticipants.map((p) => ({
                                     id: p.identity,
                                     name: p.name,
@@ -1186,12 +1199,12 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                                   onClick={() => handleEnterRoom({ code: m.joinCode, title: m.title, joinUrl })}
                                 >
                                   <AppIcon name="sign-in" size={15} />
-                                  <span>{isJoining ? 'Entrando...' : 'Entrar'}</span>
+                                  <span>{isJoining ? t('business.shell.joining') : t('business.room.join')}</span>
                                 </button>
                                 <TooltipButton
                                   className="btn saved-room-icon-button"
-                                  tooltip="Copiar link da reunião"
-                                  aria-label={`Copiar link de ${m.title}`}
+                                  tooltip={t('business.shell.copyInvite')}
+                                  aria-label={t('business.shell.copyLinkOf', { v0: m.title })}
                                   onClick={() => handleCopyLink(joinUrl)}
                                 >
                                   <AppIcon name="copy" size={15} />
@@ -1213,15 +1226,15 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       {/* Canonical ModalDialog: Schedule Meeting */}
       {scheduleOpen && (
         <ModalDialog
-          title="Agendar reunião"
-          subtitle="Crie um encontro e envie convites automaticamente."
+          title={t('business.shell.scheduleMeeting')}
+          subtitle={t('business.shell.scheduleHint')}
           icon={<CalendarPlus size={18} />}
           busy={schedSubmitting}
           onClose={() => setScheduleOpen(false)}
           footer={(close) => (
             <>
               <button type="button" className="btn btn-secondary" onClick={close} disabled={schedSubmitting}>
-                Cancelar
+                {t('business.room.cancel')}
               </button>
               <button
                 type="submit"
@@ -1229,7 +1242,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 className="btn btn-primary"
                 disabled={schedSubmitting || !schedTitle.trim()}
               >
-                {schedSubmitting ? 'Agendando...' : 'Agendar reunião'}
+                {schedSubmitting ? t('business.shell.scheduling') : t('business.shell.scheduleMeeting')}
               </button>
             </>
           )}
@@ -1241,21 +1254,21 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             className="business-form-stack"
           >
             <div className="form-group">
-              <label htmlFor="biz-sched-title">Título da reunião</label>
+              <label htmlFor="biz-sched-title">{t('business.shell.meetingTitle')}</label>
               <input
                 id="biz-sched-title"
                 type="text"
                 required
                 autoComplete="off"
                 className="text-input"
-                placeholder="Ex.: Alinhamento semanal"
+                placeholder={t('business.shell.meetingExample')}
                 value={schedTitle}
                 onChange={(e) => setSchedTitle(e.target.value)}
               />
             </div>
             <div className="business-form-grid-2">
               <div className="form-group">
-                <label htmlFor="biz-sched-start">Início</label>
+                <label htmlFor="biz-sched-start">{t('business.shell.start')}</label>
                 <input
                   id="biz-sched-start"
                   type="datetime-local"
@@ -1266,7 +1279,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="biz-sched-end">Término</label>
+                <label htmlFor="biz-sched-end">{t('business.shell.end')}</label>
                 <input
                   id="biz-sched-end"
                   type="datetime-local"
@@ -1278,19 +1291,19 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
               </div>
             </div>
             <div className="form-group">
-              <label htmlFor="biz-sched-emails">Convidados por e-mail (opcional)</label>
+              <label htmlFor="biz-sched-emails">{t('business.shell.guestEmails')}</label>
               <input
                 id="biz-sched-emails"
                 type="text"
                 autoComplete="off"
                 className="text-input"
-                placeholder="cliente@empresa.com, colega@empresa.com"
+                placeholder={t('business.shell.emailExample')}
                 value={schedEmails}
                 onChange={(e) => setSchedEmails(e.target.value)}
               />
             </div>
             <label className="business-switch-row">
-              <span>Permitir entrada de convidados externos</span>
+              <span>{t('business.shell.allowGuests')}</span>
               <span className="modern-switch">
                 <input type="checkbox" checked={schedGuests} onChange={(e) => setSchedGuests(e.target.checked)} />
                 <span className="switch-slider" />
@@ -1303,15 +1316,15 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       {/* Canonical ModalDialog: Join by Code */}
       {joinCodeOpen && (roomEntry.step.kind === 'idle' || roomEntry.step.kind === 'joining') && (
         <ModalDialog
-          title="Entrar por código"
-          subtitle="Informe o código da sala ou da reunião agendada."
+          title={t('business.shell.joinByCode')}
+          subtitle={t('business.shell.joinByCodeHint')}
           icon={<AppIcon name="sign-in" size={18} />}
           busy={Boolean(joiningRoomCode)}
           onClose={() => setJoinCodeOpen(false)}
           footer={(close) => (
             <>
               <button type="button" className="btn btn-secondary" onClick={close}>
-                Cancelar
+                {t('business.room.cancel')}
               </button>
               <button
                 type="submit"
@@ -1319,7 +1332,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 className="btn btn-primary"
                 disabled={!manualCode.trim() || Boolean(joiningRoomCode)}
               >
-                {joiningRoomCode ? 'Entrando...' : 'Entrar'}
+                {joiningRoomCode ? t('business.shell.joining') : t('business.room.join')}
               </button>
             </>
           )}
@@ -1341,26 +1354,26 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             }}
           >
             <div className="form-group">
-              <label htmlFor="biz-manual-code">Código</label>
+              <label htmlFor="biz-manual-code">{t('message.f58b85570398')}</label>
               <input
                 id="biz-manual-code"
                 type="text"
                 required
                 autoComplete="off"
                 className="text-input"
-                placeholder="Ex.: daily-standup ou ABC123"
+                placeholder={t('business.shell.codeExample')}
                 value={manualCode}
                 onChange={(e) => setManualCode(e.target.value)}
               />
             </div>
             <div className="form-group">
-              <label htmlFor="biz-manual-pass">Senha (opcional)</label>
+              <label htmlFor="biz-manual-pass">{t('business.shell.passwordOptional')}</label>
               <input
                 id="biz-manual-pass"
                 type="password"
                 autoComplete="off"
                 className="text-input"
-                placeholder="Se a sala exigir senha"
+                placeholder={t('business.shell.passwordIfNeeded')}
                 value={manualCodePass}
                 onChange={(e) => setManualCodePass(e.target.value)}
               />
@@ -1374,7 +1387,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       {/* Canonical ModalDialog: Notifications & Invites */}
       {notifOpen && (
         <ModalDialog
-          title="Notificações"
+          title={t('business.shell.notifications')}
           icon={<Bell size={18} />}
           className="modal-lg"
           onClose={() => setNotifOpen(false)}
@@ -1389,11 +1402,11 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                   }}
                 >
                   <CheckCheck size={15} />
-                  <span>Marcar todas como lidas</span>
+                  <span>{t('business.shell.markAllRead')}</span>
                 </button>
               )}
               <button type="button" className="btn btn-primary" onClick={close}>
-                Fechar
+                {t('message.0f2bd88ef0ac')}
               </button>
             </>
           )}
@@ -1402,31 +1415,28 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             {pendingInvites.map((inv) => (
               <div key={inv.id} className="business-notif-item is-unread">
                 <div className="business-notif-item-header">
-                  <strong>Convite para {inv.orgName}</strong>
+                  <strong>{t('business.shell.inviteTo', { v0: inv.orgName })}</strong>
                 </div>
-                <p>Você foi convidado para participar desta organização com o cargo {inv.role}.</p>
+                <p>{t('business.shell.inviteBody')}</p>
                 <div className="business-notif-actions">
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
                     onClick={() => {
-                      void client.acceptInvitation(inv.id).then(() => {
-                        showToast(`Convite aceito para ${inv.orgName}`, 3500, 'success');
-                        void loadWorkspaceData(true);
-                      });
+                      void answerInvitation(inv.id, true);
                     }}
                   >
                     <Check size={14} />
-                    <span>Aceitar</span>
+                    <span>{t('remoteControl.accept')}</span>
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
-                      void client.declineInvitation(inv.id).then(() => void loadWorkspaceData(true));
+                      void answerInvitation(inv.id, false);
                     }}
                   >
-                    Recusar
+                    {t('remoteControl.decline')}
                   </button>
                 </div>
               </div>
@@ -1434,8 +1444,8 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
 
             {notifications.length === 0 && pendingInvites.length === 0 ? (
               <div className="saved-rooms-empty">
-                <strong>Tudo em dia</strong>
-                <p>Você não tem novas notificações no momento.</p>
+                <strong>{t('business.shell.allCaughtUp')}</strong>
+                <p>{t('business.shell.noNotifications')}</p>
               </div>
             ) : (
               notifications.map((n) => (
@@ -1457,15 +1467,15 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       {/* Canonical ModalDialog: Create Persistent Room */}
       {createRoomOpen && (
         <ModalDialog
-          title="Nova sala persistente"
-          subtitle="Crie uma sala permanente para sua equipe."
+          title={t('business.shell.newRoomTitle')}
+          subtitle={t('business.shell.newRoomHint')}
           icon={<Plus size={18} />}
           busy={creatingRoom}
           onClose={() => setCreateRoomOpen(false)}
           footer={(close) => (
             <>
               <button type="button" className="btn btn-secondary" onClick={close} disabled={creatingRoom}>
-                Cancelar
+                {t('business.room.cancel')}
               </button>
               <button
                 type="submit"
@@ -1473,7 +1483,7 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 className="btn btn-primary"
                 disabled={creatingRoom || !newRoomTitle.trim()}
               >
-                {creatingRoom ? 'Criando...' : 'Criar sala'}
+                {creatingRoom ? t('business.shell.creating') : t('business.shell.createRoom')}
               </button>
             </>
           )}
@@ -1485,32 +1495,32 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             className="business-form-stack"
           >
             <div className="form-group">
-              <label htmlFor="biz-new-room-title">Nome da sala</label>
+              <label htmlFor="biz-new-room-title">{t('message.c59a35b4105b')}</label>
               <input
                 id="biz-new-room-title"
                 type="text"
                 required
                 autoComplete="off"
                 className="text-input"
-                placeholder="Ex.: Daily Engenharia"
+                placeholder={t('business.shell.roomExample')}
                 value={newRoomTitle}
                 onChange={(e) => setNewRoomTitle(e.target.value)}
               />
             </div>
             <div className="form-group">
-              <label htmlFor="biz-new-room-pass">Senha (opcional)</label>
+              <label htmlFor="biz-new-room-pass">{t('business.shell.passwordOptional')}</label>
               <input
                 id="biz-new-room-pass"
                 type="password"
                 autoComplete="off"
                 className="text-input"
-                placeholder="Deixe vazio para sala sem senha"
+                placeholder={t('business.shell.noPasswordHint')}
                 value={newRoomPass}
                 onChange={(e) => setNewRoomPass(e.target.value)}
               />
             </div>
             <label className="business-switch-row">
-              <span>Permitir convidados externos</span>
+              <span>{t('business.shell.allowGuests')}</span>
               <span className="modern-switch">
                 <input type="checkbox" checked={newRoomGuests} onChange={(e) => setNewRoomGuests(e.target.checked)} />
                 <span className="switch-slider" />
@@ -1523,14 +1533,14 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
       {/* Canonical ModalDialog: Delete Room Confirmation */}
       {deletingRoom && (
         <ModalDialog
-          title="Excluir sala"
+          title={t('business.shell.deleteRoom')}
           icon={<Trash2 size={18} />}
           busy={deletingBusy}
           onClose={() => setDeletingRoom(null)}
           footer={(close) => (
             <>
               <button type="button" className="btn btn-secondary" onClick={close} disabled={deletingBusy}>
-                Cancelar
+                {t('business.room.cancel')}
               </button>
               <button
                 type="button"
@@ -1538,15 +1548,12 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
                 disabled={deletingBusy}
                 onClick={() => void handleConfirmDeleteRoom()}
               >
-                {deletingBusy ? 'Excluindo...' : 'Excluir sala'}
+                {deletingBusy ? t('business.shell.deleting') : t('business.shell.deleteRoom')}
               </button>
             </>
           )}
         >
-          <p>
-            Tem certeza que deseja excluir a sala <strong>{deletingRoom.title}</strong>? Essa ação não pode ser
-            desfeita.
-          </p>
+          <p>{t('business.shell.deleteConfirm', { v0: deletingRoom.title })}</p>
         </ModalDialog>
       )}
 
