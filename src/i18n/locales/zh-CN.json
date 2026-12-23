@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "您的名字",
   "business.shell.signInSso": "使用企业 SSO 登录",
   "business.shell.ssoWaiting": "正在等待浏览器登录...（取消）",
-  "business.shell.ssoFailed": "无法完成单点登录，请重试。"
+  "business.shell.ssoFailed": "无法完成单点登录，请重试。",
+  "business.drive.companyDrive": "企业云盘",
+  "business.drive.localComputer": "此电脑",
+  "business.drive.saveHint": "直接保存到企业云盘中此房间的文件夹（继承房间隐私设置）。",
+  "business.drive.saved": "已保存到企业云盘。"
 }

@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "您的名字",
   "business.shell.signInSso": "使用企業 SSO 登入",
   "business.shell.ssoWaiting": "正在等待瀏覽器登入...（取消）",
-  "business.shell.ssoFailed": "無法完成單一登入，請重試。"
+  "business.shell.ssoFailed": "無法完成單一登入，請重試。",
+  "business.drive.companyDrive": "企業雲端硬碟",
+  "business.drive.localComputer": "這台電腦",
+  "business.drive.saveHint": "直接儲存到企業雲端硬碟中此房間的資料夾（繼承房間隱私設定）。",
+  "business.drive.saved": "已儲存到企業雲端硬碟。"
 }

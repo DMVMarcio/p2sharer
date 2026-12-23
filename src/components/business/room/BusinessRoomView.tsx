@@ -67,7 +67,11 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
     enabled: canModerate,
     admissionRevision,
   });
-  const apps = useBusinessRoomApps(room, joined.room.enabledApps);
+  const apps = useBusinessRoomApps(room, joined.room.enabledApps, {
+    client,
+    roomId: joined.room.id,
+    chatToken: joined.chatToken,
+  });
 
   useEffect(() => {
     if (isMobile) setSidebarOpen(false);

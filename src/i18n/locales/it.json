@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "Il tuo nome",
   "business.shell.signInSso": "Accedi con SSO aziendale",
   "business.shell.ssoWaiting": "In attesa di accesso nel browser... (Annulla)",
-  "business.shell.ssoFailed": "Impossibile completare il Single Sign-On. Riprova."
+  "business.shell.ssoFailed": "Impossibile completare il Single Sign-On. Riprova.",
+  "business.drive.companyDrive": "Drive aziendale",
+  "business.drive.localComputer": "Questo computer",
+  "business.drive.saveHint": "Salva direttamente nella cartella di questa stanza nel Drive aziendale.",
+  "business.drive.saved": "Salvato nel Drive aziendale."
 }

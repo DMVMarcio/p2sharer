@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "Ваше имя",
   "business.shell.signInSso": "Войти через корпоративный SSO",
   "business.shell.ssoWaiting": "Ожидание входа в браузере... (Отмена)",
-  "business.shell.ssoFailed": "Не удалось завершить вход через SSO. Попробуйте снова."
+  "business.shell.ssoFailed": "Не удалось завершить вход через SSO. Попробуйте снова.",
+  "business.drive.companyDrive": "Диск компании",
+  "business.drive.localComputer": "Этот компьютер",
+  "business.drive.saveHint": "Сохраняется напрямую в папку этой комнаты на Диске компании.",
+  "business.drive.saved": "Сохранено на Диск компании."
 }

@@ -438,6 +438,61 @@ export class BusinessDesktopClient {
     );
   }
 
+  getRoomAppsState(roomId: string, chatToken: string) {
+    return this.request<{ instances: unknown[]; snapshots: Record<string, unknown>; updatedAt: string | null }>(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/apps/state`,
+      { headers: { 'X-Room-Chat-Token': chatToken } },
+    );
+  }
+
+  saveRoomAppsState(
+    roomId: string,
+    chatToken: string,
+    input: { instances: unknown[]; snapshots: Record<string, unknown> },
+  ) {
+    return this.request<{ ok: boolean }>(`/api/v1/rooms/${encodeURIComponent(roomId)}/apps/state`, {
+      method: 'PUT',
+      headers: { 'X-Room-Chat-Token': chatToken },
+      body: JSON.stringify(input),
+    });
+  }
+
+  listRoomDriveDocuments(roomId: string, chatToken: string, kind: 'notepad' | 'whiteboard') {
+    return this.request<{
+      documents: Array<{ id: string; name: string; filename: string; sizeBytes: number; updatedAt: number }>;
+    }>(`/api/v1/rooms/${encodeURIComponent(roomId)}/drive/documents?kind=${kind}`, {
+      headers: { 'X-Room-Chat-Token': chatToken },
+    });
+  }
+
+  getRoomDriveDocument(roomId: string, chatToken: string, itemId: string) {
+    return this.request<{
+      id: string;
+      name: string;
+      filename: string;
+      sizeBytes: number;
+      content: string;
+      updatedAt: number;
+    }>(`/api/v1/rooms/${encodeURIComponent(roomId)}/drive/documents/${encodeURIComponent(itemId)}`, {
+      headers: { 'X-Room-Chat-Token': chatToken },
+    });
+  }
+
+  saveRoomDriveDocument(
+    roomId: string,
+    chatToken: string,
+    input: { name: string; kind: 'notepad' | 'whiteboard'; content: string; overwriteItemId?: string },
+  ) {
+    return this.request<{ document: { id: string; name: string; folderName?: string } }>(
+      `/api/v1/rooms/${encodeURIComponent(roomId)}/drive/documents`,
+      {
+        method: 'POST',
+        headers: { 'X-Room-Chat-Token': chatToken },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
   listRoomAdmissions(orgId: string, roomId: string) {
     return this.request<{ admissions: BusinessRoomAdmission[] }>(`/api/v1/portal/rooms/${roomId}/admissions`, {
       headers: { 'X-Org-Id': orgId },

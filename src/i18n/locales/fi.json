@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "Nimesi",
   "business.shell.signInSso": "Kirjaudu yrityksen SSO:lla",
   "business.shell.ssoWaiting": "Odotetaan selainkirjautumista... (Peruuta)",
-  "business.shell.ssoFailed": "Kertakirjautumista ei voitu suorittaa loppuun. Yritä uudelleen."
+  "business.shell.ssoFailed": "Kertakirjautumista ei voitu suorittaa loppuun. Yritä uudelleen.",
+  "business.drive.companyDrive": "Yrityksen Drive",
+  "business.drive.localComputer": "Tämä tietokone",
+  "business.drive.saveHint": "Tallennetaan suoraan tämän huoneen kansioon yrityksen Drivessa.",
+  "business.drive.saved": "Tallennettu yrityksen Driveen."
 }

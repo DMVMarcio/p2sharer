@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "Seu nome",
   "business.shell.signInSso": "Entrar com SSO corporativo",
   "business.shell.ssoWaiting": "Aguardando login no navegador... (Cancelar)",
-  "business.shell.ssoFailed": "Não foi possível concluir o login por SSO. Tente novamente."
+  "business.shell.ssoFailed": "Não foi possível concluir o login por SSO. Tente novamente.",
+  "business.drive.companyDrive": "Drive da Empresa",
+  "business.drive.localComputer": "Este computador",
+  "business.drive.saveHint": "Salva diretamente na pasta desta sala no Drive da empresa (herdando a privacidade da sala).",
+  "business.drive.saved": "Salvo no Drive da empresa."
 }

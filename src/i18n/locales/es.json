@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "Tu nombre",
   "business.shell.signInSso": "Iniciar sesión con SSO corporativo",
   "business.shell.ssoWaiting": "Esperando inicio de sesión en el navegador... (Cancelar)",
-  "business.shell.ssoFailed": "No se pudo completar el inicio de sesión SSO. Inténtalo de nuevo."
+  "business.shell.ssoFailed": "No se pudo completar el inicio de sesión SSO. Inténtalo de nuevo.",
+  "business.drive.companyDrive": "Drive de la empresa",
+  "business.drive.localComputer": "Este equipo",
+  "business.drive.saveHint": "Se guarda directamente en la carpeta de esta sala en el Drive de la empresa.",
+  "business.drive.saved": "Guardado en el Drive de la empresa."
 }

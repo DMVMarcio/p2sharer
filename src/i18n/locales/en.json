@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "Your name",
   "business.shell.signInSso": "Sign in with company SSO",
   "business.shell.ssoWaiting": "Waiting for browser sign-in... (Cancel)",
-  "business.shell.ssoFailed": "Single sign-on could not be completed. Try again."
+  "business.shell.ssoFailed": "Single sign-on could not be completed. Try again.",
+  "business.drive.companyDrive": "Company Drive",
+  "business.drive.localComputer": "This computer",
+  "business.drive.saveHint": "Saves directly into this room folder in your company Drive (inheriting room privacy).",
+  "business.drive.saved": "Saved to company Drive."
 }

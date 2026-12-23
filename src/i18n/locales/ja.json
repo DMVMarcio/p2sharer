@@ -2411,5 +2411,9 @@
   "business.shell.yourName": "お名前",
   "business.shell.signInSso": "企業 SSO でサインイン",
   "business.shell.ssoWaiting": "ブラウザでのサインインを待機中...（キャンセル）",
-  "business.shell.ssoFailed": "シングルサインオンを完了できませんでした。もう一度お試しください。"
+  "business.shell.ssoFailed": "シングルサインオンを完了できませんでした。もう一度お試しください。",
+  "business.drive.companyDrive": "企業ドライブ",
+  "business.drive.localComputer": "このコンピューター",
+  "business.drive.saveHint": "企業ドライブ内のこのルームフォルダに直接保存されます。",
+  "business.drive.saved": "企業ドライブに保存しました。"
 }
