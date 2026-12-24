@@ -22,6 +22,7 @@
   "audio.muteApp": "Mute {{app}}",
   "audio.allowApp": "Share audio from {{app}}",
   "audio.noApps": "No apps found.",
+  "audio.appClosed": "Not open right now. The filter applies when it opens.",
   "sound.appStart": "App started in the room",
   "sound.appStop": "App ended in the room",
   "tunnels.previewActive_one": "{{count}} active tunnel",

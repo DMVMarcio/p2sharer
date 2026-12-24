@@ -22,6 +22,7 @@
   "audio.muteApp": "{{app}} को म्यूट करें",
   "audio.allowApp": "{{app}} से ऑडियो साझा करें",
   "audio.noApps": "कोई ऐप्स नहीं मिला.",
+  "audio.appClosed": "अभी खुला नहीं है। खुलने पर फ़िल्टर लागू होगा।",
   "sound.appStart": "कमरे में ऐप चालू हो गया",
   "sound.appStop": "ऐप कमरे में ख़त्म हो गया",
   "tunnels.previewActive_one": "{{count}} सक्रिय टनल",

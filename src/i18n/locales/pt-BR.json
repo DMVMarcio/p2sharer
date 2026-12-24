@@ -22,6 +22,7 @@
   "audio.muteApp": "Silenciar {{app}}",
   "audio.allowApp": "Transmitir áudio de {{app}}",
   "audio.noApps": "Nenhum app encontrado.",
+  "audio.appClosed": "Não está aberto agora. O filtro vale quando ele abrir.",
   "sound.appStart": "App iniciado na sala",
   "sound.appStop": "App encerrado na sala",
   "tunnels.previewActive_one": "{{count}} túnel ativo",

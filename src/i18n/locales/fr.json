@@ -22,6 +22,7 @@
   "audio.muteApp": "Couper le son de {{app}}",
   "audio.allowApp": "Partager l'audio depuis {{app}}",
   "audio.noApps": "Aucune application trouvée.",
+  "audio.appClosed": "Pas ouverte pour l'instant. Le filtre s'appliquera à son ouverture.",
   "sound.appStart": "Application démarrée dans la salle",
   "sound.appStop": "L'application s'est terminée dans la salle",
   "tunnels.previewActive_one": "{{count}} tunnel actif",

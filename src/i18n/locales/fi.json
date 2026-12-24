@@ -22,6 +22,7 @@
   "audio.muteApp": "Mykistä {{app}}",
   "audio.allowApp": "Jaa ääntä {{app}}:sta",
   "audio.noApps": "Sovelluksia ei löytynyt.",
+  "audio.appClosed": "Ei auki juuri nyt. Suodatin tulee käyttöön, kun sovellus avataan.",
   "sound.appStart": "Sovellus käynnistyi huoneessa",
   "sound.appStop": "Sovellus päättyi huoneeseen",
   "tunnels.previewActive_one": "{{count}} aktiivinen tunneli",

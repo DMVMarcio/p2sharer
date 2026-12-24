@@ -37,6 +37,16 @@ const MAX_DESCRIPTORS = 16;
 /** Tracks still missing after this long since a transmission was announced are recovered. */
 const RECOVERY_GRACE_MS = 2500;
 
+/**
+ * A negotiated audio track stays muted until its first packet. Longer than this means the
+ * sender never completed the negotiation, which only a new one repairs.
+ */
+const SILENT_AUDIO_GRACE_MS = 6000;
+/** Wider than the request cooldown, so an attempt is not swallowed by it. */
+const SILENT_AUDIO_RETRY_MS = 10_000;
+/** Versions that send nothing while quiet look the same, so the attempts are bounded. */
+const SILENT_AUDIO_ATTEMPTS = 3;
+
 const isLive = (track: MediaStreamTrack) => track.readyState === 'live';
 
 function missingTracks(entries: StreamDescriptor[], media: Map<string, MediaStream> | undefined): MissingTracks {
@@ -67,6 +77,7 @@ export class RoomRemoteMedia {
   private observed = new WeakSet<MediaStream>();
   private firstSeen = new Map<string, number>();
   private revisions = new Map<string, number>();
+  private silentAudio = new Map<string, { track: MediaStreamTrack; attempts: number; checkAt: number }>();
 
   constructor(host: RoomRemoteMediaHost) {
     this.host = host;
@@ -104,7 +115,10 @@ export class RoomRemoteMedia {
       if (!this.firstSeen.has(key)) this.firstSeen.set(key, now);
     }
     const removed = previous.filter((entry) => !streams.some((next) => next.id === entry.id));
-    for (const entry of removed) this.firstSeen.delete(streamSlotKey(peerId, entry.id));
+    for (const entry of removed) {
+      this.firstSeen.delete(streamSlotKey(peerId, entry.id));
+      this.silentAudio.delete(streamSlotKey(peerId, entry.id));
+    }
     const media = this.media.get(peerId);
     if (media)
       for (const id of [...media.keys()])
@@ -115,7 +129,33 @@ export class RoomRemoteMedia {
     const settled = streams.filter(
       (entry) => now - (this.firstSeen.get(streamSlotKey(peerId, entry.id)) || now) >= RECOVERY_GRACE_MS,
     );
-    return { removed, ...missingTracks(settled, media) };
+    const missing = missingTracks(settled, media);
+    for (const entry of settled) if (this.needsAudioRecovery(peerId, entry, now)) missing.missingAudio = true;
+    return { removed, ...missing };
+  }
+
+  /** Whether announced screen audio is attached but has never delivered a packet. */
+  private needsAudioRecovery(peerId: string, entry: StreamDescriptor, now: number): boolean {
+    const key = streamSlotKey(peerId, entry.id);
+    const track = this.media.get(peerId)?.get(entry.id)?.getAudioTracks().find(isLive);
+    if (entry.kind !== 'screen' || !track?.muted) {
+      this.silentAudio.delete(key);
+      return false;
+    }
+    const state = this.silentAudio.get(key);
+    if (!state || state.track !== track) {
+      const attempts = state?.attempts ?? 0;
+      this.silentAudio.set(key, { track, attempts, checkAt: now + SILENT_AUDIO_GRACE_MS });
+      return false;
+    }
+    if (now < state.checkAt || state.attempts >= SILENT_AUDIO_ATTEMPTS) return false;
+    state.attempts++;
+    state.checkAt = now + SILENT_AUDIO_RETRY_MS;
+    logDiagnostic('WARN', 'transmission.receive', 'Remote audio never started; requesting recovery', {
+      mediaId: entry.id,
+      attempt: state.attempts,
+    });
+    return true;
   }
 
   public receiveBrowser(stream: MediaStream, peerId: string, metadata?: StreamDescriptor): void {
@@ -256,6 +296,7 @@ export class RoomRemoteMedia {
     this.descriptors.delete(peerId);
     this.revisions.delete(peerId);
     for (const key of this.firstSeen.keys()) if (streamOwner(key) === peerId) this.firstSeen.delete(key);
+    for (const key of this.silentAudio.keys()) if (streamOwner(key) === peerId) this.silentAudio.delete(key);
   }
 
   public clear(): void {
@@ -264,6 +305,7 @@ export class RoomRemoteMedia {
     this.pending.clear();
     this.descriptors.clear();
     this.firstSeen.clear();
+    this.silentAudio.clear();
     this.revisions.clear();
     this.observed = new WeakSet<MediaStream>();
   }

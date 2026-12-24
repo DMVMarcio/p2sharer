@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   '@trystero-p2p/core@0.25.3':
-    hash: a9d8f5c59da8d7f7e833dc71bd432219bad02552ff5aee987131e6079487a238
+    hash: 4a495aa73421980510d61075b1e1b04c2977addb2c8e42ddf0be57f8f02ba379
     path: patches/@trystero-p2p__core@0.25.3.patch
 
 importers:
@@ -126,7 +126,7 @@ importers:
         version: 3.31.3
       '@trystero-p2p/core':
         specifier: 0.25.3
-        version: 0.25.3(patch_hash=a9d8f5c59da8d7f7e833dc71bd432219bad02552ff5aee987131e6079487a238)
+        version: 0.25.3(patch_hash=4a495aa73421980510d61075b1e1b04c2977addb2c8e42ddf0be57f8f02ba379)
       '@trystero-p2p/nostr':
         specifier: ^0.25.3
         version: 0.25.3
@@ -2937,16 +2937,16 @@ snapshots:
       y-protocols: 1.0.7(yjs@13.6.33)
       yjs: 13.6.33
 
-  '@trystero-p2p/core@0.25.3(patch_hash=a9d8f5c59da8d7f7e833dc71bd432219bad02552ff5aee987131e6079487a238)': {}
+  '@trystero-p2p/core@0.25.3(patch_hash=4a495aa73421980510d61075b1e1b04c2977addb2c8e42ddf0be57f8f02ba379)': {}
 
   '@trystero-p2p/nostr@0.25.3':
     dependencies:
       '@noble/secp256k1': 3.1.0
-      '@trystero-p2p/core': 0.25.3(patch_hash=a9d8f5c59da8d7f7e833dc71bd432219bad02552ff5aee987131e6079487a238)
+      '@trystero-p2p/core': 0.25.3(patch_hash=4a495aa73421980510d61075b1e1b04c2977addb2c8e42ddf0be57f8f02ba379)
 
   '@trystero-p2p/torrent@0.25.3':
     dependencies:
-      '@trystero-p2p/core': 0.25.3(patch_hash=a9d8f5c59da8d7f7e833dc71bd432219bad02552ff5aee987131e6079487a238)
+      '@trystero-p2p/core': 0.25.3(patch_hash=4a495aa73421980510d61075b1e1b04c2977addb2c8e42ddf0be57f8f02ba379)
 
   '@types/babel__core@7.20.5':
     dependencies:

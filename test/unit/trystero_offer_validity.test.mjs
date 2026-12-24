@@ -177,7 +177,7 @@ test('polite peer rolls back glare offer, answers remote offer, and queues follo
   } finally { peer.destroy(); }
 });
 
-test('renegotiate recovers a stale unanswered have-local-offer after timeout', async (context) => {
+test('an unanswered offer is sent again unchanged before a rollback replaces it', async (context) => {
   context.mock.timers.enable({ apis: ['Date'] });
   const conn = createRenegotiationConnection('stable');
   const peer = createPeer(true, { rtcPolyfill: class { constructor() { return conn; } }, trickleIce: true });
@@ -186,10 +186,15 @@ test('renegotiate recovers a stale unanswered have-local-offer after timeout', a
   try {
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(conn.signalingState, 'have-local-offer');
+    const offers = () => signals.filter((s) => s.type === 'offer').map((s) => s.sdp);
+    context.mock.timers.tick(9000);
+    await peer.renegotiate();
+    assert.equal(conn.rollbackCount, 0);
+    assert.equal(offers().at(-1), offers().at(-2), 'a remote that already applied it can still answer');
     context.mock.timers.tick(9000);
     await peer.renegotiate();
     assert.equal(conn.rollbackCount, 1);
-    assert.equal(signals.filter((s) => s.type === 'offer').length >= 2, true);
+    assert.notEqual(offers().at(-1), offers().at(-2));
   } finally { peer.destroy(); }
 });
 
@@ -357,4 +362,67 @@ test('signal handler replaces a stalled answering peer when a newer offerId arri
   assert.equal(createdPeers[0].destroyed, true);
   assert.equal(ctx.peerStates[remotePeerId].answeringOfferId, 'offer-room-2');
   clearTimeout(ctx.peerStates[remotePeerId].answeringExpiryTimer);
+});
+
+// Offers whose origin line changes with every version, as browsers produce them.
+function createVersionedConnection() {
+  const conn = createRenegotiationConnection('stable');
+  let version = 0;
+  conn.createOffer = async () => ({ type: 'offer', sdp: `v=0\r\no=- 1 ${++version} IN IP4 127.0.0.1\r\n${validSdp}` });
+  return conn;
+}
+
+test('an answer to a superseded offer is skipped and the matching answer still applies', async () => {
+  const conn = createVersionedConnection();
+  const peer = createPeer(true, { rtcPolyfill: class { constructor() { return conn; } }, trickleIce: true });
+  const errors = [];
+  peer.setHandlers({ signal: () => {}, error: (err) => errors.push(err) });
+  try {
+    await peer.renegotiate();
+    const current = conn.localDescription.sdp.match(/^o=(.+)$/m)[1].trim();
+    await peer.signal({ type: 'answer', sdp: validSdp, answers: '- 1 0 IN IP4 127.0.0.1' });
+    assert.equal(conn.setRemoteCount, 0);
+    assert.equal(conn.signalingState, 'have-local-offer');
+    await peer.signal({ type: 'answer', sdp: validSdp, answers: current });
+    assert.equal(conn.setRemoteCount, 1);
+    assert.equal(conn.signalingState, 'stable');
+    assert.equal(errors.length, 0);
+  } finally { peer.destroy(); }
+});
+
+test('answers name the offer they belong to', async () => {
+  const conn = createRenegotiationConnection('stable');
+  const peer = createPeer(false, { rtcPolyfill: class { constructor() { return conn; } }, trickleIce: true });
+  const signals = [];
+  peer.setHandlers({ signal: (s) => signals.push(s) });
+  conn.ondatachannel({ channel: conn.channel });
+  try {
+    await peer.signal({ type: 'offer', sdp: `v=0\r\no=- 7 3 IN IP4 127.0.0.1\r\n${validSdp}m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n` });
+    assert.equal(signals.at(-1).type, 'answer');
+    assert.equal(signals.at(-1).answers, '- 7 3 IN IP4 127.0.0.1');
+  } finally { peer.destroy(); }
+});
+
+test('an untagged mismatched answer keeps the peer and repeats the offer when nothing else answers', async (context) => {
+  context.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const conn = createVersionedConnection();
+  conn.setRemoteDescription = async () => {
+    throw new DOMException("Failed to execute 'setRemoteDescription' on 'RTCPeerConnection': Failed to set remote answer sdp: Incompatible send direction", 'InvalidAccessError');
+  };
+  const peer = createPeer(true, { rtcPolyfill: class { constructor() { return conn; } }, trickleIce: true });
+  const signals = [];
+  const errors = [];
+  peer.setHandlers({ signal: (s) => signals.push(s), error: (err) => errors.push(err) });
+  try {
+    await peer.renegotiate();
+    const offers = () => signals.filter((s) => s.type === 'offer').length;
+    const before = offers();
+    await peer.signal({ type: 'answer', sdp: validSdp });
+    assert.equal(errors.length, 0);
+    assert.equal(peer.isDead, false);
+    context.mock.timers.tick(3000);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(conn.rollbackCount, 0);
+    assert.equal(offers(), before + 1);
+  } finally { peer.destroy(); }
 });

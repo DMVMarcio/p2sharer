@@ -35,7 +35,7 @@ When capture devices output 5.1, 7.1, or other multi-channel audio:
 - WebRTC audio sender encodings use `maxBitrate = 192000` and high network priority. Video has medium priority and a low SDP bitrate floor so congestion control can preserve audio.
 - `MediaCoordinator` advertises Opus `stereo=1;sprop-stereo=1` in local offers and answers, including receive-only answers and parameterless Trystero negotiation. The global startup hook covers screen sharing, shared-browser media and detached relays. `opus/48000/2` alone defaults to a mono preference; the PCM bridge and playback gains already preserve independent channels.
 
-### Selective Process-Level Audio Filtering
+### Selective Process-Level Audio Filtering (`audio_routing.rs`, `audio_loopback.rs`)
 - **Modes**:
   - `full`: Captures all desktop sound via master render audio client.
   - `exclude`: Captures desktop sound but omits specific processes (e.g. Discord, Spotify, Chrome VoIP).
@@ -43,15 +43,23 @@ When capture devices output 5.1, 7.1, or other multi-channel audio:
 - **Windows WASAPI Process Loopback (`VAD\Process_Loopback`)**:
   - Activated asynchronously via `ActivateAudioInterfaceAsync` using `AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS` with either `PROCESS_LOOPBACK_MODE_EXCLUDE` or `PROCESS_LOOPBACK_MODE_INCLUDE`.
   - **Mandatory Flag**: `IAudioClient::Initialize` strictly requires `AUDCLNT_STREAMFLAGS_LOOPBACK` even for process loopback interfaces. Omitting this flag triggers error `0x88890021` (`AUDCLNT_E_INVALID_STREAM_FLAG`), which causes the capture thread to abort into total silence.
-  - **Resilient Fallback**: If process loopback activation fails, or target PID tree returns invalid handle, the loopback thread automatically falls back to master audio (`get_default_render_audio_client()`) rather than dropping to silence.
+  - **Unsupported Windows**: Exclusion falls back to master audio (`get_default_render_audio_client()`) only while no exclusion has ever opened in this process. After one succeeds, a failure is temporary: the source is retried, never replaced with the unfiltered output.
+- **Live routing**: A worker resolves the filter every 500 ms against running processes and playing sessions, so apps that start, restart or update mid-stream follow the filter. `CaptureRoute` is `Everything`, `Except(pid)` for one process tree, or `Only(pids)` when several apps are excluded and the audible remainder is mixed. App names match exactly (Discord release channels fold into `discord`), and a saved PID counts only while its app is in the filter because Windows reuses PIDs.
+- **Apps that change process layout**: Saved `app:role` rules can stop matching after an update; Discord Phoenix runs as one process with no renderer roles. In exclude mode, a voice or media rule covers the whole app when none of the split roles exist. `audioRuleCoversApp` mirrors this for the filter dialog, which also lists saved apps that are not running so no rule stays hidden.
+- **Source recovery**: Device loss, capture errors and default output changes reopen sources instead of ending the thread or reading silence. Apps routed to a non-default output are not part of `Only`, which avoids doubled sound from virtual mixers.
   - **48kHz Stereo WaveFormat Fallback**: If device mix format pointer is null or unqueryable, a 16-bit PCM 48kHz stereo `WAVEFORMATEX` is synthesized as a fallback.
 - **Multi-Process Include Mode Loopback (`MultiCaptureSource`)**:
-  - When the user selects multiple applications to transmit in `include` mode, `resolve_target_process_roots` discovers the unique top-level root PID for each candidate.
-  - Audio process snapshots use `refresh_process_tree` with `ProcessRefreshKind::new()`: routing consumes names and parent PIDs only, without querying CPU, memory, disk or executable paths. Ancestor walks share a visited-PID iterator so stale/reused parent identifiers cannot create infinite loops. Portable regressions exercise cycle termination and the live process-root/exclusion entry points without requiring audio devices.
+  - `Only` routes hold one source per top-level process. A tree that contains an excluded app is never captured whole.
+  - `ProcessTable::refresh` uses `ProcessRefreshKind::new()`: routing reads names, parents and, once per process, the command line and executable that identify roles. CPU, memory and disk are never queried. Ancestor walks share a visited-PID iterator so stale/reused parent identifiers cannot create infinite loops. Portable regressions exercise cycle termination and the live process-root/exclusion entry points without requiring audio devices.
   - Rust activates an independent `IAudioClient` loopback interface for each target root PID, initializing them with shared stream flags and mix format.
   - In the capture loop, `WaitForMultipleObjects` waits concurrently across all client event handles with a 5ms timeout.
   - When packets arrive, each client's PCM frames are downmixed to stereo `f32` and digitally mixed with headroom and a continuous soft clipper.
   - The mixed stream is resampled to 48kHz and dispatched as a unified audio track, allowing users to broadcast multiple apps (e.g. Game + Discord + Spotify) simultaneously.
+
+### Silent Stream Recovery
+- A `MediaStreamDestination` without inputs sends no RTP, so `AudioBridge` feeds it inaudible silence. A flowing track is unmuted at viewers even when no app plays sound, and a track that stays muted means broken negotiation.
+- When the `AudioContext` clock stops with its output device, the bridge moves to a sinkless context on the same track.
+- `RoomRemoteMedia` treats announced screen audio that stays muted for 6 s as missing and requests it again, at most three times: versions without the silence source are also muted while quiet.
 
 ### Monotonic Microsecond A/V Timestamps
 - Every audio chunk payload contains `timestamp_us` derived from `std::time::Instant` for diagnostics. Web Audio schedules PCM against its own `AudioContext.currentTime` clock.

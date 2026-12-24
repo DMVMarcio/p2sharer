@@ -22,6 +22,7 @@
   "audio.muteApp": "{{app}}をミュートします",
   "audio.allowApp": "{{app}} から音声を共有",
   "audio.noApps": "アプリが見つかりませんでした。",
+  "audio.appClosed": "現在は起動していません。起動するとフィルターが適用されます。",
   "sound.appStart": "部屋でアプリが起動しました",
   "sound.appStop": "部屋でアプリが終了しました",
   "tunnels.previewActive_one": "アクティブなトンネル {{count}} 件",

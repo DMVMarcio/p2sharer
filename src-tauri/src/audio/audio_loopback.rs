@@ -92,10 +92,7 @@ impl AudioResampler {
             let in_idx = self.phase.floor() as usize;
             let frac = (self.phase - in_idx as f64) as f32;
 
-            let (s1_l, s1_r) = (
-                input[in_idx * 2],
-                input[in_idx * 2 + 1],
-            );
+            let (s1_l, s1_r) = (input[in_idx * 2], input[in_idx * 2 + 1]);
 
             // Causal interpolation uses the preceding frame, including across
             // packet boundaries. This avoids guessing the next frame at each
@@ -261,16 +258,13 @@ pub fn convert_and_downmix_to_stereo(
     match (in_channels, bits_per_sample) {
         (2, 32) => {
             // Stereo 32-bit float: Fast copy
-            let slice = unsafe {
-                std::slice::from_raw_parts(data_ptr as *const f32, num_frames * 2)
-            };
+            let slice =
+                unsafe { std::slice::from_raw_parts(data_ptr as *const f32, num_frames * 2) };
             out_stereo.extend_from_slice(slice);
         }
         (1, 32) => {
             // Mono 32-bit float: Duplicate to Left and Right
-            let slice = unsafe {
-                std::slice::from_raw_parts(data_ptr as *const f32, num_frames)
-            };
+            let slice = unsafe { std::slice::from_raw_parts(data_ptr as *const f32, num_frames) };
             out_stereo.reserve(num_frames * 2);
             for &s in slice {
                 let clamped = s.clamp(-1.0, 1.0);
@@ -280,9 +274,8 @@ pub fn convert_and_downmix_to_stereo(
         }
         (2, 16) => {
             // Stereo 16-bit integer PCM: Normalize to [-1.0, 1.0]
-            let slice = unsafe {
-                std::slice::from_raw_parts(data_ptr as *const i16, num_frames * 2)
-            };
+            let slice =
+                unsafe { std::slice::from_raw_parts(data_ptr as *const i16, num_frames * 2) };
             out_stereo.reserve(num_frames * 2);
             for &s in slice {
                 out_stereo.push((s as f32 / 32768.0).clamp(-1.0, 1.0));
@@ -290,9 +283,7 @@ pub fn convert_and_downmix_to_stereo(
         }
         (1, 16) => {
             // Mono 16-bit integer PCM: Normalize and duplicate
-            let slice = unsafe {
-                std::slice::from_raw_parts(data_ptr as *const i16, num_frames)
-            };
+            let slice = unsafe { std::slice::from_raw_parts(data_ptr as *const i16, num_frames) };
             out_stereo.reserve(num_frames * 2);
             for &s in slice {
                 let f = (s as f32 / 32768.0).clamp(-1.0, 1.0);
@@ -304,9 +295,8 @@ pub fn convert_and_downmix_to_stereo(
             // 5.1 Surround (FL, FR, FC, LFE, BL, BR) -> ITU-R BS.775
             // L = FL + 0.7071*FC + 0.7071*BL
             // R = FR + 0.7071*FC + 0.7071*BR
-            let slice = unsafe {
-                std::slice::from_raw_parts(data_ptr as *const f32, num_frames * 6)
-            };
+            let slice =
+                unsafe { std::slice::from_raw_parts(data_ptr as *const f32, num_frames * 6) };
             out_stereo.reserve(num_frames * 2);
             for frame in slice.chunks_exact(6) {
                 let fl = frame[0];
@@ -319,9 +309,8 @@ pub fn convert_and_downmix_to_stereo(
             }
         }
         (6, 16) => {
-            let slice = unsafe {
-                std::slice::from_raw_parts(data_ptr as *const i16, num_frames * 6)
-            };
+            let slice =
+                unsafe { std::slice::from_raw_parts(data_ptr as *const i16, num_frames * 6) };
             out_stereo.reserve(num_frames * 2);
             for frame in slice.chunks_exact(6) {
                 let fl = frame[0] as f32 / 32768.0;
@@ -335,9 +324,8 @@ pub fn convert_and_downmix_to_stereo(
         }
         (8, 32) => {
             // 7.1 Surround (FL, FR, FC, LFE, BL, BR, SL, SR)
-            let slice = unsafe {
-                std::slice::from_raw_parts(data_ptr as *const f32, num_frames * 8)
-            };
+            let slice =
+                unsafe { std::slice::from_raw_parts(data_ptr as *const f32, num_frames * 8) };
             out_stereo.reserve(num_frames * 2);
             for frame in slice.chunks_exact(8) {
                 let fl = frame[0];
@@ -352,9 +340,8 @@ pub fn convert_and_downmix_to_stereo(
             }
         }
         (8, 16) => {
-            let slice = unsafe {
-                std::slice::from_raw_parts(data_ptr as *const i16, num_frames * 8)
-            };
+            let slice =
+                unsafe { std::slice::from_raw_parts(data_ptr as *const i16, num_frames * 8) };
             out_stereo.reserve(num_frames * 2);
             for frame in slice.chunks_exact(8) {
                 let fl = frame[0] as f32 / 32768.0;
@@ -389,7 +376,11 @@ pub fn convert_and_downmix_to_stereo(
             out_stereo.reserve(num_frames * 2);
             for frame in slice.chunks_exact(ch as usize) {
                 let l = (frame[0] as f32 / 32768.0).clamp(-1.0, 1.0);
-                let r = if ch > 1 { (frame[1] as f32 / 32768.0).clamp(-1.0, 1.0) } else { l };
+                let r = if ch > 1 {
+                    (frame[1] as f32 / 32768.0).clamp(-1.0, 1.0)
+                } else {
+                    l
+                };
                 out_stereo.push(l);
                 out_stereo.push(r);
             }
@@ -416,12 +407,24 @@ pub fn convert_and_downmix_encoded(
     out_stereo: &mut Vec<f32>,
 ) {
     if is_silent || data_ptr.is_null() || num_frames == 0 {
-        convert_and_downmix_to_stereo(data_ptr, num_frames, channels, bits_per_sample, true, out_stereo);
+        convert_and_downmix_to_stereo(
+            data_ptr,
+            num_frames,
+            channels,
+            bits_per_sample,
+            true,
+            out_stereo,
+        );
         return;
     }
     if bits_per_sample == 32 && encoding == PcmEncoding::Integer {
-        let samples = unsafe { std::slice::from_raw_parts(data_ptr as *const i32, num_frames * channels as usize) };
-        let floats: Vec<f32> = samples.iter().map(|&sample| sample as f32 / 2_147_483_648.0).collect();
+        let samples = unsafe {
+            std::slice::from_raw_parts(data_ptr as *const i32, num_frames * channels as usize)
+        };
+        let floats: Vec<f32> = samples
+            .iter()
+            .map(|&sample| sample as f32 / 2_147_483_648.0)
+            .collect();
         convert_and_downmix_to_stereo(
             floats.as_ptr() as *const u8,
             num_frames,
@@ -431,11 +434,16 @@ pub fn convert_and_downmix_encoded(
             out_stereo,
         );
     } else if bits_per_sample == 24 && encoding == PcmEncoding::Integer {
-        let bytes = unsafe { std::slice::from_raw_parts(data_ptr, num_frames * channels as usize * 3) };
-        let floats: Vec<f32> = bytes.chunks_exact(3).map(|sample| {
-            let packed = (sample[0] as i32) | ((sample[1] as i32) << 8) | ((sample[2] as i32) << 16);
-            ((packed << 8) >> 8) as f32 / 8_388_608.0
-        }).collect();
+        let bytes =
+            unsafe { std::slice::from_raw_parts(data_ptr, num_frames * channels as usize * 3) };
+        let floats: Vec<f32> = bytes
+            .chunks_exact(3)
+            .map(|sample| {
+                let packed =
+                    (sample[0] as i32) | ((sample[1] as i32) << 8) | ((sample[2] as i32) << 16);
+                ((packed << 8) >> 8) as f32 / 8_388_608.0
+            })
+            .collect();
         convert_and_downmix_to_stereo(
             floats.as_ptr() as *const u8,
             num_frames,
@@ -445,7 +453,14 @@ pub fn convert_and_downmix_encoded(
             out_stereo,
         );
     } else {
-        convert_and_downmix_to_stereo(data_ptr, num_frames, channels, bits_per_sample, false, out_stereo);
+        convert_and_downmix_to_stereo(
+            data_ptr,
+            num_frames,
+            channels,
+            bits_per_sample,
+            false,
+            out_stereo,
+        );
     }
 }
 
@@ -456,15 +471,30 @@ static CURRENT_STOP_FLAG: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 pub fn start_browser_audio(app: AppHandle, pid: u32, event_name: String) -> Arc<AtomicBool> {
     let running = Arc::new(AtomicBool::new(true));
     let flag = running.clone();
-    std::thread::spawn(move || win_audio::run_capture_loop(app, AudioConfig {
-        mode: "include".into(), target_pids: vec![pid], target_names: vec![], target_sub_keys: vec![], sample_rate: 48000,
-    }, flag, event_name));
+    std::thread::spawn(move || {
+        win_audio::run_capture_loop(
+            app,
+            AudioConfig {
+                mode: "include".into(),
+                target_pids: vec![pid],
+                target_names: vec![],
+                target_sub_keys: vec![],
+                sample_rate: 48000,
+            },
+            flag,
+            event_name,
+        )
+    });
     running
 }
 
 #[cfg(windows)]
 pub(crate) mod win_audio {
     use super::*;
+    use crate::audio_routing::{
+        default_output_id, playing_session_pids, AudioRouter, AudioTargets, CaptureRoute,
+        ProcessTable,
+    };
     use std::ptr::null_mut;
     use windows::core::{Interface, HRESULT, PCWSTR};
     use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -534,7 +564,9 @@ pub(crate) mod win_audio {
             let Some(op) = operation else {
                 if let Ok(mut guard) = self.sender.lock() {
                     if let Some(tx) = guard.take() {
-                        let _ = tx.send(Err("ActivateCompleted called with None operation".to_string()));
+                        let _ = tx.send(Err(
+                            "ActivateCompleted called with None operation".to_string()
+                        ));
                     }
                 }
                 return Ok(());
@@ -568,265 +600,10 @@ pub(crate) mod win_audio {
         }
     }
 
-    /// Audio routing only needs names and parent PIDs, not CPU, disk or executable queries.
-    pub(crate) fn refresh_process_tree(sys: &mut sysinfo::System) {
-        sys.refresh_processes_specifics(
-            sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::new().with_cmd(sysinfo::UpdateKind::OnlyIfNotSet),
-        );
-    }
-
-    pub(super) fn process_ancestry(start: u32, mut parent: impl FnMut(u32) -> Option<u32>)
-        -> impl Iterator<Item = u32> {
-        let mut next = Some(start);
-        let mut visited = std::collections::HashSet::new();
-        std::iter::from_fn(move || {
-            let current = next?;
-            // Parent PIDs can be stale or reused; a snapshot is not necessarily a tree.
-            if !visited.insert(current) { next = None; return None; }
-            next = parent(current);
-            Some(current)
-        })
-    }
-
-    fn ancestors(pid: u32, sys: &sysinfo::System) -> impl Iterator<Item = u32> + '_ {
-        process_ancestry(pid, |pid| sys.process(sysinfo::Pid::from_u32(pid))
-            .and_then(|process| process.parent()).map(|parent| parent.as_u32()))
-    }
-
-    pub(crate) fn resolve_self_and_child_pids(sys: &sysinfo::System) -> Vec<u32> {
-        let self_pid = std::process::id();
-        let mut self_pids = vec![self_pid];
-        let mut added = true;
-        while added {
-            added = false;
-            for (pid, proc) in sys.processes() {
-                let u = pid.as_u32();
-                if !self_pids.contains(&u) {
-                    if let Some(pp) = proc.parent() {
-                        if self_pids.contains(&pp.as_u32()) {
-                            self_pids.push(u);
-                            added = true;
-                        }
-                    }
-                }
-            }
-        }
-
-        for (pid, proc) in sys.processes() {
-            let u = pid.as_u32();
-            let p_name = proc.name().to_string_lossy().to_lowercase();
-            if (p_name.contains("msedgewebview2") || p_name.contains("p2sharer")) && !self_pids.contains(&u) {
-                if let Some(pp) = proc.parent() {
-                    if self_pids.contains(&pp.as_u32()) {
-                        self_pids.push(u);
-                    }
-                }
-            }
-        }
-        self_pids
-    }
-
-    #[allow(dead_code)]
-    pub(crate) fn resolve_single_process_root(pid: u32, sys: &sysinfo::System) -> u32 {
-        let start_name = sys.process(sysinfo::Pid::from_u32(pid))
-            .map(|p| p.name().to_string_lossy().to_lowercase());
-        let mut root = pid;
-        for parent in ancestors(pid, sys).skip(1) {
-            let Some(process) = sys.process(sysinfo::Pid::from_u32(parent)) else { break; };
-            if start_name.as_deref() != Some(&process.name().to_string_lossy().to_lowercase()) { break; }
-            root = parent;
-        }
-        root
-    }
-
-    pub(crate) fn is_pid_or_ancestor_excluded(
+    pub(crate) fn activate_process_loopback_client(
         pid: u32,
-        excluded_roots: &[u32],
-        excluded_names: &[String],
-        self_pids: &[u32],
-        sys: &sysinfo::System,
-    ) -> bool {
-        for current in ancestors(pid, sys) {
-            if self_pids.contains(&current) || excluded_roots.contains(&current) { return true; }
-            let Some(proc) = sys.process(sysinfo::Pid::from_u32(current)) else { break; };
-            let p_name = proc.name().to_string_lossy().to_lowercase();
-            if excluded_names.iter().any(|target| {
-                let target_clean = target.trim_end_matches(".exe");
-                let p_clean = p_name.trim_end_matches(".exe");
-                p_clean.eq_ignore_ascii_case(target_clean) || p_name.contains(target) || target.contains(&p_name)
-            }) {
-                return true;
-            }
-
-        }
-
-        false
-    }
-
-    pub(crate) fn discover_active_non_excluded_pids(
-        excluded_roots: &[u32],
-        excluded_names: &[String],
-        self_pids: &[u32],
-        sys: &mut sysinfo::System,
-    ) -> Vec<u32> {
-        refresh_process_tree(sys);
-        let mut non_excluded: Vec<u32> = Vec::new();
-
-        unsafe {
-            if let Ok(enumerator) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) {
-                if let Ok(device) = enumerator.GetDefaultAudioEndpoint(eRender, eConsole) {
-                    if let Ok(session_manager) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) {
-                        if let Ok(session_enum) = session_manager.GetSessionEnumerator() {
-                            if let Ok(count) = session_enum.GetCount() {
-                                for i in 0..count {
-                                    if let Ok(control) = session_enum.GetSession(i) {
-                                        if let Ok(state) = control.GetState() {
-                                            if state != AudioSessionStateActive {
-                                                continue;
-                                            }
-                                        }
-
-                                        if let Ok(control2) = control.cast::<IAudioSessionControl2>() {
-                                            let s_pid = control2.GetProcessId().unwrap_or(0);
-                                            if s_pid > 4 {
-                                                if !is_pid_or_ancestor_excluded(s_pid, excluded_roots, excluded_names, self_pids, sys) {
-                                                    let start_name = sys.process(sysinfo::Pid::from_u32(s_pid))
-                                                        .map(|p| p.name().to_string_lossy().to_lowercase());
-                                                    let mut root = s_pid;
-                                                    for parent in ancestors(s_pid, sys).skip(1) {
-                                                        let Some(process) = sys.process(sysinfo::Pid::from_u32(parent)) else { break; };
-                                                        if start_name.as_deref() != Some(&process.name().to_string_lossy().to_lowercase()) { break; }
-                                                        if is_pid_or_ancestor_excluded(parent, excluded_roots, excluded_names, self_pids, sys) {
-                                                            break;
-                                                        }
-                                                        let has_excluded_child = excluded_roots.iter().any(|&ex| ancestors(ex, sys).any(|a| a == parent));
-                                                        if has_excluded_child {
-                                                            break;
-                                                        }
-                                                        root = parent;
-                                                    }
-                                                    if root > 4 && !non_excluded.contains(&root) {
-                                                        non_excluded.push(root);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        non_excluded
-    }
-
-    pub(crate) fn resolve_target_process_roots(
-        target_names: &[String],
-        target_pids: &[u32],
-        target_sub_keys: &[String],
-    ) -> Vec<u32> {
-        let mut sys = sysinfo::System::new();
-        refresh_process_tree(&mut sys);
-
-        let normalized_names: Vec<String> = target_names
-            .iter()
-            .map(|s| s.trim().to_lowercase())
-            .filter(|s| !s.is_empty())
-            .collect();
-
-        let mut candidate_pids: Vec<u32> = Vec::new();
-        for &pid in target_pids {
-            if pid > 0 && sys.process(sysinfo::Pid::from_u32(pid)).is_some() {
-                candidate_pids.push(pid);
-            }
-        }
-
-        for (pid, proc) in sys.processes() {
-            let p_name = proc.name().to_string_lossy().to_lowercase();
-            if normalized_names.iter().any(|target| {
-                let target_clean = target.trim_end_matches(".exe");
-                let p_clean = p_name.trim_end_matches(".exe");
-                p_clean == target_clean || p_name.contains(target) || target.contains(&p_name)
-            }) {
-                let u = pid.as_u32();
-                if !candidate_pids.contains(&u) {
-                    candidate_pids.push(u);
-                }
-            }
-        }
-
-        for sub_key in target_sub_keys {
-            let parts: Vec<&str> = sub_key.splitn(2, ':').collect();
-            if parts.len() == 2 {
-                let app_target = parts[0].trim().to_lowercase();
-                let role_target = parts[1].trim();
-
-                for (pid, proc) in sys.processes() {
-                    let p_name = proc.name().to_string_lossy().to_lowercase();
-                    let p_clean = p_name.trim_end_matches(".exe");
-                    let app_clean = app_target.trim_end_matches(".exe");
-                    if p_clean == app_clean || p_name.contains(&app_target) || app_target.contains(&p_name) {
-                        let u = pid.as_u32();
-                        let is_root = proc.parent().and_then(|p| sys.process(p)).map(|p| p.name() == proc.name()).unwrap_or(false) == false;
-                        let cmd_args: Vec<String> = proc.cmd().iter().map(|s| s.to_string_lossy().to_string()).collect();
-                        let (_role, stable_id) = crate::process_manager::classify_subprocess(&cmd_args, is_root, None);
-
-                        if let Some(target_pid_str) = role_target.strip_prefix("pid:") {
-                            if let Ok(target_pid) = target_pid_str.parse::<u32>() {
-                                if u == target_pid && !candidate_pids.contains(&u) {
-                                    candidate_pids.push(u);
-                                }
-                                continue;
-                            }
-                        }
-                        if stable_id.as_deref() == Some(role_target) {
-                            let u = pid.as_u32();
-                            if !candidate_pids.contains(&u) {
-                                candidate_pids.push(u);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if candidate_pids.is_empty() {
-            return Vec::new();
-        }
-
-        // A candidate PID is a top-level root candidate only if no other candidate PID is an ancestor of it.
-        let mut top_level_candidates: Vec<u32> = Vec::new();
-        for &pid in &candidate_pids {
-            let has_candidate_ancestor = ancestors(pid, &sys).skip(1)
-                .any(|parent| candidate_pids.contains(&parent));
-            if !has_candidate_ancestor && !top_level_candidates.contains(&pid) {
-                top_level_candidates.push(pid);
-            }
-        }
-
-        let mut root_pids: Vec<u32> = Vec::new();
-        for &start_pid in &top_level_candidates {
-            let start_name = sys.process(sysinfo::Pid::from_u32(start_pid))
-                .map(|p| p.name().to_string_lossy().to_lowercase());
-            let mut root = start_pid;
-            for parent in ancestors(start_pid, &sys).skip(1) {
-                if !candidate_pids.contains(&parent) { break; }
-                let Some(process) = sys.process(sysinfo::Pid::from_u32(parent)) else { break; };
-                if start_name.as_deref() != Some(&process.name().to_string_lossy().to_lowercase()) { break; }
-                root = parent;
-            }
-            if !root_pids.contains(&root) {
-                root_pids.push(root);
-            }
-        }
-
-        root_pids
-    }
-
-    pub(crate) fn activate_process_loopback_client(pid: u32, exclude: bool) -> Result<IAudioClient, String> {
+        exclude: bool,
+    ) -> Result<IAudioClient, String> {
         unsafe {
             let (tx, rx) = std::sync::mpsc::channel();
             let handler_impl = AudioActivationHandler {
@@ -857,8 +634,7 @@ pub(crate) mod win_audio {
                 },
             };
 
-            let virtual_device_path: Vec<u16> =
-                "VAD\\Process_Loopback\0".encode_utf16().collect();
+            let virtual_device_path: Vec<u16> = "VAD\\Process_Loopback\0".encode_utf16().collect();
 
             let res = ActivateAudioInterfaceAsync(
                 PCWSTR(virtual_device_path.as_ptr()),
@@ -879,14 +655,43 @@ pub(crate) mod win_audio {
         }
     }
 
+    /// One recording a route needs. Sources are compared by key when the route changes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub(crate) enum SourceKey {
+        Master,
+        Except(u32),
+        Include(u32),
+    }
+
+    /// The sources the capture thread should hold, refreshed while the stream is live.
+    #[derive(Debug, Default)]
+    struct CapturePlan {
+        output: Option<String>,
+        sources: Vec<SourceKey>,
+    }
+
+    fn sources_for(route: CaptureRoute) -> Vec<SourceKey> {
+        match route {
+            CaptureRoute::Everything => vec![SourceKey::Master],
+            CaptureRoute::Except(pid) => vec![SourceKey::Except(pid)],
+            CaptureRoute::Only(pids) => pids.into_iter().map(SourceKey::Include).collect(),
+        }
+    }
+
     pub(crate) struct MultiCaptureSource {
         pub client: IAudioClient,
         pub capture: IAudioCaptureClient,
         pub event: HANDLE,
         pub _event_guard: EventHandleGuard,
-        pub pid: u32,
+        pub key: SourceKey,
         pub fifo: std::collections::VecDeque<f32>,
         pub last_packet_time: std::time::Instant,
+    }
+
+    impl Drop for MultiCaptureSource {
+        fn drop(&mut self) {
+            let _ = unsafe { self.client.Stop() };
+        }
     }
 
     pub(crate) fn init_capture_source(
@@ -894,37 +699,39 @@ pub(crate) mod win_audio {
         stream_flags: u32,
         buffer_duration: i64,
         mix_format_ptr: *const WAVEFORMATEX,
-        pid: u32,
+        key: SourceKey,
     ) -> Result<MultiCaptureSource, String> {
         unsafe {
-            client.Initialize(
-                AUDCLNT_SHAREMODE_SHARED,
-                stream_flags,
-                buffer_duration,
-                0,
-                mix_format_ptr,
-                None,
-            ).map_err(|e| format!("Initialize failed for PID {}: {:?}", pid, e))?;
+            client
+                .Initialize(
+                    AUDCLNT_SHAREMODE_SHARED,
+                    stream_flags,
+                    buffer_duration,
+                    0,
+                    mix_format_ptr,
+                    None,
+                )
+                .map_err(|e| format!("Initialize failed for {:?}: {:?}", key, e))?;
 
             let ev = CreateEventW(None, false, false, PCWSTR::null())
-                .map_err(|e| format!("CreateEventW failed for PID {}: {:?}", pid, e))?;
+                .map_err(|e| format!("CreateEventW failed for {:?}: {:?}", key, e))?;
 
             if let Err(e) = client.SetEventHandle(ev) {
                 let _ = CloseHandle(ev);
-                return Err(format!("SetEventHandle failed for PID {}: {:?}", pid, e));
+                return Err(format!("SetEventHandle failed for {:?}: {:?}", key, e));
             }
 
             let capture: IAudioCaptureClient = match client.GetService() {
                 Ok(c) => c,
                 Err(e) => {
                     let _ = CloseHandle(ev);
-                    return Err(format!("GetService failed for PID {}: {:?}", pid, e));
+                    return Err(format!("GetService failed for {:?}: {:?}", key, e));
                 }
             };
 
             if let Err(e) = client.Start() {
                 let _ = CloseHandle(ev);
-                return Err(format!("Start failed for PID {}: {:?}", pid, e));
+                return Err(format!("Start failed for {:?}: {:?}", key, e));
             }
 
             Ok(MultiCaptureSource {
@@ -932,14 +739,116 @@ pub(crate) mod win_audio {
                 capture,
                 event: ev,
                 _event_guard: EventHandleGuard(ev),
-                pid,
+                key,
                 fifo: std::collections::VecDeque::with_capacity(4096),
                 last_packet_time: std::time::Instant::now(),
             })
         }
     }
 
-    pub fn run_capture_loop(app: AppHandle, config: AudioConfig, stop_flag: Arc<AtomicBool>, event_name: String) {
+    /// Set once an exclusion opens, which proves this Windows build supports process loopback.
+    static EXCLUSION_SUPPORTED: AtomicBool = AtomicBool::new(false);
+
+    /// Opens one source. Windows builds without process loopback fall back to the whole output,
+    /// because an unfiltered stream is preferable to a silent one. Where it is supported, a
+    /// failure is temporary and must be retried instead of sharing the apps the user muted.
+    fn open_source(
+        key: SourceKey,
+        format: *const WAVEFORMATEX,
+    ) -> Result<MultiCaptureSource, String> {
+        const STREAM_FLAGS: u32 = AUDCLNT_STREAMFLAGS_LOOPBACK
+            | AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+            | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+            | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        const BUFFER_100NS: i64 = 10_000_000;
+        let open = |client| init_capture_source(client, STREAM_FLAGS, BUFFER_100NS, format, key);
+        let master = || {
+            get_default_render_audio_client()
+                .map_err(|error| format!("Default output unavailable: {error}"))
+                .and_then(open)
+        };
+        match key {
+            SourceKey::Master => master(),
+            SourceKey::Include(pid) => activate_process_loopback_client(pid, false).and_then(open),
+            SourceKey::Except(pid) => activate_process_loopback_client(pid, true)
+                .and_then(open)
+                .inspect(|_| EXCLUSION_SUPPORTED.store(true, Ordering::Relaxed))
+                .or_else(|error| {
+                    if EXCLUSION_SUPPORTED.load(Ordering::Relaxed) {
+                        return Err(error);
+                    }
+                    crate::logger::log_msg("WARN", "audio.loopback",
+                        &format!("Process exclusion capture failed; fallback=master loopback error={error}"));
+                    master()
+                }),
+        }
+    }
+
+    /// Keeps the plan current on its own thread: process and session scans take too long for
+    /// the capture loop.
+    fn spawn_plan_worker(
+        config: &AudioConfig,
+        running: Arc<AtomicBool>,
+    ) -> std::sync::mpsc::Receiver<CapturePlan> {
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        let targets = AudioTargets::new(
+            &config.target_names,
+            &config.target_pids,
+            &config.target_sub_keys,
+        );
+        let mut router = AudioRouter::new(&config.mode, targets, std::process::id());
+        std::thread::spawn(move || {
+            let initialized = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
+            let mut sys = sysinfo::System::new();
+            while running.load(Ordering::Relaxed) {
+                let route = router.fixed_route().unwrap_or_else(|| {
+                    router.resolve(&ProcessTable::refresh(&mut sys), &playing_session_pids())
+                });
+                let _ = sender.try_send(CapturePlan {
+                    output: default_output_id(),
+                    sources: sources_for(route),
+                });
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+            if initialized {
+                unsafe { CoUninitialize() };
+            }
+        });
+        receiver
+    }
+
+    /// Sample layout of a device mix, or `None` when it cannot be decoded.
+    unsafe fn mix_encoding(format: *const WAVEFORMATEX) -> Option<PcmEncoding> {
+        let extension =
+            std::mem::size_of::<WAVEFORMATEXTENSIBLE>() - std::mem::size_of::<WAVEFORMATEX>();
+        match (*format).wFormatTag {
+            1 => Some(PcmEncoding::Integer),
+            3 => Some(PcmEncoding::Float32),
+            0xfffe if (*format).cbSize as usize >= extension => {
+                let subtype =
+                    std::ptr::addr_of!((*(format as *const WAVEFORMATEXTENSIBLE)).SubFormat)
+                        .read_unaligned();
+                if subtype == windows::core::GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71)
+                {
+                    Some(PcmEncoding::Float32)
+                } else if subtype
+                    == windows::core::GUID::from_u128(0x00000001_0000_0010_8000_00aa00389b71)
+                {
+                    Some(PcmEncoding::Integer)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub fn run_capture_loop(
+        app: AppHandle,
+        config: AudioConfig,
+        stop_flag: Arc<AtomicBool>,
+        event_name: String,
+    ) {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let _ = windows::Win32::Media::timeBeginPeriod(1);
@@ -954,14 +863,11 @@ pub(crate) mod win_audio {
             let _time_guard = TimePeriodGuard;
             crate::capture_priority::raise_media_thread();
 
-            let mut is_allocated_format = false;
-            let mut mix_format_ptr: *mut WAVEFORMATEX = if let Ok(master_client) = get_default_render_audio_client() {
-                master_client.GetMixFormat().unwrap_or(std::ptr::null_mut())
-            } else {
-                std::ptr::null_mut()
-            };
-
-            let mut fallback_format = WAVEFORMATEX {
+            let device_format = get_default_render_audio_client()
+                .and_then(|client| client.GetMixFormat())
+                .unwrap_or(null_mut());
+            // WASAPI converts every source to this layout, so it stays valid across device changes.
+            let fallback_format = WAVEFORMATEX {
                 wFormatTag: 1, // WAVE_FORMAT_PCM
                 nChannels: 2,
                 nSamplesPerSec: 48000,
@@ -970,230 +876,89 @@ pub(crate) mod win_audio {
                 wBitsPerSample: 16,
                 cbSize: 0,
             };
-
-            if mix_format_ptr.is_null() {
-                crate::logger::log_msg("WARN", "audio.loopback", "Device mix format unavailable; fallback=48000Hz stereo");
-                mix_format_ptr = &mut fallback_format as *mut _;
+            let device_encoding = if device_format.is_null() {
+                None
             } else {
-                is_allocated_format = true;
-            }
-
-            let mix_format = &*mix_format_ptr;
-            let sample_rate = mix_format.nSamplesPerSec;
-            let channels = mix_format.nChannels;
-            let bits_per_sample = mix_format.wBitsPerSample;
-            let encoding = match mix_format.wFormatTag {
-                1 => PcmEncoding::Integer,
-                3 => PcmEncoding::Float32,
-                0xfffe if mix_format.cbSize as usize >= std::mem::size_of::<WAVEFORMATEXTENSIBLE>() - std::mem::size_of::<WAVEFORMATEX>() => {
-                    let extended = &*(mix_format_ptr as *const WAVEFORMATEXTENSIBLE);
-                    let subtype = std::ptr::addr_of!(extended.SubFormat).read_unaligned();
-                    if subtype == windows::core::GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71) {
-                        PcmEncoding::Float32
-                    } else if subtype == windows::core::GUID::from_u128(0x00000001_0000_0010_8000_00aa00389b71) {
-                        PcmEncoding::Integer
-                    } else {
-                        crate::logger::log_msg("ERROR", "audio.loopback", "Unsupported extensible device mix subtype");
-                        if is_allocated_format {
-                            CoTaskMemFree(Some(mix_format_ptr as *const _));
-                        }
-                        CoUninitialize();
-                        return;
-                    }
-                }
-                tag => {
-                    crate::logger::log_msg("ERROR", "audio.loopback", &format!("Unsupported device mix format tag={tag}; capture cannot decode audio safely"));
-                    if is_allocated_format {
-                        CoTaskMemFree(Some(mix_format_ptr as *const _));
-                    }
-                    CoUninitialize();
-                    return;
+                mix_encoding(device_format)
+            };
+            let (format_ptr, encoding) = match device_encoding {
+                Some(encoding) => (device_format as *const WAVEFORMATEX, encoding),
+                None => {
+                    crate::logger::log_msg(
+                        "WARN",
+                        "audio.loopback",
+                        "Device mix format unavailable or unsupported; fallback=48000Hz stereo",
+                    );
+                    (&fallback_format as *const _, PcmEncoding::Integer)
                 }
             };
+            let sample_rate = (*format_ptr).nSamplesPerSec;
+            let channels = (*format_ptr).nChannels;
+            let bits_per_sample = (*format_ptr).wBitsPerSample;
 
-            let stream_flags = AUDCLNT_STREAMFLAGS_LOOPBACK
-                | AUDCLNT_STREAMFLAGS_EVENTCALLBACK
-                | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
-                | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-
-            let buffer_duration = 10_000_000i64; // 1 second buffer in 100ns units
-
-            let mut sys = sysinfo::System::new();
-            refresh_process_tree(&mut sys);
-            let self_pids = resolve_self_and_child_pids(&sys);
-
-            let normalized_names: Vec<String> = config
-                .target_names
-                .iter()
-                .map(|s| s.trim().to_lowercase())
-                .filter(|s| !s.is_empty())
-                .collect();
-
+            const MAX_SOURCES: usize = 64; // WaitForMultipleObjects limit
+            const REOPEN_DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+            const RETRY_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
+            let plans = spawn_plan_worker(&config, stop_flag.clone());
+            let mut plan = CapturePlan::default();
             let mut multi_sources: Vec<MultiCaptureSource> = Vec::new();
-
-            let excluded_roots = if config.mode == "exclude" {
-                let roots = resolve_target_process_roots(&config.target_names, &config.target_pids, &config.target_sub_keys);
-                let specifies_self = normalized_names.iter().any(|t| t.contains("p2sharer"))
-                    || config.target_pids.iter().any(|&p| self_pids.contains(&p))
-                    || roots.iter().any(|&p| self_pids.contains(&p));
-
-                let mut filtered_roots: Vec<u32> = roots
-                    .into_iter()
-                    .filter(|p| !self_pids.contains(p) && *p != std::process::id())
-                    .collect();
-
-                if specifies_self {
-                    filtered_roots.push(std::process::id());
-                }
-                filtered_roots
-            } else {
-                Vec::new()
-            };
-
-            let is_multi_exclude = config.mode == "exclude" && excluded_roots.len() > 1;
-
-            let is_multi_include = config.mode == "include" && {
-                let roots = resolve_target_process_roots(&config.target_names, &config.target_pids, &config.target_sub_keys);
-                !roots.is_empty()
-            };
-
-            if config.mode == "full" {
-                println!("[Audio Loopback] Mode: FULL. Activating master loopback.");
-                if let Ok(master) = get_default_render_audio_client() {
-                    if let Ok(src) = init_capture_source(master, stream_flags, buffer_duration, mix_format_ptr, 0) {
-                        multi_sources.push(src);
-                    }
-                }
-            } else if config.mode == "include" {
-                let include_roots = resolve_target_process_roots(&config.target_names, &config.target_pids, &config.target_sub_keys);
-                println!(
-                    "[Audio Loopback] Mode: INCLUDE. Resolved {} target root(s): {:?}",
-                    include_roots.len(),
-                    include_roots
-                );
-                if include_roots.is_empty() {
-                    println!("[Audio Loopback] Mode: INCLUDE with 0 running targets; audio will be captured dynamically as targets start.");
-                } else {
-                    for &pid in &include_roots {
-                        if let Ok(client) = activate_process_loopback_client(pid, false) {
-                            if let Ok(src) = init_capture_source(client, stream_flags, buffer_duration, mix_format_ptr, pid) {
-                                println!("[Audio Loopback] Include: Started loopback for PID {}", pid);
-                                multi_sources.push(src);
-                            }
-                        }
-                    }
-                }
-            } else {
-                // config.mode == "exclude"
-                println!(
-                    "[Audio Loopback] Mode: EXCLUDE. Resolved {} excluded root(s): {:?}",
-                    excluded_roots.len(),
-                    excluded_roots
-                );
-                if excluded_roots.is_empty() {
-                    println!("[Audio Loopback] Exclude mode with 0 targets; capturing all audio via master loopback.");
-                    if let Ok(master) = get_default_render_audio_client() {
-                        if let Ok(src) = init_capture_source(master, stream_flags, buffer_duration, mix_format_ptr, 0) {
-                            multi_sources.push(src);
-                        }
-                    }
-                } else if excluded_roots.len() == 1 {
-                    let single_pid = excluded_roots[0];
-                    println!(
-                        "[Audio Loopback] Exclude mode with 1 target (PID {}). Activating native WASAPI exclude loopback.",
-                        single_pid
-                    );
-                    let mut activated = false;
-                    if let Ok(client) = activate_process_loopback_client(single_pid, true) {
-                        if let Ok(src) = init_capture_source(client, stream_flags, buffer_duration, mix_format_ptr, single_pid) {
-                            multi_sources.push(src);
-                            activated = true;
-                        }
-                    }
-                    if !activated {
-                        crate::logger::log_msg("WARN", "audio.loopback", "Process exclusion capture failed; fallback=master loopback");
-                        if let Ok(master) = get_default_render_audio_client() {
-                            if let Ok(src) = init_capture_source(master, stream_flags, buffer_duration, mix_format_ptr, 0) {
-                                multi_sources.push(src);
-                            }
-                        }
-                    }
-                } else {
-                    println!(
-                        "[Audio Loopback] Multi-exclude mode active for {} apps. Using dynamic session inversion.",
-                        excluded_roots.len()
-                    );
-                    let initial_pids = discover_active_non_excluded_pids(&excluded_roots, &normalized_names, &self_pids, &mut sys);
-                    println!(
-                        "[Audio Loopback] Discovered {} non-excluded active audio sessions to capture: {:?}",
-                        initial_pids.len(),
-                        initial_pids
-                    );
-                    for &pid in &initial_pids {
-                        if let Ok(client) = activate_process_loopback_client(pid, false) {
-                            if let Ok(src) = init_capture_source(client, stream_flags, buffer_duration, mix_format_ptr, pid) {
-                                println!("[Audio Loopback] Multi-exclude: Capturing non-excluded session PID {}", pid);
-                                multi_sources.push(src);
-                            }
-                        }
-                    }
-                }
-            }
-
-            println!(
-                "[Audio Loopback] Initialized with {} active capture client(s) ({} Hz, {} ch, bits: {})",
-                multi_sources.len(),
-                sample_rate,
-                channels,
-                bits_per_sample
-            );
+            let mut retry_at: std::collections::HashMap<SourceKey, std::time::Instant> =
+                std::collections::HashMap::new();
 
             let stream_start = std::time::Instant::now();
             let mut resampler = AudioResampler::new(sample_rate, 48000);
             let mut raw_stereo_buffer: Vec<f32> = Vec::with_capacity(4096);
             let mut standardized_buffer: Vec<f32> = Vec::with_capacity(4096);
 
-            let (session_tx, session_rx) = std::sync::mpsc::sync_channel(1);
-            if is_multi_exclude || is_multi_include {
-                let worker_stop = stop_flag.clone();
-                let worker_excluded_roots = excluded_roots.clone();
-                let worker_names = normalized_names.clone();
-                let worker_self_pids = self_pids.clone();
-                let worker_targets = config.target_names.clone();
-                let worker_target_pids = config.target_pids.clone();
-                let worker_sub_keys = config.target_sub_keys.clone();
-                std::thread::spawn(move || {
-                    let initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-                    let mut worker_sys = sysinfo::System::new();
-                    while worker_stop.load(Ordering::Relaxed) {
-                        let active = if is_multi_exclude {
-                            discover_active_non_excluded_pids(
-                                &worker_excluded_roots, &worker_names, &worker_self_pids, &mut worker_sys,
-                            )
-                        } else {
-                            resolve_target_process_roots(&worker_targets, &worker_target_pids, &worker_sub_keys)
-                        };
-                        refresh_process_tree(&mut worker_sys);
-                        let live: Vec<u32> = worker_sys.processes().keys().map(|pid| pid.as_u32()).collect();
-                        let _ = session_tx.try_send((active, live));
-                        std::thread::sleep(std::time::Duration::from_millis(500));
-                    }
-                    if initialized {
-                        CoUninitialize();
-                    }
-                });
-            }
-
             while stop_flag.load(Ordering::Relaxed) {
-                if let Ok((active_pids, live_pids)) = session_rx.try_recv() {
-                    multi_sources.retain(|s| s.pid == 0 || live_pids.contains(&s.pid));
-                    for pid in active_pids {
-                        if !multi_sources.iter().any(|s| s.pid == pid) && multi_sources.len() < 64 {
-                            if let Ok(client) = activate_process_loopback_client(pid, false) {
-                                if let Ok(src) = init_capture_source(client, stream_flags, buffer_duration, mix_format_ptr, pid) {
-                                    println!("[Audio Loopback] Dynamically captured audio session PID {}", pid);
-                                    multi_sources.push(src);
-                                }
+                if let Ok(mut next) = plans.try_recv() {
+                    if next.output.is_none() {
+                        next.output = plan.output.take();
+                    } else if plan.output.is_some() && next.output != plan.output {
+                        // Loopback stays bound to the output it was opened on and just goes quiet.
+                        crate::logger::log_msg(
+                            "INFO",
+                            "audio.loopback",
+                            "Default output changed; reopening capture",
+                        );
+                        multi_sources.clear();
+                        retry_at.clear();
+                    }
+                    if next.sources != plan.sources {
+                        crate::logger::log_msg(
+                            "INFO",
+                            "audio.loopback",
+                            &format!(
+                                "Capture route changed mode={} sources={:?}",
+                                config.mode, next.sources
+                            ),
+                        );
+                    }
+                    plan = next;
+                    multi_sources.retain(|source| plan.sources.contains(&source.key));
+                    retry_at.retain(|key, _| plan.sources.contains(key));
+                }
+                for &key in &plan.sources {
+                    if multi_sources.len() >= MAX_SOURCES
+                        || multi_sources.iter().any(|source| source.key == key)
+                        || retry_at
+                            .get(&key)
+                            .is_some_and(|at| std::time::Instant::now() < *at)
+                    {
+                        continue;
+                    }
+                    match open_source(key, format_ptr) {
+                        Ok(source) => {
+                            retry_at.remove(&key);
+                            multi_sources.push(source);
+                        }
+                        Err(error) => {
+                            if retry_at
+                                .insert(key, std::time::Instant::now() + RETRY_DELAY)
+                                .is_none()
+                            {
+                                crate::logger::log_msg("WARN", "audio.loopback",
+                                    &format!("Capture source unavailable; retrying source={key:?} error={error}"));
                             }
                         }
                     }
@@ -1205,29 +970,42 @@ pub(crate) mod win_audio {
                 }
 
                 let events: Vec<HANDLE> = multi_sources.iter().map(|s| s.event).collect();
-                let wait_len = events.len().min(64);
-                let wait_handles = &events[..wait_len];
+                let wait_len = events.len();
+                let wait_res = WaitForMultipleObjects(&events, false, 5);
 
-                let wait_res = WaitForMultipleObjects(wait_handles, false, 5);
-
-                if (wait_res.0 >= WAIT_OBJECT_0.0 && wait_res.0 < WAIT_OBJECT_0.0 + wait_len as u32) || wait_res == WAIT_TIMEOUT {
+                if (wait_res.0 >= WAIT_OBJECT_0.0 && wait_res.0 < WAIT_OBJECT_0.0 + wait_len as u32)
+                    || wait_res == WAIT_TIMEOUT
+                {
+                    let mut failed: Vec<(SourceKey, windows::core::Error)> = Vec::new();
                     for source in &mut multi_sources {
-                        let mut packet_size = source.capture.GetNextPacketSize().unwrap_or(0);
-                        while packet_size > 0 {
+                        loop {
+                            match source.capture.GetNextPacketSize() {
+                                Ok(0) => break,
+                                Ok(_) => {}
+                                Err(error) => {
+                                    failed.push((source.key, error));
+                                    break;
+                                }
+                            }
                             let mut data_ptr: *mut u8 = null_mut();
                             let mut num_frames_read = 0u32;
                             let mut flags = 0u32;
                             let mut qpc_pos = 0u64;
 
-                            let get_res = source.capture.GetBuffer(
+                            if let Err(error) = source.capture.GetBuffer(
                                 &mut data_ptr,
                                 &mut num_frames_read,
                                 &mut flags,
                                 None,
                                 Some(&mut qpc_pos),
-                            );
-
-                            if get_res.is_ok() && num_frames_read > 0 && !data_ptr.is_null() {
+                            ) {
+                                failed.push((source.key, error));
+                                break;
+                            }
+                            if num_frames_read == 0 {
+                                break;
+                            }
+                            if !data_ptr.is_null() {
                                 source.last_packet_time = std::time::Instant::now();
                                 let is_silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32) != 0;
                                 let mut packet_stereo = Vec::new();
@@ -1241,12 +1019,8 @@ pub(crate) mod win_audio {
                                     &mut packet_stereo,
                                 );
                                 source.fifo.extend(packet_stereo);
-                                let _ = source.capture.ReleaseBuffer(num_frames_read);
-                            } else if get_res.is_ok() && num_frames_read > 0 {
-                                let _ = source.capture.ReleaseBuffer(num_frames_read);
                             }
-
-                            packet_size = source.capture.GetNextPacketSize().unwrap_or(0);
+                            let _ = source.capture.ReleaseBuffer(num_frames_read);
                         }
 
                         // Allow a short OS scheduling pause without deleting valid samples.
@@ -1256,6 +1030,20 @@ pub(crate) mod win_audio {
                             let excess_even = (excess / 2) * 2;
                             source.fifo.drain(..excess_even);
                         }
+                    }
+
+                    // An unplugged or reset device invalidates its clients for good.
+                    for (key, error) in failed {
+                        crate::logger::log_msg(
+                            "WARN",
+                            "audio.loopback",
+                            &format!("Capture source lost; reopening source={key:?} error={error}"),
+                        );
+                        multi_sources.retain(|source| source.key != key);
+                        retry_at.insert(key, std::time::Instant::now() + REOPEN_DELAY);
+                    }
+                    if multi_sources.is_empty() {
+                        continue;
                     }
 
                     if multi_sources.len() == 1 {
@@ -1279,18 +1067,27 @@ pub(crate) mod win_audio {
                         // chunk in reserve while active so event order cannot create
                         // hard zero-filled underruns in the mixed PCM.
                         loop {
-                            let available = multi_sources.iter().map(|s| s.fifo.len()).max().unwrap_or(0);
+                            let available = multi_sources
+                                .iter()
+                                .map(|s| s.fifo.len())
+                                .max()
+                                .unwrap_or(0);
                             if available < tick_floats * 2 && !(stale && available > 0) {
                                 break;
                             }
-                            let mut fifos: Vec<_> = multi_sources.iter_mut().map(|s| &mut s.fifo).collect();
+                            let mut fifos: Vec<_> =
+                                multi_sources.iter_mut().map(|s| &mut s.fifo).collect();
                             mix_one_chunk(&mut fifos, tick_frames, &mut raw_stereo_buffer);
                             if stale && available < tick_floats {
                                 let actual_frames = available / 2;
                                 let fade_frames = actual_frames.min(240);
                                 for frame in 0..fade_frames {
                                     let index = (actual_frames - fade_frames + frame) * 2;
-                                    let gain = 0.5 * (1.0 + (std::f32::consts::PI * frame as f32 / fade_frames as f32).cos());
+                                    let gain = 0.5
+                                        * (1.0
+                                            + (std::f32::consts::PI * frame as f32
+                                                / fade_frames as f32)
+                                                .cos());
                                     raw_stereo_buffer[index] *= gain;
                                     raw_stereo_buffer[index + 1] *= gain;
                                 }
@@ -1304,7 +1101,15 @@ pub(crate) mod win_audio {
                         }
                     }
                 } else {
-                    break;
+                    crate::logger::log_msg(
+                        "WARN",
+                        "audio.loopback",
+                        "Capture wait failed; reopening sources",
+                    );
+                    for source in multi_sources.drain(..) {
+                        retry_at.insert(source.key, std::time::Instant::now() + REOPEN_DELAY);
+                    }
+                    continue;
                 }
 
                 let min_samples = 960;
@@ -1338,7 +1143,9 @@ pub(crate) mod win_audio {
                 // If all sources have been quiet for at least 50ms and residual samples (< 960) remain,
                 // smoothly fade-out using a Hann half-cosine window (240 samples = 5ms) and flush to prevent tail-end clicks ("mini chiado").
                 if !standardized_buffer.is_empty()
-                    && multi_sources.iter().all(|s| s.last_packet_time.elapsed() >= std::time::Duration::from_millis(50))
+                    && multi_sources.iter().all(|s| {
+                        s.last_packet_time.elapsed() >= std::time::Duration::from_millis(50)
+                    })
                 {
                     let rem = standardized_buffer.len();
                     let fade_len = rem.min(240);
@@ -1357,7 +1164,10 @@ pub(crate) mod win_audio {
                     let rms = (sum_sq / min_samples as f32).sqrt().min(1.0);
 
                     let mut byte_vec = vec![0u8; min_samples * 4];
-                    LittleEndian::write_f32_into(&standardized_buffer[..min_samples], &mut byte_vec);
+                    LittleEndian::write_f32_into(
+                        &standardized_buffer[..min_samples],
+                        &mut byte_vec,
+                    );
 
                     let timestamp_us = stream_start.elapsed().as_micros() as u64;
 
@@ -1375,12 +1185,9 @@ pub(crate) mod win_audio {
                 }
             }
 
-            for source in multi_sources {
-                let _ = source.client.Stop();
-            }
-
-            if is_allocated_format {
-                CoTaskMemFree(Some(mix_format_ptr as *const _));
+            drop(multi_sources);
+            if !device_format.is_null() {
+                CoTaskMemFree(Some(device_format as *const _));
             }
             CoUninitialize();
             println!("[Audio Loopback] Audio loopback stopped cleanly.");
@@ -1455,29 +1262,6 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn process_ancestry_terminates_for_cycles_missing_parents_and_deep_trees() {
-        use std::collections::HashMap;
-        for (parents, start, expected) in [
-            (vec![(7, 7)], 7, vec![7]),
-            (vec![(7, 8), (8, 9), (9, 7)], 7, vec![7, 8, 9]),
-            (vec![(7, 8), (8, 9)], 7, vec![7, 8, 9]),
-            (vec![], 7, vec![7]),
-        ] {
-            let parents: HashMap<_, _> = parents.into_iter().collect();
-            let mut reads = 0;
-            let actual = win_audio::process_ancestry(start, |pid| {
-                reads += 1;
-                assert!(reads <= parents.len() + 1, "An ancestry walk must not revisit a process");
-                parents.get(&pid).copied()
-            }).collect::<Vec<_>>();
-            assert_eq!(actual, expected);
-        }
-        // Legitimate process trees must not be truncated by an arbitrary depth cap.
-        assert_eq!(win_audio::process_ancestry(256, |pid| pid.checked_sub(1)).count(), 257);
-    }
-
-    #[cfg(windows)]
-    #[test]
     fn production_event_guard_closes_on_scope_exit_and_unwind() {
         use windows::core::PCWSTR;
         use windows::Win32::Foundation::GetHandleInformation;
@@ -1489,7 +1273,9 @@ mod tests {
             let guard = win_audio::EventHandleGuard(handle);
             let result = std::panic::catch_unwind(move || {
                 let _guard = guard;
-                if unwind { panic!("fixture unwind"); }
+                if unwind {
+                    panic!("fixture unwind");
+                }
             });
             assert_eq!(result.is_err(), unwind);
             assert!(unsafe { GetHandleInformation(handle, &mut flags) }.is_err());
@@ -1502,27 +1288,40 @@ mod tests {
     fn test_default_render_mix_format_is_decodable() {
         unsafe {
             use windows::Win32::Media::Audio::WAVEFORMATEXTENSIBLE;
-            use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_MULTITHREADED};
+            use windows::Win32::System::Com::{
+                CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_MULTITHREADED,
+            };
             let initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-            let client = win_audio::get_default_render_audio_client().expect("default render device");
+            let client =
+                win_audio::get_default_render_audio_client().expect("default render device");
             let format_ptr = client.GetMixFormat().expect("device mix format");
             let format = &*format_ptr;
             let rate = format.nSamplesPerSec;
             let channels = format.nChannels;
             let bits = format.wBitsPerSample;
             let tag = format.wFormatTag;
-            println!("Default audio mix: {} Hz, {} channels, {} bits, tag 0x{:04x}",
-                rate, channels, bits, tag);
+            println!(
+                "Default audio mix: {} Hz, {} channels, {} bits, tag 0x{:04x}",
+                rate, channels, bits, tag
+            );
             assert!(matches!(bits, 16 | 24 | 32));
             assert!(matches!(tag, 1 | 3 | 0xfffe));
             if tag == 0xfffe {
                 let extended = &*(format_ptr as *const WAVEFORMATEXTENSIBLE);
                 let subtype = std::ptr::addr_of!(extended.SubFormat).read_unaligned();
-                assert!(subtype == windows::core::GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71)
-                    || subtype == windows::core::GUID::from_u128(0x00000001_0000_0010_8000_00aa00389b71));
+                assert!(
+                    subtype
+                        == windows::core::GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71)
+                        || subtype
+                            == windows::core::GUID::from_u128(
+                                0x00000001_0000_0010_8000_00aa00389b71
+                            )
+                );
             }
             CoTaskMemFree(Some(format_ptr as *const _));
-            if initialized { CoUninitialize(); }
+            if initialized {
+                CoUninitialize();
+            }
         }
     }
 
@@ -1532,11 +1331,14 @@ mod tests {
     fn test_live_default_loopback_tone_continuity() {
         unsafe {
             use windows::Win32::Media::Audio::*;
-            use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_MULTITHREADED};
+            use windows::Win32::System::Com::{
+                CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_MULTITHREADED,
+            };
             use windows::Win32::System::Threading::WaitForSingleObject;
 
             let initialized = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
-            let render = win_audio::get_default_render_audio_client().expect("default render client");
+            let render =
+                win_audio::get_default_render_audio_client().expect("default render client");
             let format_ptr = render.GetMixFormat().expect("mix format");
             let format = &*format_ptr;
             let rate = format.nSamplesPerSec;
@@ -1549,27 +1351,45 @@ mod tests {
             } else {
                 windows::core::GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71)
             };
-            assert_eq!(subtype, windows::core::GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71));
+            assert_eq!(
+                subtype,
+                windows::core::GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71)
+            );
 
-            render.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 10_000_000, 0, format_ptr, None)
+            render
+                .Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 10_000_000, 0, format_ptr, None)
                 .expect("render initialization");
             let render_service: IAudioRenderClient = render.GetService().expect("render service");
             let frame_count = render.GetBufferSize().expect("render buffer size");
-            let capture_client = win_audio::get_default_render_audio_client()
-                .expect("default loopback");
-            let flags = AUDCLNT_STREAMFLAGS_LOOPBACK | win_audio::AUDCLNT_STREAMFLAGS_EVENTCALLBACK
-                | win_audio::AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | win_audio::AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-            let source = win_audio::init_capture_source(capture_client, flags, 10_000_000, format_ptr, std::process::id())
-                .expect("capture initialization");
+            let capture_client =
+                win_audio::get_default_render_audio_client().expect("default loopback");
+            let flags = AUDCLNT_STREAMFLAGS_LOOPBACK
+                | win_audio::AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+                | win_audio::AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+                | win_audio::AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+            let source = win_audio::init_capture_source(
+                capture_client,
+                flags,
+                10_000_000,
+                format_ptr,
+                win_audio::SourceKey::Master,
+            )
+            .expect("capture initialization");
 
-            let samples = render_service.GetBuffer(frame_count).expect("render buffer") as *mut f32;
+            let samples = render_service
+                .GetBuffer(frame_count)
+                .expect("render buffer") as *mut f32;
             for frame in 0..frame_count as usize {
-                let tone = (2.0 * std::f64::consts::PI * 997.0 * frame as f64 / rate as f64).sin() as f32 * 0.02;
+                let tone = (2.0 * std::f64::consts::PI * 997.0 * frame as f64 / rate as f64).sin()
+                    as f32
+                    * 0.02;
                 for channel in 0..channels as usize {
                     *samples.add(frame * channels as usize + channel) = tone;
                 }
             }
-            render_service.ReleaseBuffer(frame_count, 0).expect("release render buffer");
+            render_service
+                .ReleaseBuffer(frame_count, 0)
+                .expect("release render buffer");
             render.Start().expect("start test tone");
 
             let start = std::time::Instant::now();
@@ -1581,10 +1401,24 @@ mod tests {
                     let mut data = std::ptr::null_mut();
                     let mut frames = 0;
                     let mut packet_flags = 0;
-                    if source.capture.GetBuffer(&mut data, &mut frames, &mut packet_flags, None, None).is_ok() {
-                        convert_and_downmix_encoded(data, frames as usize, channels, 32, PcmEncoding::Float32,
-                            packet_flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0, &mut captured);
-                        source.capture.ReleaseBuffer(frames).expect("release capture buffer");
+                    if source
+                        .capture
+                        .GetBuffer(&mut data, &mut frames, &mut packet_flags, None, None)
+                        .is_ok()
+                    {
+                        convert_and_downmix_encoded(
+                            data,
+                            frames as usize,
+                            channels,
+                            32,
+                            PcmEncoding::Float32,
+                            packet_flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0,
+                            &mut captured,
+                        );
+                        source
+                            .capture
+                            .ReleaseBuffer(frames)
+                            .expect("release capture buffer");
                     }
                     pending = source.capture.GetNextPacketSize().unwrap_or(0);
                 }
@@ -1592,16 +1426,35 @@ mod tests {
             render.Stop().expect("stop tone");
             source.client.Stop().expect("stop capture");
             CoTaskMemFree(Some(format_ptr as *const _));
-            if initialized { CoUninitialize(); }
+            if initialized {
+                CoUninitialize();
+            }
 
             let ten_ms = rate as usize / 100 * 2;
-            let rms: Vec<f32> = captured.chunks_exact(ten_ms).map(|block| {
-                (block.iter().map(|sample| sample * sample).sum::<f32>() / block.len() as f32).sqrt()
-            }).collect();
-            let good_blocks = rms.iter().skip(3).take(rms.len().saturating_sub(6)).filter(|&&level| level > 0.003).count();
-            println!("Captured {} frames, {} / {} steady 10ms blocks contain tone", captured.len() / 2, good_blocks, rms.len());
+            let rms: Vec<f32> = captured
+                .chunks_exact(ten_ms)
+                .map(|block| {
+                    (block.iter().map(|sample| sample * sample).sum::<f32>() / block.len() as f32)
+                        .sqrt()
+                })
+                .collect();
+            let good_blocks = rms
+                .iter()
+                .skip(3)
+                .take(rms.len().saturating_sub(6))
+                .filter(|&&level| level > 0.003)
+                .count();
+            println!(
+                "Captured {} frames, {} / {} steady 10ms blocks contain tone",
+                captured.len() / 2,
+                good_blocks,
+                rms.len()
+            );
             assert!(rms.len() >= 70, "too few real WASAPI packets captured");
-            assert!(good_blocks >= rms.len().saturating_sub(8), "real capture has silent dropouts");
+            assert!(
+                good_blocks >= rms.len().saturating_sub(8),
+                "real capture has silent dropouts"
+            );
         }
     }
 
@@ -1616,13 +1469,19 @@ mod tests {
             use windows::Win32::System::Com::*;
             use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
-            CoInitializeEx(None, COINIT_MULTITHREADED).ok().expect("test COM initialization");
+            CoInitializeEx(None, COINIT_MULTITHREADED)
+                .ok()
+                .expect("test COM initialization");
             let my_pid = std::process::id();
             let client_res = win_audio::activate_process_loopback_client(my_pid, true);
-            assert!(client_res.is_ok(), "Process loopback activation must succeed for valid PID");
+            assert!(
+                client_res.is_ok(),
+                "Process loopback activation must succeed for valid PID"
+            );
 
             if let Ok(client) = client_res {
-                let master_client = win_audio::get_default_render_audio_client().expect("default render device");
+                let master_client =
+                    win_audio::get_default_render_audio_client().expect("default render device");
                 {
                     let mix_format = master_client.GetMixFormat().unwrap();
 
@@ -1638,10 +1497,14 @@ mod tests {
                         mix_format,
                         None,
                     );
-                    assert!(res_without.is_err(), "Initialize without LOOPBACK must be rejected");
+                    assert!(
+                        res_without.is_err(),
+                        "Initialize without LOOPBACK must be rejected"
+                    );
 
                     // With AUDCLNT_STREAMFLAGS_LOOPBACK, initialization and capture pipeline must succeed
-                    let client2 = win_audio::activate_process_loopback_client(my_pid, true).expect("second process loopback client");
+                    let client2 = win_audio::activate_process_loopback_client(my_pid, true)
+                        .expect("second process loopback client");
                     {
                         let flags_with = AUDCLNT_STREAMFLAGS_LOOPBACK
                             | win_audio::AUDCLNT_STREAMFLAGS_EVENTCALLBACK
@@ -1661,7 +1524,8 @@ mod tests {
                         let set_ev_res = client2.SetEventHandle(event);
                         assert!(set_ev_res.is_ok(), "SetEventHandle must succeed");
 
-                        let cap_res: windows::core::Result<IAudioCaptureClient> = client2.GetService();
+                        let cap_res: windows::core::Result<IAudioCaptureClient> =
+                            client2.GetService();
                         assert!(cap_res.is_ok(), "GetService must succeed");
 
                         let start_res = client2.Start();
@@ -1679,59 +1543,6 @@ mod tests {
             }
             CoUninitialize();
         }
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn test_wait_for_multiple_objects_and_roots() {
-        unsafe {
-            use windows::core::PCWSTR;
-            use windows::Win32::Foundation::CloseHandle;
-            use windows::Win32::System::Threading::{CreateEventW, WaitForMultipleObjects};
-
-            let ev1 = CreateEventW(None, false, false, PCWSTR::null()).unwrap();
-            let ev2 = CreateEventW(None, false, false, PCWSTR::null()).unwrap();
-            let handles = [ev1, ev2];
-            let res = WaitForMultipleObjects(&handles, false, 0);
-            let _ = CloseHandle(ev1);
-            let _ = CloseHandle(ev2);
-            assert_eq!(res, windows::Win32::Foundation::WAIT_TIMEOUT);
-        }
-
-        let my_pid = std::process::id();
-        let roots = win_audio::resolve_target_process_roots(&[], &[my_pid], &[]);
-        assert!(!roots.is_empty(), "Should resolve root for current process");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn test_multi_process_exclusion_filtering() {
-        let my_pid = std::process::id();
-        let roots = win_audio::resolve_target_process_roots(&["p2sharer".to_string()], &[my_pid], &[]);
-        assert!(!roots.is_empty(), "Should resolve roots for target");
-
-        let mut sys = sysinfo::System::new();
-        win_audio::refresh_process_tree(&mut sys);
-        let self_pids = win_audio::resolve_self_and_child_pids(&sys);
-        assert!(self_pids.contains(&my_pid), "Self PIDs must contain current PID");
-
-        let is_self_excluded = win_audio::is_pid_or_ancestor_excluded(
-            my_pid,
-            &roots,
-            &["p2sharer.exe".to_string(), "discord.exe".to_string(), "firefox.exe".to_string()],
-            &self_pids,
-            &sys,
-        );
-        assert!(is_self_excluded, "Self process must be identified as excluded");
-
-        let is_dummy_excluded = win_audio::is_pid_or_ancestor_excluded(
-            999_999,
-            &roots,
-            &["p2sharer.exe".to_string(), "discord.exe".to_string(), "firefox.exe".to_string()],
-            &self_pids,
-            &sys,
-        );
-        assert!(!is_dummy_excluded, "Unknown non-excluded PID must not be identified as excluded");
     }
 
     #[test]
@@ -1759,4 +1570,3 @@ mod tests {
         assert_eq!(soft_clip_sample(-2.0), -s20);
     }
 }
-

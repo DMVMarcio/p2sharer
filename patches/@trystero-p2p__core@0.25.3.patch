@@ -227,10 +227,10 @@ index 7340a4f4bd7192c2c9f064d40311433436effc0f..76076fb6d1649100358ca3c7d12b51bb
  	makeOffer;
  	pool = [];
 diff --git a/dist/peer.mjs b/dist/peer.mjs
-index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5d09e9cfd 100644
+index 8003df9196a808650bc233f9243be5eae14b4a1d..10d4783cf1845d956c992d1848862b174c90f606 100644
 --- a/dist/peer.mjs
 +++ b/dist/peer.mjs
-@@ -1,13 +1,21 @@
+@@ -1,13 +1,24 @@
  import { all, alloc, candidateType, resetTimer, toError } from "./utils.mjs";
  //#region src/peer.ts
  const iceTimeout = 15e3;
@@ -242,6 +242,9 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  const answerType = "answer";
  const outOfRangePattern = /out of range/i;
 +const fatalSdpPattern = /RTP extension ID reassignment|order of m-lines|ERROR_CONTENT/i;
++// The origin line changes with every offer a connection creates, so it identifies the offer
++// an answer belongs to. Answers from older versions carry no reference.
++const offerReference = (sdp) => sdp?.match(/^o=(.+)$/m)?.[1]?.trim() ?? null;
 +const isFatalSdpError = (err) => err?.name === "InvalidAccessError" || fatalSdpPattern.test(String(err?.message ?? err ?? ""));
  const rewriteMdnsCandidatesToLoopback = (sdp) => sdp.replace(/ (\S+\.local) (\d+) typ host/g, " 127.0.0.1 $2 typ host");
 +// Initial room offers must negotiate the data channel. Empty offers can appear
@@ -253,16 +256,19 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig, _test_only_mdnsHostFallbackToLoopback }) => {
  	const pc = new (rtcPolyfill ?? RTCPeerConnection)({
  		iceServers: defaultIceServers.concat(turnConfig ?? []),
-@@ -19,8 +27,18 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
+@@ -19,8 +30,21 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
  	const shouldTrickleIce = trickleIce !== false;
  	const pendingRemoteCandidates = [];
  	const pendingTracks = [];
 +	const staleOfferTimeoutMs = 8e3;
++	const unansweredOfferRetryMs = 3e3;
  	let makingOffer = false;
  	let isSettingRemoteAnswerPending = false;
 +	let localOfferCreatedAt = null;
 +	let needsRenegotiation = false;
 +	let consecutiveNegotiationErrors = 0;
++	let staleOfferTimer = null;
++	let staleOfferResent = false;
 +	let signalQueue = Promise.resolve();
 +	const enqueueSignal = (fn) => {
 +		const task = signalQueue.then(fn, fn);
@@ -272,16 +278,29 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  	let dataChannel = null;
  	let disconnectedCloseTimer = null;
  	let didEmitClose = false;
-@@ -143,22 +161,46 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
+@@ -143,22 +167,71 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
  		dataChannel = channel;
  		setupDataChannel(channel);
  	};
 -	const createOffer = async (restartIce = false) => {
++	// The remote may have applied an offer whose answer never arrived. A rollback gives the new
++	// media other mids, which that remote must reject, so the same offer is sent once more first.
++	const resendStaleOffer = async () => {
++		if (dataChannel?.readyState !== "open" || staleOfferResent) return null;
++		staleOfferResent = true;
++		localOfferCreatedAt = Date.now();
++		return await emitLocalDescriptionSignal();
++	};
 +	const createOfferDirect = async (restartIce = false) => {
  		if (pc.connectionState === "closed") return;
  		try {
 +			if (!restartIce && pc.signalingState !== "stable") {
 +				if (pc.signalingState === "have-local-offer" && localOfferCreatedAt !== null && Date.now() - localOfferCreatedAt > staleOfferTimeoutMs) {
++					const resent = await resendStaleOffer();
++					if (resent) {
++						needsRenegotiation = true;
++						return resent;
++					}
 +					await pc.setLocalDescription({ type: "rollback" });
 +					localOfferCreatedAt = null;
 +				} else {
@@ -301,6 +320,7 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  			await pc.setLocalDescription(restartIce ? await pc.createOffer({ iceRestart: true }) : void 0);
 +			consecutiveNegotiationErrors = 0;
 +			localOfferCreatedAt = Date.now();
++			staleOfferResent = false;
  			return await emitLocalDescriptionSignal();
  		} catch (err) {
 +			if (dataChannel?.readyState === "open" && pc.connectionState !== "failed" && pc.connectionState !== "closed" && !isFatalSdpError(err) && consecutiveNegotiationErrors < 3) {
@@ -317,11 +337,22 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  			makingOffer = false;
  		}
  	};
++	// An ignored answer may have been the only one coming. Send the offer again if none settles
++	// it, otherwise media added by it would stay silent for the rest of the connection.
++	const retryUnansweredOffer = () => {
++		staleOfferTimer = resetTimer(staleOfferTimer);
++		staleOfferTimer = setTimeout(() => {
++			staleOfferTimer = null;
++			enqueueSignal(async () => {
++				if (pc.signalingState === "have-local-offer" && pc.connectionState !== "closed") await resendStaleOffer();
++			});
++		}, unansweredOfferRetryMs);
++	};
 +	const createOffer = (restartIce = false) => enqueueSignal(() => createOfferDirect(restartIce));
  	pc.onnegotiationneeded = async () => createOffer(false);
  	pc.onicecandidate = ({ candidate }) => {
  		if (!shouldTrickleIce || !candidate) return;
-@@ -185,7 +227,7 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
+@@ -185,7 +258,7 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
  		if (pc.connectionState === "disconnected" || pc.iceConnectionState === "disconnected") {
  			if (!disconnectedCloseTimer) disconnectedCloseTimer = setTimeout(() => {
  				disconnectedCloseTimer = null;
@@ -330,7 +361,7 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  			}, disconnectedCloseDelayMs);
  			return;
  		}
-@@ -224,9 +266,9 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
+@@ -224,9 +297,9 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
  		},
  		getOffer: async (restartIce = false) => {
  			if (!initiator) return;
@@ -343,7 +374,7 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  		},
  		async signal(sdp) {
  			if (sdp.type === "candidate") {
-@@ -238,34 +280,95 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
+@@ -238,41 +311,118 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
  				}
  				return;
  			}
@@ -398,7 +429,12 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
 -						isSettingRemoteAnswerPending = false;
 +						await pc.setLocalDescription();
 +						consecutiveNegotiationErrors = 0;
-+						const signalOut = await emitLocalDescriptionSignal();
++						const answered = offerReference(sdp.sdp);
++						const signalOut = {
++							...shouldTrickleIce ? localDescriptionSignal(pc) : await waitForIceGathering(pc),
++							...answered ? { answers: answered } : {}
++						};
++						emitSignal(signalOut);
 +						if (needsRenegotiation && pc.signalingState === "stable" && pc.connectionState !== "closed") {
 +							needsRenegotiation = false;
 +							queueMicrotask(() => {
@@ -408,6 +444,10 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
 +						return signalOut;
 +					}
 +					if (sdp.type === answerType) {
++						if (typeof sdp.answers === "string" && sdp.answers !== offerReference(pc.localDescription?.sdp)) {
++							retryUnansweredOffer();
++							return;
++						}
 +						isSettingRemoteAnswerPending = true;
 +						try {
 +							await pc.setRemoteDescription(rtcSdp);
@@ -425,11 +465,12 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
 +						}
 +					}
 +				} catch (err) {
-+					const isStaleAnswerMismatch = sdp.type === answerType && dataChannel?.readyState === "open" && pc.connectionState !== "failed" && pc.connectionState !== "closed" && /order of m-lines|wrong state|InvalidStateError|InvalidAccessError/i.test(String(err?.message ?? err?.name ?? ""));
++					const isStaleAnswerMismatch = sdp.type === answerType && dataChannel?.readyState === "open" && pc.connectionState !== "failed" && pc.connectionState !== "closed" && /order of m-lines|incompatible send direction|wrong state|InvalidStateError|InvalidAccessError/i.test(`${err?.name ?? ""} ${err?.message ?? ""}`);
 +					if (isStaleAnswerMismatch) {
-+						console.warn("trystero: ignoring stale answer m-line mismatch on open peer:", err);
++						console.warn("trystero: ignoring stale answer mismatch on open peer:", err);
++						retryUnansweredOffer();
 +						return;
-+					}
+ 					}
 +					if (dataChannel?.readyState === "open" && pc.connectionState !== "failed" && pc.connectionState !== "closed" && !isFatalSdpError(err) && consecutiveNegotiationErrors < 3) {
 +						consecutiveNegotiationErrors++;
 +						console.warn("trystero: signal failed on open peer, recovering:", err);
@@ -438,7 +479,7 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
 +							localOfferCreatedAt = null;
 +						}
 +						return;
- 					}
++					}
 +					handlers.error?.(toError(err, "failed to apply remote signal"));
  				}
 -			} catch (err) {
@@ -450,6 +491,8 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
 +			if (pc.connectionState === "closed") return;
 +			if (pc.signalingState === "have-local-offer") {
 +				if (localOfferCreatedAt !== null && Date.now() - localOfferCreatedAt > staleOfferTimeoutMs) {
++					const resent = await resendStaleOffer();
++					if (resent) return resent;
 +					await pc.setLocalDescription({ type: "rollback" }).catch(() => {});
 +					localOfferCreatedAt = null;
 +				} else if (pc.localDescription?.type === offerType) {
@@ -461,7 +504,8 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  		sendData: (data) => dataChannel?.send(data),
  		destroy: () => {
  			clearDisconnectedCloseTimer();
-@@ -273,6 +376,9 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
++			staleOfferTimer = resetTimer(staleOfferTimer);
+ 			dataChannel?.close();
  			pc.close();
  			makingOffer = false;
  			isSettingRemoteAnswerPending = false;
@@ -471,7 +515,7 @@ index 8003df9196a808650bc233f9243be5eae14b4a1d..d02151dc474fe9c044251c886e3e46a5
  			emitClose();
  		},
  		setHandlers: (newHandlers) => {
-@@ -286,9 +392,9 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
+@@ -286,9 +436,9 @@ var peer_default = (initiator, { trickleIce, rtcConfig, rtcPolyfill, turnConfig,
  			});
  		},
  		offerPromise,

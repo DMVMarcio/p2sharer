@@ -16,7 +16,8 @@ function isAudioMutedInStore(): boolean {
     !stateStore.isAudioFilterFullAudio &&
     stateStore.selectedFilterMode === 'include' &&
     stateStore.includeProcessNames.size === 0 &&
-    stateStore.includePids.size === 0
+    stateStore.includePids.size === 0 &&
+    stateStore.includeSubProcessKeys.size === 0
   );
 }
 

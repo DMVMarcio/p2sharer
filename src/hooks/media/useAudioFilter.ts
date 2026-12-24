@@ -1,4 +1,11 @@
-import { audioProcessKey, audioSubProcessKey, type AudioCaptureChoice } from '../../core/media/audio_filter_presets.ts';
+import {
+  audioProcessKey,
+  audioRuleCoversApp,
+  audioSubKeyApp,
+  audioSubProcessKey,
+  closedAudioApps,
+  type AudioCaptureChoice,
+} from '../../core/media/audio_filter_presets.ts';
 import { t } from '../../i18n/index.ts';
 import { useState, useCallback, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -21,46 +28,57 @@ export function getPidsForProcess(item: ProcessItem): number[] {
 
 export function useAudioFilter() {
   const [selectedFilterMode, setSelectedFilterMode] = useState<'exclude' | 'include'>(
-    () => stateStore.selectedFilterMode
+    () => stateStore.selectedFilterMode,
   );
-  const [isFullAudio, setIsFullAudio] = useState<boolean>(
-    () => stateStore.isAudioFilterFullAudio
+  const [isFullAudio, setIsFullAudio] = useState<boolean>(() => stateStore.isAudioFilterFullAudio);
+  const [isAllMuted, setIsAllMuted] = useState(
+    () =>
+      !stateStore.isAudioFilterFullAudio &&
+      stateStore.selectedFilterMode === 'include' &&
+      stateStore.includeProcessNames.size === 0 &&
+      stateStore.includePids.size === 0 &&
+      stateStore.includeSubProcessKeys.size === 0,
   );
-  const [isAllMuted, setIsAllMuted] = useState(() => !stateStore.isAudioFilterFullAudio && stateStore.selectedFilterMode === 'include' && stateStore.includeProcessNames.size === 0 && stateStore.includePids.size === 0);
   const [processes, setProcesses] = useState<ProcessItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [searchText, setSearchText] = useState<string>('');
 
   // Local draft selections initialized from persistent stateStore
   const [draftExcludeNames, setDraftExcludeNames] = useState<Set<string>>(
-    () => new Set(Array.from(stateStore.excludeProcessNames, audioProcessKey))
+    () => new Set(Array.from(stateStore.excludeProcessNames, audioProcessKey)),
   );
   const [draftIncludeNames, setDraftIncludeNames] = useState<Set<string>>(
-    () => new Set(Array.from(stateStore.includeProcessNames, audioProcessKey))
+    () => new Set(Array.from(stateStore.includeProcessNames, audioProcessKey)),
   );
-  const [draftExcludePids, setDraftExcludePids] = useState<Set<number>>(
-    () => new Set(stateStore.excludePids)
-  );
-  const [draftIncludePids, setDraftIncludePids] = useState<Set<number>>(
-    () => new Set(stateStore.includePids)
-  );
+  const [draftExcludePids, setDraftExcludePids] = useState<Set<number>>(() => new Set(stateStore.excludePids));
+  const [draftIncludePids, setDraftIncludePids] = useState<Set<number>>(() => new Set(stateStore.includePids));
   const [draftExcludeSubKeys, setDraftExcludeSubKeys] = useState<Set<string>>(
-    () => new Set(stateStore.excludeSubProcessKeys)
+    () => new Set(stateStore.excludeSubProcessKeys),
   );
   const [draftIncludeSubKeys, setDraftIncludeSubKeys] = useState<Set<string>>(
-    () => new Set(stateStore.includeSubProcessKeys)
+    () => new Set(stateStore.includeSubProcessKeys),
   );
 
   // Freeze the opening selection/order so controls never move beneath the pointer.
-  const openingSelection = useRef(new Set([
-    ...Array.from(stateStore.selectedFilterMode === 'exclude' ? stateStore.excludeProcessNames : stateStore.includeProcessNames, audioProcessKey),
-    ...Array.from(stateStore.selectedFilterMode === 'exclude' ? stateStore.excludeSubProcessKeys : stateStore.includeSubProcessKeys, k => audioProcessKey(k.split(':')[0])),
-  ]));
+  const openingSelection = useRef(
+    new Set([
+      ...Array.from(
+        stateStore.selectedFilterMode === 'exclude' ? stateStore.excludeProcessNames : stateStore.includeProcessNames,
+        audioProcessKey,
+      ),
+      ...Array.from(
+        stateStore.selectedFilterMode === 'exclude'
+          ? stateStore.excludeSubProcessKeys
+          : stateStore.includeSubProcessKeys,
+        audioSubKeyApp,
+      ),
+    ]),
+  );
   const processOrder = useRef<Map<string, number> | null>(null);
   const draftExcludeNamesRef = useRef(draftExcludeNames);
   draftExcludeNamesRef.current = draftExcludeNames;
   const draftIncludeNamesRef = useRef(draftIncludeNames);
-    draftIncludeNamesRef.current = draftIncludeNames;
+  draftIncludeNamesRef.current = draftIncludeNames;
   const draftExcludePidsRef = useRef(draftExcludePids);
   draftExcludePidsRef.current = draftExcludePids;
   const draftIncludePidsRef = useRef(draftIncludePids);
@@ -75,18 +93,30 @@ export function useAudioFilter() {
     try {
       const items = await invoke<ProcessItem[]>('list_audio_processes');
       if (!processOrder.current) {
-        const initial = [...items].sort((a, b) => Number(openingSelection.current.has(audioProcessKey(b.name)))
-          - Number(openingSelection.current.has(audioProcessKey(a.name))));
+        const initial = [...items].sort(
+          (a, b) =>
+            Number(openingSelection.current.has(audioProcessKey(b.name))) -
+            Number(openingSelection.current.has(audioProcessKey(a.name))),
+        );
         processOrder.current = new Map(initial.map((item, index) => [audioProcessKey(item.name), index]));
       }
       const order = processOrder.current;
-      const ordered = [...items].sort((a, b) => (order.get(audioProcessKey(a.name)) ?? Number.MAX_SAFE_INTEGER)
-        - (order.get(audioProcessKey(b.name)) ?? Number.MAX_SAFE_INTEGER));
-      ordered.forEach(item => { const key = audioProcessKey(item.name); if (!order.has(key)) order.set(key, order.size); });
+      const ordered = [...items].sort(
+        (a, b) =>
+          (order.get(audioProcessKey(a.name)) ?? Number.MAX_SAFE_INTEGER) -
+          (order.get(audioProcessKey(b.name)) ?? Number.MAX_SAFE_INTEGER),
+      );
+      ordered.forEach((item) => {
+        const key = audioProcessKey(item.name);
+        if (!order.has(key)) order.set(key, order.size);
+      });
       setProcesses(ordered);
 
       const exNames = draftExcludeNamesRef.current;
       const inNames = draftIncludeNamesRef.current;
+      // PIDs are reused by Windows, so one only counts while its app is still in the filter.
+      const exApps = new Set(Array.from(draftExcludeSubKeysRef.current, audioSubKeyApp));
+      const inApps = new Set(Array.from(draftIncludeSubKeysRef.current, audioSubKeyApp));
       const exPids = new Set<number>();
       const inPids = new Set<number>();
 
@@ -94,35 +124,46 @@ export function useAudioFilter() {
         const nameLower = audioProcessKey(p.name);
         const pids = getPidsForProcess(p);
         const subList = p.sub_processes || [];
+        const ruleCoversApp = audioRuleCoversApp(
+          p.name,
+          subList.map((sub) => sub.role),
+          draftExcludeSubKeysRef.current,
+        );
 
-        if (exNames.has(nameLower)) {
-          pids.forEach(pid => exPids.add(pid));
+        if (exNames.has(nameLower) || ruleCoversApp) {
+          pids.forEach((pid) => exPids.add(pid));
         } else {
           subList.forEach((sub) => {
             const subKey = audioSubProcessKey(p.name, sub);
-            if (draftExcludeSubKeysRef.current.has(subKey) || draftExcludePidsRef.current.has(sub.pid)) {
+            if (
+              draftExcludeSubKeysRef.current.has(subKey) ||
+              (exApps.has(nameLower) && draftExcludePidsRef.current.has(sub.pid))
+            ) {
               exPids.add(sub.pid);
             }
           });
           if (subList.length === 0) {
-            pids.forEach(pid => {
-              if (draftExcludePidsRef.current.has(pid)) exPids.add(pid);
+            pids.forEach((pid) => {
+              if (exApps.has(nameLower) && draftExcludePidsRef.current.has(pid)) exPids.add(pid);
             });
           }
         }
 
         if (inNames.has(nameLower)) {
-          pids.forEach(pid => inPids.add(pid));
+          pids.forEach((pid) => inPids.add(pid));
         } else {
           subList.forEach((sub) => {
             const subKey = audioSubProcessKey(p.name, sub);
-            if (draftIncludeSubKeysRef.current.has(subKey) || draftIncludePidsRef.current.has(sub.pid)) {
+            if (
+              draftIncludeSubKeysRef.current.has(subKey) ||
+              (inApps.has(nameLower) && draftIncludePidsRef.current.has(sub.pid))
+            ) {
               inPids.add(sub.pid);
             }
           });
           if (subList.length === 0) {
-            pids.forEach(pid => {
-              if (draftIncludePidsRef.current.has(pid)) inPids.add(pid);
+            pids.forEach((pid) => {
+              if (inApps.has(nameLower) && draftIncludePidsRef.current.has(pid)) inPids.add(pid);
             });
           }
         }
@@ -132,7 +173,7 @@ export function useAudioFilter() {
       setDraftIncludePids(inPids);
     } catch (err) {
       console.error('Failed to list processes:', err);
-      showToast(t("message.67523526cb3c"), 3500, 'error');
+      showToast(t('message.67523526cb3c'), 3500, 'error');
     } finally {
       setIsLoading(false);
     }
@@ -160,11 +201,11 @@ export function useAudioFilter() {
       const targetPids = new Set<number>();
       processes.forEach((p) => {
         if (audioProcessKey(p.name) === nameLower) {
-          getPidsForProcess(p).forEach(pid => targetPids.add(pid));
+          getPidsForProcess(p).forEach((pid) => targetPids.add(pid));
         }
       });
       if (targetPids.size === 0) {
-        getPidsForProcess(item).forEach(pid => targetPids.add(pid));
+        getPidsForProcess(item).forEach((pid) => targetPids.add(pid));
       }
 
       if (selectedFilterMode === 'exclude') {
@@ -176,7 +217,7 @@ export function useAudioFilter() {
         });
         setDraftExcludePids((prev) => {
           const next = new Set(prev);
-          targetPids.forEach(pid => {
+          targetPids.forEach((pid) => {
             if (checked) next.add(pid);
             else next.delete(pid);
           });
@@ -199,7 +240,7 @@ export function useAudioFilter() {
         });
         setDraftIncludePids((prev) => {
           const next = new Set(prev);
-          targetPids.forEach(pid => {
+          targetPids.forEach((pid) => {
             if (checked) next.add(pid);
             else next.delete(pid);
           });
@@ -215,31 +256,41 @@ export function useAudioFilter() {
         });
       }
     },
-    [selectedFilterMode, processes]
+    [selectedFilterMode, processes],
   );
 
   const toggleSubProcess = useCallback(
     (item: ProcessItem, target: number | SubProcessItem, checked: boolean) => {
       const pid = typeof target === 'number' ? target : target.pid;
-      const subProcesses = item.sub_processes && item.sub_processes.length > 0
-        ? item.sub_processes
-        : [{ pid: item.pid, window_title: item.window_title, has_audio: false, is_root: true }];
-      const sub = typeof target === 'number'
-        ? (subProcesses.find(s => s.pid === target) || { pid: target, is_root: target === item.pid })
-        : target;
+      const subProcesses =
+        item.sub_processes && item.sub_processes.length > 0
+          ? item.sub_processes
+          : [{ pid: item.pid, window_title: item.window_title, has_audio: false, is_root: true }];
+      const sub =
+        typeof target === 'number'
+          ? subProcesses.find((s) => s.pid === target) || { pid: target, is_root: target === item.pid }
+          : target;
       const subKey = audioSubProcessKey(item.name, sub);
       const nameLower = audioProcessKey(item.name);
 
       const allPids = new Set<number>();
       processes.forEach((p) => {
         if (audioProcessKey(p.name) === nameLower) {
-          getPidsForProcess(p).forEach(pId => allPids.add(pId));
+          getPidsForProcess(p).forEach((pId) => allPids.add(pId));
         }
       });
       if (allPids.size === 0) {
-        getPidsForProcess(item).forEach(pId => allPids.add(pId));
+        getPidsForProcess(item).forEach((pId) => allPids.add(pId));
       }
       const allPidsArray = Array.from(allPids);
+      // Leaving a whole-app selection keeps its other processes selected by their own keys.
+      const keepSiblings = (keys: Set<string>, wholeApp: boolean) => {
+        if (!wholeApp) return;
+        for (const sibling of subProcesses) {
+          const siblingKey = audioSubProcessKey(item.name, sibling);
+          if (sibling.pid !== pid && siblingKey !== subKey) keys.add(siblingKey);
+        }
+      };
 
       if (selectedFilterMode === 'exclude') {
         setDraftExcludeSubKeys((prev) => {
@@ -249,12 +300,13 @@ export function useAudioFilter() {
             // If checking a non-root subprocess, automatically decouple the root process so
             // the root parent doesn't silence all child processes (e.g. video audio).
             if (!sub.is_root) {
-              const rootSub = subProcesses.find(s => s.is_root);
+              const rootSub = subProcesses.find((s) => s.is_root);
               if (rootSub) {
                 next.delete(audioSubProcessKey(item.name, rootSub));
               }
             }
           } else {
+            keepSiblings(next, draftExcludeNames.has(nameLower));
             next.delete(subKey);
           }
           return next;
@@ -265,7 +317,7 @@ export function useAudioFilter() {
           if (checked) {
             next.add(pid);
             if (!sub.is_root) {
-              const rootSub = subProcesses.find(s => s.is_root);
+              const rootSub = subProcesses.find((s) => s.is_root);
               if (rootSub) {
                 next.delete(rootSub.pid);
               }
@@ -274,7 +326,7 @@ export function useAudioFilter() {
             next.delete(pid);
           }
 
-          const allSelected = allPidsArray.length > 0 && allPidsArray.every(p => next.has(p));
+          const allSelected = allPidsArray.length > 0 && allPidsArray.every((p) => next.has(p));
           setDraftExcludeNames((prevNames) => {
             const nextNames = new Set(prevNames);
             if (allSelected) {
@@ -291,7 +343,10 @@ export function useAudioFilter() {
         setDraftIncludeSubKeys((prev) => {
           const next = new Set(prev);
           if (checked) next.add(subKey);
-          else next.delete(subKey);
+          else {
+            keepSiblings(next, draftIncludeNames.has(nameLower));
+            next.delete(subKey);
+          }
           return next;
         });
 
@@ -300,7 +355,7 @@ export function useAudioFilter() {
           if (checked) next.add(pid);
           else next.delete(pid);
 
-          const allSelected = allPidsArray.length > 0 && allPidsArray.every(p => next.has(p));
+          const allSelected = allPidsArray.length > 0 && allPidsArray.every((p) => next.has(p));
           setDraftIncludeNames((prevNames) => {
             const nextNames = new Set(prevNames);
             if (allSelected) {
@@ -315,7 +370,7 @@ export function useAudioFilter() {
         });
       }
     },
-    [selectedFilterMode, processes]
+    [selectedFilterMode, processes, draftExcludeNames, draftIncludeNames],
   );
 
   const getProcessSelectionState = useCallback(
@@ -324,11 +379,11 @@ export function useAudioFilter() {
       const allPids = new Set<number>();
       processes.forEach((p) => {
         if (audioProcessKey(p.name) === nameLower) {
-          getPidsForProcess(p).forEach(pId => allPids.add(pId));
+          getPidsForProcess(p).forEach((pId) => allPids.add(pId));
         }
       });
       if (allPids.size === 0) {
-        getPidsForProcess(item).forEach(pId => allPids.add(pId));
+        getPidsForProcess(item).forEach((pId) => allPids.add(pId));
       }
 
       const selectedPidsSet = selectedFilterMode === 'exclude' ? draftExcludePids : draftIncludePids;
@@ -349,7 +404,7 @@ export function useAudioFilter() {
       }
 
       const subList = item.sub_processes || [];
-      const hasSubKeyMatch = subList.some(s => selectedSubKeysSet.has(audioSubProcessKey(item.name, s)));
+      const hasSubKeyMatch = subList.some((s) => selectedSubKeysSet.has(audioSubProcessKey(item.name, s)));
 
       if (selectedCount === 0 && !hasSubKeyMatch) {
         return 'none';
@@ -359,7 +414,16 @@ export function useAudioFilter() {
       }
       return 'partial';
     },
-    [selectedFilterMode, draftExcludePids, draftIncludePids, draftExcludeNames, draftIncludeNames, draftExcludeSubKeys, draftIncludeSubKeys, processes]
+    [
+      selectedFilterMode,
+      draftExcludePids,
+      draftIncludePids,
+      draftExcludeNames,
+      draftIncludeNames,
+      draftExcludeSubKeys,
+      draftIncludeSubKeys,
+      processes,
+    ],
   );
 
   const selectSingleProcess = useCallback(
@@ -368,11 +432,11 @@ export function useAudioFilter() {
       const targetPids = new Set<number>();
       processes.forEach((p) => {
         if (audioProcessKey(p.name) === nameLower) {
-          getPidsForProcess(p).forEach(pid => targetPids.add(pid));
+          getPidsForProcess(p).forEach((pid) => targetPids.add(pid));
         }
       });
       if (targetPids.size === 0) {
-        getPidsForProcess(item).forEach(pid => targetPids.add(pid));
+        getPidsForProcess(item).forEach((pid) => targetPids.add(pid));
       }
 
       if (selectedFilterMode === 'exclude') {
@@ -385,7 +449,7 @@ export function useAudioFilter() {
         setDraftIncludeSubKeys(new Set());
       }
     },
-    [selectedFilterMode, processes]
+    [selectedFilterMode, processes],
   );
 
   const clearSelection = useCallback(() => {
@@ -400,6 +464,22 @@ export function useAudioFilter() {
     }
   }, [selectedFilterMode]);
 
+  /** Drops every saved rule of an app that is no longer running. */
+  const removeClosedApp = useCallback(
+    (app: string) => {
+      const withoutName = (names: Set<string>) => new Set([...names].filter((name) => audioProcessKey(name) !== app));
+      const withoutKeys = (keys: Set<string>) => new Set([...keys].filter((key) => audioSubKeyApp(key) !== app));
+      if (selectedFilterMode === 'exclude') {
+        setDraftExcludeNames(withoutName);
+        setDraftExcludeSubKeys(withoutKeys);
+      } else {
+        setDraftIncludeNames(withoutName);
+        setDraftIncludeSubKeys(withoutKeys);
+      }
+    },
+    [selectedFilterMode],
+  );
+
   const selectVoiceApps = useCallback(() => {
     const nextNames = new Set<string>();
     const nextPids = new Set<number>();
@@ -407,7 +487,7 @@ export function useAudioFilter() {
     processes.forEach((p) => {
       if (p.is_likely_chat_or_voice) {
         nextNames.add(audioProcessKey(p.name));
-        getPidsForProcess(p).forEach(pid => nextPids.add(pid));
+        getPidsForProcess(p).forEach((pid) => nextPids.add(pid));
       }
     });
 
@@ -422,11 +502,27 @@ export function useAudioFilter() {
     }
   }, [processes, selectedFilterMode]);
 
+  const selectedNames = selectedFilterMode === 'exclude' ? draftExcludeNames : draftIncludeNames;
+  const selectedPids = selectedFilterMode === 'exclude' ? draftExcludePids : draftIncludePids;
+  const selectedSubKeys = selectedFilterMode === 'exclude' ? draftExcludeSubKeys : draftIncludeSubKeys;
+
+  // Without a process list, every saved app would look closed.
+  const closedApps = processes.length
+    ? closedAudioApps(selectedNames, selectedSubKeys, new Set(processes.map((p) => audioProcessKey(p.name))))
+    : [];
+  const selectedCount = processes.length
+    ? processes.filter((p) => getProcessSelectionState(p) !== 'none').length + closedApps.length
+    : new Set([...selectedNames, ...Array.from(selectedSubKeys, audioSubKeyApp)]).size;
+
   const applyFilters = useCallback(async () => {
     const effectiveMode = isAllMuted ? 'include' : selectedFilterMode;
     const effectiveIncludeNames = isAllMuted ? new Set<string>() : draftIncludeNames;
     const effectiveIncludePids = isAllMuted ? new Set<number>() : draftIncludePids;
-    const effectiveSubKeys = isAllMuted ? new Set<string>() : (effectiveMode === 'exclude' ? draftExcludeSubKeys : draftIncludeSubKeys);
+    const effectiveSubKeys = isAllMuted
+      ? new Set<string>()
+      : effectiveMode === 'exclude'
+        ? draftExcludeSubKeys
+        : draftIncludeSubKeys;
     // 1. Commit draft state to persistent store and localStorage
     stateStore.set((s) => {
       s.isAudioFilterFullAudio = isFullAudio;
@@ -443,21 +539,15 @@ export function useAudioFilter() {
     const pidsArray = Array.from(effectiveMode === 'exclude' ? draftExcludePids : effectiveIncludePids);
     const namesArray = Array.from(effectiveMode === 'exclude' ? draftExcludeNames : effectiveIncludeNames);
     const subKeysArray = Array.from(effectiveSubKeys);
-    const count = namesArray.length || pidsArray.length || subKeysArray.length;
+    const count = selectedCount;
 
     let successMsg = '';
     if (isFullAudio) {
-      successMsg = t("message.bd5c0e60c469");
+      successMsg = t('message.bd5c0e60c469');
     } else if (effectiveMode === 'exclude') {
-      successMsg =
-        count === 0
-          ? t("message.0fab559c6e07")
-          : t("message.d192e7d09169", { v0: count });
+      successMsg = count === 0 ? t('message.0fab559c6e07') : t('message.d192e7d09169', { v0: count });
     } else {
-      successMsg =
-        count === 0
-          ? t("message.37b4e4fade16")
-          : t("message.8a536acf951b", { v0: count });
+      successMsg = count === 0 ? t('message.37b4e4fade16') : t('message.8a536acf951b', { v0: count });
     }
 
     // 2. Only dispatch updated config to backend audio capture engine IF actively sharing screen.
@@ -481,7 +571,7 @@ export function useAudioFilter() {
         return true;
       } catch (err) {
         console.error('Error applying audio filter:', err);
-        showToast(t("message.e6c4f27405a7"), 3500, 'error');
+        showToast(t('message.e6c4f27405a7'), 3500, 'error');
         return false;
       }
     }
@@ -500,7 +590,7 @@ export function useAudioFilter() {
       return true;
     } catch (err) {
       console.error('Error applying audio filter:', err);
-      showToast(t("message.e6c4f27405a7"), 3500, 'error');
+      showToast(t('message.e6c4f27405a7'), 3500, 'error');
       return false;
     }
   }, [
@@ -511,6 +601,9 @@ export function useAudioFilter() {
     draftIncludeNames,
     draftExcludePids,
     draftIncludePids,
+    draftExcludeSubKeys,
+    draftIncludeSubKeys,
+    selectedCount,
   ]);
 
   const filteredProcesses = processes.filter((p) => {
@@ -524,16 +617,15 @@ export function useAudioFilter() {
       return true;
     }
     if (p.sub_processes) {
-      return p.sub_processes.some((sub) =>
-        sub.pid.toString().includes(lower) ||
-        (sub.window_title && sub.window_title.toLowerCase().includes(lower))
+      return p.sub_processes.some(
+        (sub) =>
+          sub.pid.toString().includes(lower) || (sub.window_title && sub.window_title.toLowerCase().includes(lower)),
       );
     }
     return false;
   });
 
-  const selectedNames = selectedFilterMode === 'exclude' ? draftExcludeNames : draftIncludeNames;
-  const selectedPids = selectedFilterMode === 'exclude' ? draftExcludePids : draftIncludePids;
+  const search = searchText.toLowerCase();
 
   return {
     captureChoice: (isFullAudio ? 'full' : isAllMuted ? 'none' : selectedFilterMode) as AudioCaptureChoice,
@@ -549,7 +641,10 @@ export function useAudioFilter() {
     setFilterMode,
     selectedPids,
     selectedNames,
-    selectedSubKeys: selectedFilterMode === 'exclude' ? draftExcludeSubKeys : draftIncludeSubKeys,
+    selectedSubKeys,
+    selectedCount,
+    closedApps: closedApps.filter((app) => app.includes(search)),
+    removeClosedApp,
     toggleProcess,
     toggleSubProcess,
     getProcessSelectionState,

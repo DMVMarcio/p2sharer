@@ -22,6 +22,7 @@
   "audio.muteApp": "{{app}} stumm schalten",
   "audio.allowApp": "Audio von {{app}} teilen",
   "audio.noApps": "Keine Apps gefunden.",
+  "audio.appClosed": "Gerade nicht geöffnet. Der Filter gilt, sobald sie geöffnet wird.",
   "sound.appStart": "App im Raum gestartet",
   "sound.appStop": "App endete im Raum",
   "tunnels.previewActive_one": "{{count}} aktiver Tunnel",

@@ -2,6 +2,8 @@
   "version": "1.9.2",
   "translations": {
     "en": [
+      "**Muted apps stay muted.** When an app like Discord updates, restarts or opens mid-stream, your audio filter keeps up instead of sharing all your sound.",
+      "**Streams keep their sound.** Audio could go missing for viewers until you shared again. It now fixes itself, even if you unplug your headset.",
       "**No more frozen picture.** If a viewer's connection hiccuped mid-stream, their video could freeze for good. Now it keeps playing and the sharp picture returns.",
       "**No more detours through Windows tunnels.** Streams skip Teredo and 6to4 IPv6 tunnels, which made video choppy and laggy for viewers even on good connections.",
       "**Smoother for viewers while you play.** When a heavy game maxes out your CPU, your stream keeps getting sent on time instead of reaching friends in stutters.",
@@ -11,6 +13,8 @@
       "**Know when a game hides itself.** If an app blocks screen capture, you get a heads-up instead of unknowingly streaming whatever is behind it."
     ],
     "pt-BR": [
+      "**App mudo continua mudo.** Se um app como o Discord atualiza, reinicia ou abre no meio da transmissão, o filtro acompanha em vez de vazar todo o som do PC.",
+      "**Transmissão com som até o fim.** O áudio podia sumir pra quem assiste até você retransmitir. Agora ele se recupera sozinho, mesmo se você trocar de fone.",
       "**Chega de imagem congelada.** Se a conexão de quem assiste falhava no meio da transmissão, o vídeo podia travar. Agora ele segue e a imagem nítida volta sozinha.",
       "**Sem desvio por túneis do Windows.** As transmissões ignoram os túneis IPv6 Teredo e 6to4, que deixavam o vídeo travado e atrasado mesmo com internet boa.",
       "**Mais fluido pra quem assiste enquanto você joga.** Quando um jogo pesado lota sua CPU, a transmissão continua saindo no tempo certo em vez de chegar travando.",
@@ -20,6 +24,8 @@
       "**Saiba quando um jogo se esconde.** Se um app bloquear a captura de tela, você recebe um aviso em vez de transmitir sem saber o que está atrás dele."
     ],
     "es": [
+      "**Lo silenciado sigue en silencio.** Si una app como Discord se actualiza, reinicia o abre en plena transmisión, el filtro la sigue en vez de compartir todo el sonido.",
+      "**Transmisiones con sonido.** El audio podía desaparecer hasta que volvías a compartir. Ahora se recupera solo, incluso si cambias de auriculares.",
       "**Se acabó la imagen congelada.** Si la conexión de un espectador fallaba en plena transmisión, su vídeo podía congelarse. Ahora sigue y la imagen nítida vuelve sola.",
       "**Sin desvíos por túneles de Windows.** Las transmisiones evitan los túneles IPv6 Teredo y 6to4, que volvían el video entrecortado y lento incluso con buena conexión.",
       "**Más fluido para quien mira mientras juegas.** Si un juego pesado satura tu CPU, tu transmisión sigue saliendo a tiempo en vez de llegar a trompicones.",
@@ -29,6 +35,8 @@
       "**Entérate cuando un juego se esconde.** Si una app bloquea la captura de pantalla, recibes un aviso en vez de transmitir sin saberlo lo que hay detrás."
     ],
     "fr": [
+      "**Les applis muettes le restent.** Si Discord ou une autre appli se met à jour, redémarre ou s'ouvre en plein direct, le filtre suit au lieu de partager tout le son.",
+      "**Le son reste dans vos partages.** Il pouvait disparaître jusqu'à ce que vous relanciez. Il revient maintenant tout seul, même si vous changez de casque.",
       "**Fini l'image figée.** Si la connexion d'un spectateur flanchait en pleine diffusion, sa vidéo pouvait rester figée. Elle continue et l'image nette revient seule.",
       "**Fini les détours par les tunnels Windows.** Les streams évitent les tunnels IPv6 Teredo et 6to4, qui rendaient la vidéo saccadée et lente même avec une bonne connexion.",
       "**Plus fluide pour ceux qui regardent pendant que tu joues.** Si un jeu lourd sature ton CPU, ton stream part toujours à temps au lieu d'arriver saccadé.",
@@ -38,6 +46,8 @@
       "**Sachez quand un jeu se cache.** Si une app bloque la capture d'écran, vous êtes prévenu au lieu de diffuser sans le savoir ce qu'il y a derrière."
     ],
     "de": [
+      "**Stumm bleibt stumm.** Wenn eine App wie Discord aktualisiert, neu startet oder mitten im Stream aufgeht, zieht der Filter mit, statt allen Ton zu teilen.",
+      "**Streams behalten ihren Ton.** Der Ton konnte fehlen, bis du neu geteilt hast. Jetzt kommt er von selbst zurück, auch wenn du das Headset wechselst.",
       "**Kein eingefrorenes Bild mehr.** Hakte die Verbindung eines Zuschauers im Stream, konnte sein Video einfrieren. Jetzt läuft es weiter und das scharfe Bild kehrt zurück.",
       "**Keine Umwege mehr über Windows-Tunnel.** Streams meiden die IPv6-Tunnel Teredo und 6to4, die das Video selbst bei guter Verbindung ruckelig und verzögert machten.",
       "**Flüssiger für Zuschauer, während du spielst.** Lastet ein schweres Spiel deine CPU voll aus, wird dein Stream trotzdem pünktlich gesendet statt ruckelig.",
@@ -47,6 +57,8 @@
       "**Merken, wenn sich ein Spiel versteckt.** Blockiert eine App die Bildschirmaufnahme, bekommst du einen Hinweis, statt unbemerkt den Hintergrund zu streamen."
     ],
     "it": [
+      "**Chi è muto resta muto.** Se un'app come Discord si aggiorna, si riavvia o si apre durante la diretta, il filtro la segue invece di condividere tutto l'audio.",
+      "**Dirette sempre con l'audio.** Il suono poteva sparire finché non ricondividevi. Ora torna da solo, anche se cambi cuffie.",
       "**Basta immagini bloccate.** Se la connessione di uno spettatore singhiozzava in diretta, il suo video poteva bloccarsi. Ora continua e l'immagine nitida torna da sola.",
       "**Niente più deviazioni nei tunnel di Windows.** Le trasmissioni evitano i tunnel IPv6 Teredo e 6to4, che rendevano il video a scatti e in ritardo anche con buona rete.",
       "**Più fluido per chi guarda mentre giochi.** Se un gioco pesante satura la CPU, la tua trasmissione parte comunque in tempo invece di arrivare a scatti.",
@@ -56,6 +68,8 @@
       "**Scopri quando un gioco si nasconde.** Se un'app blocca la cattura dello schermo ricevi un avviso, invece di trasmettere senza saperlo ciò che c'è dietro."
     ],
     "zh-CN": [
+      "**静音的应用保持静音。** Discord 等应用在直播途中更新、重启或打开时，音频筛选会自动跟上，不再把电脑的全部声音分享出去。",
+      "**直播声音不再消失。** 以前观众可能突然听不到声音，只能重新分享。现在声音会自动恢复，换耳机也没问题。",
       "**画面不再冻结。** 以前观看者的网络在直播中途抖一下，视频可能就一直卡住。现在会继续播放，清晰画面也会自动恢复。",
       "**不再绕道 Windows 隧道。** 直播会避开 Teredo 和 6to4 IPv6 隧道，它们即使在网络良好时也会让画面卡顿、延迟。",
       "**你玩游戏时观众看得更流畅。** 当大型游戏占满 CPU 时，你的直播仍会按时发送，不再卡顿地到达朋友那里。",
@@ -65,6 +79,8 @@
       "**游戏隐藏自己时会提醒你。** 如果某个应用阻止屏幕捕获，你会收到提示，而不是在不知情时直播它后面的内容。"
     ],
     "zh-TW": [
+      "**靜音的應用程式保持靜音。** Discord 等應用程式在直播途中更新、重新啟動或開啟時，音訊篩選會自動跟上，不再把電腦的所有聲音分享出去。",
+      "**直播聲音不再消失。** 以前觀眾可能突然聽不到聲音，只能重新分享。現在聲音會自動恢復，換耳機也沒問題。",
       "**畫面不再凍結。** 以前觀看者的網路在直播中途抖一下，影片可能就一直卡住。現在會繼續播放，清晰畫面也會自動恢復。",
       "**不再繞道 Windows 通道。** 直播會避開 Teredo 和 6to4 IPv6 通道，它們即使在網路良好時也會讓畫面卡頓、延遲。",
       "**你玩遊戲時觀眾看得更流暢。** 當大型遊戲佔滿 CPU 時，你的直播仍會準時送出，不再卡頓地傳到朋友那裡。",
@@ -74,6 +90,8 @@
       "**遊戲隱藏自己時會提醒你。** 如果某個應用程式阻止螢幕擷取，你會收到提示，而不是在不知情時直播它後面的內容。"
     ],
     "ja": [
+      "**ミュートしたアプリはミュートのまま。** Discord などが配信中に更新、再起動、起動しても、フィルターが追従し、PC の音が全部流れることはありません。",
+      "**配信の音が消えない。** 視聴者に音が届かず、共有し直すしかないことがありました。今はヘッドセットを替えても自動で復旧します。",
       "**映像が固まらなくなりました。** 配信中に視聴者の回線が一瞬乱れると、映像が止まったままになることがありました。今は再生が続き、鮮明な映像も自動で戻ります。",
       "**Windowsのトンネル経由をやめました。** 配信はTeredoと6to4のIPv6トンネルを避けます。回線が良くても映像がカクついたり遅れたりする原因でした。",
       "**プレイ中でも視聴者にはなめらかに。** 重いゲームでCPUが限界でも、配信は遅れずに送られ、カクつかずに届きます。",
@@ -83,6 +101,8 @@
       "**ゲームが自分を隠したら分かります。** アプリが画面キャプチャをブロックすると通知され、知らずに背後の画面を配信することがなくなります。"
     ],
     "ko": [
+      "**음소거한 앱은 계속 음소거.** Discord 같은 앱이 방송 중에 업데이트되거나 다시 시작되거나 열려도 필터가 따라가서 PC 소리가 전부 새지 않아요.",
+      "**방송 소리가 사라지지 않아요.** 시청자에게 소리가 안 들려 다시 공유해야 할 때가 있었어요. 이제 헤드셋을 바꿔도 알아서 복구돼요.",
       "**화면이 더 이상 멈추지 않아요.** 방송 중 시청자의 연결이 잠깐 끊기면 영상이 계속 멈춰 있을 수 있었어요. 이제는 계속 재생되고 선명한 화면도 알아서 돌아와요.",
       "**Windows 터널로 돌아가지 않아요.** 방송이 Teredo와 6to4 IPv6 터널을 피해요. 인터넷이 좋아도 영상이 끊기고 늦어지던 원인이었어요.",
       "**게임 중에도 시청자에게 더 부드럽게.** 무거운 게임이 CPU를 꽉 채워도 방송이 제때 전송되어 끊기지 않고 도착해요.",
@@ -92,6 +112,8 @@
       "**게임이 숨으면 알려드려요.** 앱이 화면 캡처를 막으면 모르고 그 뒤 화면을 방송하는 대신 알림을 받아요."
     ],
     "hi": [
+      "**म्यूट ऐप म्यूट ही रहेंगे।** Discord जैसा ऐप स्ट्रीम के बीच अपडेट, रीस्टार्ट या चालू हो, तो फ़िल्टर साथ चलता है और पूरे PC की आवाज़ शेयर नहीं होती।",
+      "**स्ट्रीम की आवाज़ बनी रहेगी।** पहले आवाज़ गायब हो जाती थी और दोबारा शेयर करना पड़ता था। अब वह खुद लौट आती है, हेडसेट बदलने पर भी।",
       "**अब तस्वीर नहीं जमेगी।** स्ट्रीम के बीच दर्शक का कनेक्शन लड़खड़ाता तो उसका वीडियो अटक सकता था। अब वीडियो चलता रहता है और साफ़ तस्वीर अपने आप लौट आती है।",
       "**अब Windows टनल से चक्कर नहीं।** स्ट्रीम Teredo और 6to4 IPv6 टनल को छोड़ देती है, जिनसे अच्छे इंटरनेट पर भी वीडियो अटकता और देर से आता था।",
       "**आपके खेलते समय देखने वालों के लिए ज़्यादा स्मूद।** भारी गेम CPU भर दे, तब भी आपकी स्ट्रीम समय पर जाती है, अटकती हुई नहीं पहुँचती।",
@@ -101,6 +123,8 @@
       "**जब गेम खुद को छिपाए, तो पता चले।** कोई ऐप स्क्रीन कैप्चर रोके तो आपको सूचना मिलती है, बजाय अनजाने में उसके पीछे की चीज़ें दिखाने के।"
     ],
     "fi": [
+      "**Mykistetty pysyy mykkänä.** Kun Discordin kaltainen sovellus päivittyy, käynnistyy uudelleen tai avataan kesken lähetyksen, suodatin pysyy mukana.",
+      "**Lähetysten ääni säilyy.** Ääni saattoi kadota katsojilta, kunnes jaoit uudelleen. Nyt se palautuu itsestään, vaikka vaihtaisit kuulokkeita.",
       "**Ei enää jäätynyttä kuvaa.** Jos katsojan yhteys nikotteli kesken lähetyksen, video saattoi jäädä jumiin. Nyt se jatkuu ja terävä kuva palaa itsestään.",
       "**Ei enää kiertoteitä Windowsin tunneleiden kautta.** Lähetykset ohittavat Teredo- ja 6to4-IPv6-tunnelit, jotka tekivät videosta nykivää hyvälläkin yhteydellä.",
       "**Sujuvampaa katsojille pelatessasi.** Kun raskas peli kuormittaa suorittimen täysin, lähetyksesi lähtee silti ajallaan eikä nyi perillä.",
@@ -110,6 +134,8 @@
       "**Tiedät, kun peli piiloutuu.** Jos sovellus estää näytönkaappauksen, saat ilmoituksen sen sijaan, että lähettäisit tietämättäsi sen taustaa."
     ],
     "ru": [
+      "**Заглушённое остаётся заглушённым.** Если Discord или другое приложение обновится, перезапустится или откроется во время стрима, фильтр не пропустит его звук.",
+      "**Стримы больше не теряют звук.** Раньше он мог пропасть, пока вы не начнёте показ заново. Теперь он вернётся сам, даже если сменить наушники.",
       "**Больше никакой застывшей картинки.** Если у зрителя посреди трансляции сбоила связь, видео могло зависнуть. Теперь оно идёт дальше, а чёткая картинка вернётся сама.",
       "**Больше никаких обходов через туннели Windows.** Трансляции избегают IPv6-туннелей Teredo и 6to4, из-за которых видео дёргалось и отставало даже при хорошей сети.",
       "**Плавнее для зрителей, пока ты играешь.** Если тяжёлая игра загружает процессор полностью, трансляция всё равно уходит вовремя, без рывков.",

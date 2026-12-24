@@ -101,3 +101,28 @@ test('a failed Tauri audio listener can retry and retired listeners cannot feed 
     assert.equal(chunks, 1);
   } finally { bridge.stop(); dom.cleanup(); }
 });
+
+test('a capture clock frozen by a lost output device moves to a sinkless clock on the same track', async (context) => {
+  context.mock.method(performance, 'now', () => now);
+  let now = 0;
+  const dom = setupTestDOM();
+  const sinks: unknown[] = [];
+  let silentSources = 0;
+  class FrozenContext extends MockAudioContext {
+    createConstantSource() { silentSources++; return super.createConstantSource(); }
+    setSinkId(sink: unknown) { sinks.push(sink); return Promise.resolve(); }
+  }
+  (globalThis as any).window = Object.assign(new EventTarget(), { AudioContext: FrozenContext });
+  const bridge = new AudioBridge();
+  try {
+    const track = bridge.init();
+    assert.equal(silentSources, 1, 'viewers receive packets while nothing is playing');
+    const chunk = { pcm_base64: Buffer.alloc(480 * 2 * 4).toString('base64'), channels: 2, sample_rate: 48000 };
+    const play = (chunks: number) => { for (let i = 0; i < chunks; i++) { now += 10; (bridge as any).playPCMChunk(chunk); } };
+    play(60);
+    assert.deepEqual(sinks, [], 'a short scheduling pause is not a lost device');
+    play(100);
+    assert.deepEqual(sinks, [{ type: 'none' }]);
+    assert.equal((bridge as any).destNode.stream.getAudioTracks()[0], track);
+  } finally { bridge.stop(); dom.cleanup(); }
+});

@@ -523,6 +523,10 @@ export class MockAudioContext {
     return new MockAudioBufferSourceNode();
   }
 
+  public createConstantSource(): any {
+    return { offset: { value: 1 }, connect() {}, start() {} };
+  }
+
   public createMediaStreamDestination(): MockMediaStreamAudioDestinationNode {
     return new MockMediaStreamAudioDestinationNode();
   }

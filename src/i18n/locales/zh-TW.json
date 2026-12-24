@@ -22,6 +22,7 @@
   "audio.muteApp": "靜音 {{app}}",
   "audio.allowApp": "分享來自 {{app}} 的音頻",
   "audio.noApps": "沒有找到應用程式。",
+  "audio.appClosed": "目前未開啟。開啟後將套用此篩選。",
   "sound.appStart": "應用程式在房間中啟動",
   "sound.appStop": "應用程式在房間內結束",
   "tunnels.previewActive_one": "{{count}} 個作用中的通道",

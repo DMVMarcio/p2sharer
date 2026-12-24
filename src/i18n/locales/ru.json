@@ -22,6 +22,7 @@
   "audio.muteApp": "Отключить звук {{app}}",
   "audio.allowApp": "Поделиться аудио с {{app}}",
   "audio.noApps": "Приложения не найдены.",
+  "audio.appClosed": "Сейчас не запущено. Фильтр сработает при запуске.",
   "sound.appStart": "Приложение запустилось в комнате",
   "sound.appStop": "Приложение закончилось в комнате",
   "tunnels.previewActive_one": "{{count}} активный туннель",

@@ -6,6 +6,9 @@ import type { AudioStreamPayload } from '../core/types.ts';
 
 export type { AudioStreamPayload };
 
+/** Chunks arrive every 10 ms, so a clock frozen this long is not scheduling jitter. */
+const CLOCK_STALL_MS = 1000;
+
 export class AudioBridge {
   private audioCtx: AudioContext | null = null;
   private recovery: AudioContextRecovery | undefined;
@@ -22,6 +25,7 @@ export class AudioBridge {
   private receivedPcm = false;
   private remoteConsumersActive = true;
   private nativeCaptureStarted = false;
+  private clockStall: { time: number; since: number } | undefined;
 
   // Preallocated buffer cache to eliminate per-chunk allocations (200 allocs/sec)
   private byteBuffer: Uint8Array = new Uint8Array(16384);
@@ -42,6 +46,36 @@ export class AudioBridge {
     this.recovery?.dispose();
     this.recovery = new AudioContextRecovery(this.audioCtx, undefined, 'capture');
     this.destNode = this.audioCtx.createMediaStreamDestination();
+    // A destination without inputs sends no RTP at all, so viewers could not tell a quiet
+    // stream from broken audio. Inaudible silence keeps the track flowing.
+    const silence = this.audioCtx.createConstantSource();
+    silence.offset.value = 0;
+    silence.connect(this.destNode);
+    silence.start();
+  }
+
+  /**
+   * The context clock follows an output device and can stop when that device disappears, which
+   * would drop every later chunk. A sinkless context keeps the same track on a system clock.
+   */
+  private recoverStalledClock(): void {
+    const context = this.audioCtx as (AudioContext & { setSinkId?: (sink: { type: 'none' }) => Promise<void> }) | null;
+    if (!context) return;
+    const now = performance.now();
+    if (!this.clockStall || this.clockStall.time !== context.currentTime) {
+      this.clockStall = { time: context.currentTime, since: now };
+      return;
+    }
+    if (now - this.clockStall.since < CLOCK_STALL_MS) return;
+    this.clockStall = undefined;
+    this.nextPlayTime = 0;
+    logDiagnostic('WARN', 'audio.capture', 'Capture clock stopped; detaching from the output device', {
+      contextState: context.state,
+    });
+    void context
+      .setSinkId?.({ type: 'none' })
+      .then(() => this.recovery?.resume(true))
+      .catch((error) => console.warn('Could not detach the capture clock:', error));
   }
 
   /** Primes the capture AudioContext synchronously during user interaction before async capture delays. */
@@ -170,7 +204,11 @@ export class AudioBridge {
       }
       const currentTime = this.audioCtx.currentTime;
       // Delayed IPC bursts must not overlap audio already queued for playout.
-      if (this.nextPlayTime - currentTime > 0.2) return;
+      if (this.nextPlayTime - currentTime > 0.2) {
+        this.recoverStalledClock();
+        return;
+      }
+      this.clockStall = undefined;
 
       this.ensureBufferCapacity(len);
 
@@ -246,6 +284,7 @@ export class AudioBridge {
     this.stableChunks = 0;
     this.lastAudioTimestampUs = 0;
     this.receivedPcm = false;
+    this.clockStall = undefined;
     if (this.nativeCaptureStarted) {
       this.nativeCaptureStarted = false;
       void invoke('stop_audio_capture').catch(() => {});

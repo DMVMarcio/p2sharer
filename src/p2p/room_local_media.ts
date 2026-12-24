@@ -187,6 +187,8 @@ export class RoomLocalMedia {
   private handOverAudio(audio: MediaStreamTrack, nextScreen: LocalMediaEntry): void {
     const transferredAudio = audio.clone();
     nextScreen.stream.addTrack(transferredAudio);
+    // Viewers only recover missing audio on transmissions announced with it.
+    nextScreen.descriptor = { ...nextScreen.descriptor, hasAudio: true };
     for (const peerId of this.host.directPeers()) {
       if (!this.host.mayReceiveMedia(peerId)) continue;
       for (const pending of this.host.getRoom()?.addTrack?.(transferredAudio, nextScreen.stream, {

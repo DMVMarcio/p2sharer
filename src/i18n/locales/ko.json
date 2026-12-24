@@ -22,6 +22,7 @@
   "audio.muteApp": "{{app}} 음소거",
   "audio.allowApp": "{{app}}에서 오디오 공유",
   "audio.noApps": "앱을 찾을 수 없습니다.",
+  "audio.appClosed": "지금은 실행 중이 아닙니다. 실행되면 필터가 적용됩니다.",
   "sound.appStart": "방에서 앱이 시작되었습니다.",
   "sound.appStop": "앱이 방에서 종료되었습니다.",
   "tunnels.previewActive_one": "활성 터널 {{count}}개",

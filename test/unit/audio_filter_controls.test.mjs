@@ -253,9 +253,10 @@ test('sub-process stable keys persist across process restarts and decouple root 
   const calls = [];
 
   let currentDiscordPids = { root: 100, voice: 101, media: 102 };
+  let replacementProcesses = null;
   globalThis.audioFilterInvoke = async (command, args) => {
     calls.push({ command, args });
-    if (command === 'list_audio_processes') return [
+    if (command === 'list_audio_processes') return replacementProcesses ?? [
       {
         pid: currentDiscordPids.root,
         name: 'Discord.exe',
@@ -329,6 +330,31 @@ test('sub-process stable keys persist across process restarts and decouple root 
     const afterRestartConfig = calls.at(-1).args.config;
     assert.deepEqual(afterRestartConfig.target_sub_keys, ['discord:voice_audio']);
     assert.deepEqual(afterRestartConfig.target_pids, [301]);
+
+    // An update turned Discord into one process: the saved voice rule must still mute it.
+    const only = (pid, name) => ({ pid, name, sub_processes: [{ pid, is_root: true, role: 'main', stable_id: 'main' }] });
+    replacementProcesses = [only(400, 'Discord.exe'), only(500, 'Game.exe')];
+    await act(async () => filter.loadProcesses());
+    assert.equal(filter.getProcessSelectionState(filter.processes.find(p => p.name === 'Discord.exe')), 'all');
+    assert.equal(filter.selectedCount, 1);
+    await act(async () => filter.applyFilters());
+    assert.deepEqual(calls.at(-1).args.config.target_pids, [400]);
+
+    // Unmuting it once is enough, without clearing the whole filter first.
+    await act(async () => filter.toggleProcess(filter.processes.find(p => p.name === 'Discord.exe'), false));
+    assert.equal(filter.getProcessSelectionState(filter.processes.find(p => p.name === 'Discord.exe')), 'none');
+    assert.deepEqual([...filter.selectedSubKeys], []);
+
+    // A muted app that closes stays listed and removable, and its reused PID selects nothing else.
+    await act(async () => filter.toggleProcess(filter.processes.find(p => p.name === 'Game.exe'), true));
+    replacementProcesses = [only(500, 'Music.exe')];
+    await act(async () => filter.loadProcesses());
+    assert.deepEqual(filter.closedApps, ['game']);
+    assert.equal(filter.selectedCount, 1);
+    assert.equal(filter.getProcessSelectionState(filter.processes[0]), 'none');
+    await act(async () => filter.removeClosedApp('game'));
+    assert.deepEqual(filter.closedApps, []);
+    assert.equal(filter.selectedCount, 0);
 
     await act(async () => root.unmount());
   } finally {

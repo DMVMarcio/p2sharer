@@ -5,6 +5,8 @@ mod test_support;
 pub mod profile_image;
 #[path = "audio/audio_loopback.rs"]
 pub mod audio_loopback;
+#[path = "audio/audio_routing.rs"]
+mod audio_routing;
 pub mod logger;
 #[path = "diagnostics/media_diagnostics.rs"]
 mod media_diagnostics;
