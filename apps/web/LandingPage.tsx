@@ -44,9 +44,9 @@ import './landing/landing.css';
 
 export { DownloadsPage } from './DownloadsPage';
 
-const SHOW_BUSINESS_PROMO = (import.meta.env.VITE_SHOW_BUSINESS_PROMO as string | undefined) === 'true';
+const SHOW_BUSINESS_PROMO = (import.meta.env?.VITE_SHOW_BUSINESS_PROMO as string | undefined) === 'true';
 const BUSINESS_SITE_URL =
-  (import.meta.env.VITE_BUSINESS_SITE_URL as string | undefined)?.trim() || 'https://business.p2sharer.com';
+  (import.meta.env?.VITE_BUSINESS_SITE_URL as string | undefined)?.trim() || 'https://business.p2sharer.com';
 
 const specs: { metric: string; value: string; description: string; tone: Tone }[] = [
   { metric: '4K / 120 FPS', value: 'web.specStreamValue', description: 'web.specStreamDesc', tone: 'violet' },

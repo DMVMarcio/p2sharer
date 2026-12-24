@@ -118,7 +118,7 @@ export const BusinessVoicePopover: React.FC<BusinessVoicePopoverProps> = ({
     >
       <div className="voice-quick-popover-header">
         {isInput ? <Mic size={15} aria-hidden="true" /> : <Headphones size={15} aria-hidden="true" />}
-        <span>{isInput ? t('voice.inputDevice') : t('voice.outputDevice')}</span>
+        <span>{isInput ? t('voice.inputDeviceLabel') : t('voice.outputDeviceLabel')}</span>
       </div>
       <div className="voice-quick-popover-body">
         <Select

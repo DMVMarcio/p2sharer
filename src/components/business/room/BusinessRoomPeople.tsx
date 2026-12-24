@@ -137,7 +137,7 @@ export const BusinessRoomPeople: React.FC<BusinessRoomPeopleProps> = ({ particip
           footer={(close) => (
             <>
               <button type="button" className="btn btn-secondary" onClick={close}>
-                {t('common.cancel')}
+                {t('business.room.cancel')}
               </button>
               <button type="button" className="btn btn-danger" onClick={confirm}>
                 {confirmLabel}
