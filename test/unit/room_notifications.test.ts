@@ -58,8 +58,7 @@ let toasts: any[] = [];
 toastManager.subscribe((items) => (toasts = items));
 const ana = { id: 'ana', name: 'Ana' };
 const beto = { id: 'beto', name: 'Beto' };
-const say = (text: string, person = ana) =>
-  roomNotifications.message({ id: text, sender: person.name, authorId: person.id, text, timestamp: 1 } as any);
+const say = (text: string, person = ana) => roomNotifications.message(person, text);
 const setChatOpen = (open: boolean) =>
   stateStore.set((state) => {
     state.isSidebarCollapsed = !open;
@@ -84,7 +83,7 @@ beforeEach(() => {
 
 test('a single message shows its content and a burst becomes one counted notice in both channels', async () => {
   page.focused = false;
-  say('**oi**');
+  say('oi');
   await advance(0);
   assert.equal(toasts.length, 1);
   assert.deepEqual([toasts[0].title, toasts[0].message, toasts[0].person], ['Ana', 'oi', ana]);

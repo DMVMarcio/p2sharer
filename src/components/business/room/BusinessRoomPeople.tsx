@@ -6,7 +6,7 @@ import type { BusinessParticipant } from '../../../services/business_media_trans
 import { ModalDialog } from '../../common/overlays/ModalDialog';
 import { TooltipButton } from '../../common/overlays/TooltipButton';
 import { ProfileAvatar } from '../../common/profile/ProfileAvatar';
-import { participantColor } from './participant_color';
+import { participantColor } from '../../../core/profile/participant_color';
 import type { useBusinessRoomHost } from './useBusinessRoomHost';
 
 interface BusinessRoomPeopleProps {

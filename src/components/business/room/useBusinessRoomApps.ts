@@ -6,7 +6,8 @@ import type { RoomAppInstance } from '../../../apps/types';
 import { stateStore } from '../../../core/state_store';
 import type { BusinessDesktopClient } from '../../../services/business_workspace';
 import { roomService } from '../../../services/room_service';
-import { participantColor } from './participant_color';
+import { soundEffects } from '../../../ui/sound_effects';
+import { participantColor } from '../../../core/profile/participant_color';
 import { availableAppKinds, withoutUnavailableApps } from './room_app_filter';
 import type { useBusinessRoom } from './useBusinessRoom';
 
@@ -84,7 +85,10 @@ export function useBusinessRoomApps(
       (event, target) => sendAppEvent(event, target),
       selfId,
       undefined,
-      undefined,
+      (action) => {
+        if (action === 'start') soundEffects.playAppStart();
+        else soundEffects.playAppStop();
+      },
       () => ({ iceServers: [], iceTransportPolicy: 'relay' }),
       (actor) => participantsRef.current.some(({ identity, canModerate }) => identity === actor && canModerate),
     );

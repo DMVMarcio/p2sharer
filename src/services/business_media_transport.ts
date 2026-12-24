@@ -1,4 +1,5 @@
 import {
+  ConnectionState,
   DisconnectReason,
   LocalAudioTrack,
   LocalVideoTrack,
@@ -35,6 +36,7 @@ export interface BusinessParticipant {
 
 export interface BusinessChatMessage {
   id: string;
+  senderIdentity: string;
   senderName: string;
   isLocal: boolean;
   text: string;
@@ -50,6 +52,8 @@ export type BusinessDisconnectCause = 'left' | 'removed' | 'ended' | 'lost';
 
 export interface BusinessTransportListeners {
   onParticipantsChanged(participants: BusinessParticipant[]): void;
+  /** Who is really in the room: never fired for the changes a reconnection goes through. */
+  onPresenceSettled(participants: BusinessParticipant[]): void;
   onChatMessage(message: BusinessChatMessage): void;
   onAppEvent(event: unknown, sender: string): void;
   onCaptureChanged(state: BusinessCaptureState): void;
@@ -65,6 +69,7 @@ const PARTICIPANT_EVENTS = [
   RoomEvent.ParticipantDisconnected,
   RoomEvent.TrackSubscribed,
   RoomEvent.TrackUnsubscribed,
+  RoomEvent.TrackUnpublished,
   RoomEvent.TrackMuted,
   RoomEvent.TrackUnmuted,
   RoomEvent.LocalTrackPublished,
@@ -122,6 +127,7 @@ export class BusinessMediaTransport {
   private readonly audioElements = new Map<HTMLMediaElement, string>();
   private readonly participantVolumes = new Map<string, number>();
   private deafened = false;
+  private settlingPresence = false;
   private outputDeviceId = 'default';
   private customScreenTracks: LocalTrack[] = [];
   private customScreenCleanup: (() => void) | null = null;
@@ -369,6 +375,7 @@ export class BusinessMediaTransport {
     await local.publishData(this.encoder.encode(JSON.stringify(message)), { reliable: true });
     this.listeners.onChatMessage({
       id: message.id,
+      senderIdentity: local.identity,
       senderName: local.name || local.identity,
       isLocal: true,
       text,
@@ -401,9 +408,21 @@ export class BusinessMediaTransport {
     this.customCameraCleanup = null;
   }
 
-  private readonly emitParticipants = (): void => {
+  private participants(): BusinessParticipant[] {
     const { localParticipant, remoteParticipants } = this.room;
-    this.listeners.onParticipantsChanged([localParticipant, ...remoteParticipants.values()].map(toView));
+    return [localParticipant, ...remoteParticipants.values()].map(toView);
+  }
+
+  private readonly emitParticipants = (): void => {
+    this.listeners.onParticipantsChanged(this.participants());
+    if (this.settlingPresence) return;
+    this.settlingPresence = true;
+    // LiveKit drops everyone right before announcing a reconnection, and fires "unsubscribed"
+    // before removing the track, so presence is only read once the current event is over.
+    queueMicrotask(() => {
+      this.settlingPresence = false;
+      if (this.room.state === ConnectionState.Connected) this.listeners.onPresenceSettled(this.participants());
+    });
   };
 
   private readonly playAudio = (
@@ -435,6 +454,7 @@ export class BusinessMediaTransport {
       const sentAt = typeof data.sentAt === 'string' ? Date.parse(data.sentAt) : NaN;
       this.listeners.onChatMessage({
         id: typeof data.id === 'string' ? data.id : crypto.randomUUID(),
+        senderIdentity: participant?.identity ?? '',
         senderName: participant?.name || participant?.identity || '',
         isLocal: false,
         text: data.text,

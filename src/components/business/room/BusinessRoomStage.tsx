@@ -7,7 +7,7 @@ import type { RoomAppInstance } from '../../../apps/types';
 import { useStore } from '../../../hooks/useStore';
 import type { BusinessParticipant, BusinessVideoSource } from '../../../services/business_media_transport';
 import { ProfileAvatar } from '../../common/profile/ProfileAvatar';
-import { participantColor } from './participant_color';
+import { participantColor } from '../../../core/profile/participant_color';
 
 interface BusinessRoomStageProps {
   participants: BusinessParticipant[];

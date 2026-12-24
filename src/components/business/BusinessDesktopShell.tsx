@@ -61,7 +61,7 @@ import { TooltipButton } from '../common/overlays/TooltipButton';
 import { ProfileAvatar } from '../common/profile/ProfileAvatar';
 import { SavedRoomsSearch } from '../home/SavedRoomsSearch';
 import { BusinessRoomEntryDialogs } from './room/BusinessRoomEntryDialogs';
-import { participantColor } from './room/participant_color';
+import { participantColor } from '../../core/profile/participant_color';
 import { useBusinessRoomEntry, type JoinedBusinessRoom, type RoomEntryRequest } from './room/useBusinessRoomEntry';
 import './BusinessDesktopShell.css';
 

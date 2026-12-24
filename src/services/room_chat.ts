@@ -6,7 +6,7 @@ import { CHAT_FILE_CHUNK_BYTES, MAX_IMAGE_PREVIEW_BYTES } from '../core/chat/cha
 import { profileStats } from '../core/profile/profile_stats.ts';
 import { invoke } from '../platform/commands.ts';
 import { t } from '../i18n/index.ts';
-import { shouldNotifyChat, shouldPlayChatSound } from '../core/chat/chat_notifications.ts';
+import { chatMessagePreview, shouldNotifyChat, shouldPlayChatSound } from '../core/chat/chat_notifications.ts';
 import { stateStore } from '../core/state_store.ts';
 import { soundEffects } from '../ui/sound_effects.ts';
 import { roomNotifications } from './room_notifications.ts';
@@ -351,7 +351,7 @@ export class RoomChat {
       ) {
         soundEffects.playMessage();
       }
-      roomNotifications.message(msg);
+      roomNotifications.message({ id: msg.authorId ?? '', name: msg.sender }, chatMessagePreview(msg));
       if (stateStore.isSidebarCollapsed || stateStore.sidebarTab !== 'chat') {
         stateStore.set((state) => {
           state.unreadChatMessages += 1;

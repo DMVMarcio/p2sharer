@@ -13,7 +13,7 @@ import { ProfileAvatar } from '../../common/profile/ProfileAvatar';
 import { UnreadChatBadge } from '../../room/chat/UnreadChatBadge';
 import { BusinessRoomChat } from './BusinessRoomChat';
 import { BusinessRoomPeople } from './BusinessRoomPeople';
-import { participantColor } from './participant_color';
+import { participantColor } from '../../../core/profile/participant_color';
 import type { useBusinessRoomHost } from './useBusinessRoomHost';
 
 interface BusinessRoomSidebarProps {

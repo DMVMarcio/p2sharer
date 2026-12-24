@@ -7,6 +7,7 @@ export interface ToastAction {
 export interface ToastPerson {
   id: string;
   name: string;
+  color?: string;
 }
 export interface ToastShowOptions {
   action?: ToastAction;

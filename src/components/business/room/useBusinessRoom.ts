@@ -9,7 +9,9 @@ import {
   type BusinessDisconnectCause,
   type BusinessParticipant,
 } from '../../../services/business_media_transport';
+import { BusinessRoomActivity } from '../../../services/business_room_activity';
 import type { BusinessDesktopClient } from '../../../services/business_workspace';
+import { soundEffects } from '../../../ui/sound_effects';
 import { startBusinessNativeCapture } from './business_native_capture';
 
 type AppEventListener = (event: unknown, sender: string) => void;
@@ -57,14 +59,17 @@ export function useBusinessRoom(
       (...args: T) => {
         if (!disposed) run(...args);
       };
+    const activity = new BusinessRoomActivity();
     const transport = new BusinessMediaTransport(
       {
         onParticipantsChanged: whileActive(setParticipants),
-        onChatMessage: whileActive((message) =>
+        onPresenceSettled: whileActive((people) => activity.update(people)),
+        onChatMessage: whileActive((message) => {
+          activity.message(message);
           setMessages((previous) =>
             previous.some((existing) => existing.id === message.id) ? previous : [...previous, message],
-          ),
-        ),
+          );
+        }),
         onAppEvent: whileActive((event, sender) => appListenerRef.current?.(event, sender)),
         onCaptureChanged: whileActive(setCapture),
         onReconnecting: whileActive(setReconnecting),
@@ -89,6 +94,7 @@ export function useBusinessRoom(
                 if (disposed) return;
                 const mapped: BusinessChatMessage[] = history.map((m) => ({
                   id: m.id,
+                  senderIdentity: m.senderIdentity,
                   senderName: m.senderName,
                   isLocal: Boolean(chatCtx.identity && m.senderIdentity === chatCtx.identity),
                   text: m.body,
@@ -112,6 +118,7 @@ export function useBusinessRoom(
     return () => {
       disposed = true;
       transportRef.current = null;
+      activity.leave();
       void transport.disconnect();
     };
   }, [endpointUrl, token, maxVideoBitrateKbps]);
@@ -121,8 +128,12 @@ export function useBusinessRoom(
     if (!transport) return;
     try {
       if (device === 'mic') {
-        if (enabled && transport.getDeafened()) setDeafenedState(false);
+        const undeafening = enabled && transport.getDeafened();
+        if (undeafening) setDeafenedState(false);
         await transport.setMicrophoneEnabled(enabled);
+        if (undeafening) soundEffects.playVoiceUndeafen();
+        else if (enabled) soundEffects.playVoiceUnmute();
+        else soundEffects.playVoiceMute();
       } else if (device === 'camera') {
         await transport.setCameraEnabled(enabled);
       } else {
@@ -141,6 +152,8 @@ export function useBusinessRoom(
     const next = !transport.getDeafened();
     transport.setDeafened(next);
     setDeafenedState(next);
+    if (next) soundEffects.playVoiceDeafen();
+    else soundEffects.playVoiceUndeafen();
   }, []);
 
   const switchAudioInput = useCallback(async (deviceId: string) => {

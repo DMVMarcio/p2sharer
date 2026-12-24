@@ -4,6 +4,8 @@ export type ActivityKind = 'message' | 'join' | 'leave' | 'stream';
 export interface ActivityPerson {
   id: string;
   name: string;
+  /** Avatar background for people without a profile of their own. */
+  color?: string;
 }
 
 export interface ActivityGroup {

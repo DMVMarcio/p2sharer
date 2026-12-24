@@ -43,6 +43,7 @@ export const ToastContainer: React.FC = () => {
               <ProfileAvatar
                 peerId={toast.person.id}
                 name={toast.person.name}
+                color={toast.person.color}
                 className="toast-avatar"
                 aria-hidden="true"
               />

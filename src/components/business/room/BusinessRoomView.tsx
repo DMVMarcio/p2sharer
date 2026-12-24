@@ -1,6 +1,6 @@
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
-import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { stateStore } from '../../../core/state_store';
 import { useIsMobile } from '../../../hooks/ui/useIsMobile';
 import { useModal } from '../../../hooks/useModal';
@@ -27,6 +27,18 @@ const AudioFilterModal = lazy(() =>
   import('../../modals/AudioFilterModal').then((m) => ({ default: m.AudioFilterModal })),
 );
 
+function setSidebarOpen(open: boolean): void {
+  stateStore.set((state) => {
+    state.isSidebarCollapsed = !open;
+  });
+}
+
+function setSidebarTab(tab: 'chat' | 'participants'): void {
+  stateStore.set((state) => {
+    state.sidebarTab = tab;
+  });
+}
+
 interface BusinessRoomViewProps {
   client: BusinessDesktopClient;
   joined: JoinedBusinessRoom;
@@ -42,8 +54,9 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
   const isMobile = useIsMobile();
   const isDocked = useStore((s) => s.isChatDocked) && !isMobile;
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarTab, setSidebarTab] = useState<'chat' | 'participants'>('chat');
+  // Shared with the activity notices, which need to know whether the chat is on screen and to open it.
+  const sidebarOpen = !useStore((s) => s.isSidebarCollapsed);
+  const sidebarTab = useStore((s) => s.sidebarTab);
   const [readCount, setReadCount] = useState(0);
 
   const canModerate = joined.canModerate === true;
@@ -73,6 +86,12 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
     chatToken: joined.chatToken,
   });
 
+  useLayoutEffect(() => {
+    setSidebarTab('chat');
+    setSidebarOpen(false);
+    return () => setSidebarOpen(false);
+  }, []);
+
   useEffect(() => {
     if (isMobile) setSidebarOpen(false);
   }, [isMobile]);
@@ -96,7 +115,7 @@ export const BusinessRoomView: React.FC<BusinessRoomViewProps> = ({ client, join
 
   const toggleSidebar = () => {
     if (!sidebarOpen && waitingCount > 0) setSidebarTab('participants');
-    setSidebarOpen((prev) => !prev);
+    setSidebarOpen(!sidebarOpen);
   };
 
   const toggleDocked = () => {

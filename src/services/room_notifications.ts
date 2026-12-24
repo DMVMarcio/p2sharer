@@ -1,10 +1,8 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { chatMessagePreview } from '../core/chat/chat_notifications.ts';
 import { renderAvatarPng } from '../core/profile/profile_avatar_png.ts';
 import { profileImages } from '../core/profile/profile_image.ts';
 import { stateStore } from '../core/state_store.ts';
-import type { ChatMessage } from '../core/types.ts';
 import {
   ActivityGroups,
   type ActivityGroup,
@@ -67,9 +65,7 @@ export class RoomNotifications {
   private readonly departures = new Map<string, number>();
   private listening = false;
 
-  public message(message: ChatMessage): void {
-    const person = { id: message.authorId ?? '', name: message.sender };
-    const preview = chatMessagePreview(message);
+  public message(person: ActivityPerson, preview: string): void {
     if (!chatOnScreen()) this.toast('message', person, preview);
     this.notify('message', person, preview);
   }
@@ -183,7 +179,7 @@ export class RoomNotifications {
     const person = people[people.length - 1];
     const avatar = await renderAvatarPng(
       person.name,
-      profileImages.color(person.id) ?? '#06b6d4',
+      profileImages.color(person.id) ?? person.color ?? '#06b6d4',
       profileImages.url(person.id),
     ).catch(() => null);
     // The user may have come back, or the notice been withdrawn, while the photo was drawn.
