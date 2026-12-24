@@ -126,12 +126,6 @@ export const WindowTitlebar: React.FC<{
     void nativeWindow[action]().catch((error) => console.warn('[Window] Window action failed:', error));
   };
 
-  const handleToggleMaximize = (event: React.MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-    run('toggleMaximize');
-  };
-
   return (
     <div
       className={`window-titlebar ${focused ? '' : 'is-inactive'}`}
@@ -141,11 +135,10 @@ export const WindowTitlebar: React.FC<{
         void invoke('show_window_menu').catch((error) => console.warn('[Window] Could not open system menu:', error));
       }}
     >
-      <div className="window-titlebar-drag" data-tauri-drag-region onDoubleClick={handleToggleMaximize}>
-        <img src={logoImg} width="16" height="16" alt="" draggable={false} onDoubleClick={handleToggleMaximize} />
-        <span className="window-titlebar-title" data-tauri-drag-region onDoubleClick={handleToggleMaximize}>
-          {title}
-        </span>
+      {/* Tauri's drag region already toggles maximize on double click; a second handler here would undo it. */}
+      <div className="window-titlebar-drag" data-tauri-drag-region="deep">
+        <img src={logoImg} width="16" height="16" alt="" draggable={false} />
+        <span className="window-titlebar-title">{title}</span>
       </div>
       <div className="window-titlebar-actions">
         <AppUpdateButton />

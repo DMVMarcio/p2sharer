@@ -122,6 +122,18 @@ test('caption buttons invoke native actions without becoming drag regions', asyn
   assert.deepEqual(actions, ['minimize', 'toggleMaximize', 'toggleMaximize', 'close']);
 });
 
+test('double clicking the caption leaves maximize to the native drag region', async () => {
+  const before = actions.length;
+  const drag = document.querySelector('.window-titlebar-drag');
+  // "deep" makes the logo and title part of the native region, so neither needs its own handler.
+  assert.equal(drag.getAttribute('data-tauri-drag-region'), 'deep');
+  for (const target of [drag, ...drag.children]) {
+    const event = new dom.window.MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 });
+    await act(async () => target.dispatchEvent(event));
+  }
+  assert.equal(actions.length, before, 'a second toggle would restore the window right after maximizing it');
+});
+
 test('native and custom titles follow room join, rename, missing name and leave', async () => {
   const defaultTitle = 'P2Sharer - Conecte, crie e explore com P2P';
   assert.equal(titles.at(-1), defaultTitle);

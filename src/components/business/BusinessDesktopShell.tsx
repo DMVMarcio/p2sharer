@@ -652,29 +652,16 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
             void invoke('show_window_menu').catch(() => {});
           }}
         >
-          <div
-            className="window-titlebar-drag"
-            data-tauri-drag-region
-            onDoubleClick={() => runWindowAction('toggleMaximize')}
-          >
+          {/* Tauri's drag region already toggles maximize on double click; a second handler here would undo it. */}
+          <div className="window-titlebar-drag" data-tauri-drag-region="deep">
             {branding.logoUrl ? (
-              <img
-                src={branding.logoUrl}
-                alt=""
-                className="business-titlebar-logo"
-                draggable={false}
-                onDoubleClick={() => runWindowAction('toggleMaximize')}
-              />
+              <img src={branding.logoUrl} alt="" className="business-titlebar-logo" draggable={false} />
             ) : (
               <span className="business-titlebar-badge" aria-hidden="true">
                 {branding.brandName.slice(0, 1).toUpperCase()}
               </span>
             )}
-            <span
-              className="window-titlebar-title"
-              data-tauri-drag-region
-              onDoubleClick={() => runWindowAction('toggleMaximize')}
-            >
+            <span className="window-titlebar-title">
               {activeSession ? `${branding.brandName} - ${activeSession.roomTitle}` : branding.brandName}
             </span>
           </div>
