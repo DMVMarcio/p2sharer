@@ -29,6 +29,8 @@ export interface MissingTracks {
 
 /** A manifest describing removed transmissions and stalled tracks worth a recovery request. */
 export interface ManifestChange extends MissingTracks {
+  /** Transmissions started since the peer's previous manifest; empty for its first one. */
+  added: StreamDescriptor[];
   removed: StreamDescriptor[];
 }
 
@@ -107,7 +109,9 @@ export class RoomRemoteMedia {
   public acceptManifest(peerId: string, streams: StreamDescriptor[], revision: number): ManifestChange | null {
     if (revision < (this.revisions.get(peerId) ?? -1)) return null;
     this.revisions.set(peerId, revision);
-    const previous = this.descriptors.get(peerId) || [];
+    const known = this.descriptors.get(peerId);
+    const previous = known || [];
+    const added = known ? streams.filter((entry) => !known.some((old) => old.id === entry.id)) : [];
     this.descriptors.set(peerId, streams);
     const now = Date.now();
     for (const entry of streams) {
@@ -131,7 +135,7 @@ export class RoomRemoteMedia {
     );
     const missing = missingTracks(settled, media);
     for (const entry of settled) if (this.needsAudioRecovery(peerId, entry, now)) missing.missingAudio = true;
-    return { removed, ...missing };
+    return { added, removed, ...missing };
   }
 
   /** Whether announced screen audio is attached but has never delivered a packet. */

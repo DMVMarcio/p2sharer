@@ -88,6 +88,8 @@ mod camera_permission;
 mod browser_shortcuts;
 #[path = "browser/shared_browser.rs"]
 pub mod shared_browser;
+#[path = "app/room_notifications.rs"]
+mod room_notifications;
 #[path = "app/window_chrome.rs"]
 mod window_chrome;
 #[path = "app/business_workspace.rs"]
@@ -187,6 +189,7 @@ fn shutdown_native_subsystems() {
     let _ = stop_native_screen_capture();
     let _ = stop_audio_capture();
     chat_clipboard::sweep_chat_clipboard();
+    let _ = room_notifications::clear();
 }
 
 #[tauri::command]
@@ -385,6 +388,9 @@ pub fn run() {
             browser_shortcuts::disable_browser_shortcuts,
             browser_shortcuts::set_webview_memory_usage,
             window_chrome::show_window_menu,
+            room_notifications::show_room_notification,
+            room_notifications::remove_room_notification,
+            room_notifications::clear_room_notifications,
             window_placement::capture_window_placement,
             window_placement::restore_window_placement,
             localization::get_system_locale,

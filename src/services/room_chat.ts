@@ -9,6 +9,7 @@ import { t } from '../i18n/index.ts';
 import { shouldNotifyChat, shouldPlayChatSound } from '../core/chat/chat_notifications.ts';
 import { stateStore } from '../core/state_store.ts';
 import { soundEffects } from '../ui/sound_effects.ts';
+import { roomNotifications } from './room_notifications.ts';
 
 /** What room chat needs from the room service. */
 export interface RoomChatHost {
@@ -350,6 +351,7 @@ export class RoomChat {
       ) {
         soundEffects.playMessage();
       }
+      roomNotifications.message(msg);
       if (stateStore.isSidebarCollapsed || stateStore.sidebarTab !== 'chat') {
         stateStore.set((state) => {
           state.unreadChatMessages += 1;
@@ -391,6 +393,7 @@ export class RoomChat {
 
   /** Clears chat and transfer state for a new room; leaving also forgets local save tracking. */
   public reset(leaving: boolean): void {
+    roomNotifications.clear();
     this.clearImagePreviews();
     this.chatMessages = [];
     this.fileRequests = [];

@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "Firmen-Drive",
   "business.drive.localComputer": "Dieser Computer",
   "business.drive.saveHint": "Wird direkt im Ordner dieses Raums im Firmen-Drive gespeichert.",
-  "business.drive.saved": "Im Firmen-Drive gespeichert."
+  "business.drive.saved": "Im Firmen-Drive gespeichert.",
+  "notice.openChat": "Chat öffnen",
+  "notice.messageCount_one": "{{actor}} hat {{count}} Nachricht gesendet",
+  "notice.messageCount_other": "{{actor}} hat {{count}} Nachrichten gesendet",
+  "notice.messageCount_few": "{{actor}} hat {{count}} Nachrichten gesendet",
+  "notice.messageCount_many": "{{actor}} hat {{count}} Nachrichten gesendet",
+  "notice.joinCount_one": "{{count}} Person ist dem Raum beigetreten",
+  "notice.joinCount_other": "{{count}} Personen sind dem Raum beigetreten",
+  "notice.joinCount_few": "{{count}} Personen sind dem Raum beigetreten",
+  "notice.joinCount_many": "{{count}} Personen sind dem Raum beigetreten",
+  "notice.leaveCount_one": "{{count}} Person hat den Raum verlassen",
+  "notice.leaveCount_other": "{{count}} Personen haben den Raum verlassen",
+  "notice.leaveCount_few": "{{count}} Personen haben den Raum verlassen",
+  "notice.leaveCount_many": "{{count}} Personen haben den Raum verlassen",
+  "notifications.windowsTitle": "Windows-Benachrichtigungen",
+  "notifications.windowsDesc": "Zeigt an, wer den Raum betritt oder verlässt, und neue Chatnachrichten, solange die App minimiert oder im Hintergrund ist."
 }

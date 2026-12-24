@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "कंपनी ड्राइव",
   "business.drive.localComputer": "यह कंप्यूटर",
   "business.drive.saveHint": "आपकी कंपनी ड्राइव में इस रूम के फ़ोल्डर में सीधे सहेजा जाता है।",
-  "business.drive.saved": "कंपनी ड्राइव में सहेजा गया।"
+  "business.drive.saved": "कंपनी ड्राइव में सहेजा गया।",
+  "notice.openChat": "चैट खोलें",
+  "notice.messageCount_one": "{{actor}} ने {{count}} संदेश भेजा",
+  "notice.messageCount_other": "{{actor}} ने {{count}} संदेश भेजे",
+  "notice.messageCount_few": "{{actor}} ने {{count}} संदेश भेजे",
+  "notice.messageCount_many": "{{actor}} ने {{count}} संदेश भेजे",
+  "notice.joinCount_one": "{{count}} व्यक्ति कमरे में शामिल हुआ",
+  "notice.joinCount_other": "{{count}} लोग कमरे में शामिल हुए",
+  "notice.joinCount_few": "{{count}} लोग कमरे में शामिल हुए",
+  "notice.joinCount_many": "{{count}} लोग कमरे में शामिल हुए",
+  "notice.leaveCount_one": "{{count}} व्यक्ति कमरे से बाहर गया",
+  "notice.leaveCount_other": "{{count}} लोग कमरे से बाहर गए",
+  "notice.leaveCount_few": "{{count}} लोग कमरे से बाहर गए",
+  "notice.leaveCount_many": "{{count}} लोग कमरे से बाहर गए",
+  "notifications.windowsTitle": "Windows सूचनाएँ",
+  "notifications.windowsDesc": "ऐप छोटा किया हुआ या पृष्ठभूमि में होने पर कमरे में आने-जाने वालों और नए चैट संदेशों की सूचना देता है।"
 }

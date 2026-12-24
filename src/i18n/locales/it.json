@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "Drive aziendale",
   "business.drive.localComputer": "Questo computer",
   "business.drive.saveHint": "Salva direttamente nella cartella di questa stanza nel Drive aziendale.",
-  "business.drive.saved": "Salvato nel Drive aziendale."
+  "business.drive.saved": "Salvato nel Drive aziendale.",
+  "notice.openChat": "Apri chat",
+  "notice.messageCount_one": "{{actor}} ha inviato {{count}} messaggio",
+  "notice.messageCount_other": "{{actor}} ha inviato {{count}} messaggi",
+  "notice.messageCount_few": "{{actor}} ha inviato {{count}} messaggi",
+  "notice.messageCount_many": "{{actor}} ha inviato {{count}} messaggi",
+  "notice.joinCount_one": "{{count}} persona è entrata nella stanza",
+  "notice.joinCount_other": "{{count}} persone sono entrate nella stanza",
+  "notice.joinCount_few": "{{count}} persone sono entrate nella stanza",
+  "notice.joinCount_many": "{{count}} persone sono entrate nella stanza",
+  "notice.leaveCount_one": "{{count}} persona ha lasciato la stanza",
+  "notice.leaveCount_other": "{{count}} persone hanno lasciato la stanza",
+  "notice.leaveCount_few": "{{count}} persone hanno lasciato la stanza",
+  "notice.leaveCount_many": "{{count}} persone hanno lasciato la stanza",
+  "notifications.windowsTitle": "Notifiche di Windows",
+  "notifications.windowsDesc": "Segnala chi entra o esce dalla stanza e i nuovi messaggi della chat mentre l'app è ridotta a icona o in background."
 }

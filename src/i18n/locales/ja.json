@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "企業ドライブ",
   "business.drive.localComputer": "このコンピューター",
   "business.drive.saveHint": "企業ドライブ内のこのルームフォルダに直接保存されます。",
-  "business.drive.saved": "企業ドライブに保存しました。"
+  "business.drive.saved": "企業ドライブに保存しました。",
+  "notice.openChat": "チャットを開く",
+  "notice.messageCount_one": "{{actor}} がメッセージを {{count}} 件送信しました",
+  "notice.messageCount_other": "{{actor}} がメッセージを {{count}} 件送信しました",
+  "notice.messageCount_few": "{{actor}} がメッセージを {{count}} 件送信しました",
+  "notice.messageCount_many": "{{actor}} がメッセージを {{count}} 件送信しました",
+  "notice.joinCount_one": "{{count}} 人がルームに参加しました",
+  "notice.joinCount_other": "{{count}} 人がルームに参加しました",
+  "notice.joinCount_few": "{{count}} 人がルームに参加しました",
+  "notice.joinCount_many": "{{count}} 人がルームに参加しました",
+  "notice.leaveCount_one": "{{count}} 人がルームを退出しました",
+  "notice.leaveCount_other": "{{count}} 人がルームを退出しました",
+  "notice.leaveCount_few": "{{count}} 人がルームを退出しました",
+  "notice.leaveCount_many": "{{count}} 人がルームを退出しました",
+  "notifications.windowsTitle": "Windows の通知",
+  "notifications.windowsDesc": "アプリが最小化中またはバックグラウンドのとき、ルームへの入退室と新しいチャットメッセージを知らせます。"
 }

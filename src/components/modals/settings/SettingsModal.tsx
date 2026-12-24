@@ -29,6 +29,7 @@ import { useModal, modalManager } from '../../../hooks/useModal';
 import { useAppTheme } from '../../../hooks/useAppTheme';
 import { roomService } from '../../../services/room_service';
 import { INITIAL_TRANSMISSION_DEFAULTS, stateStore } from '../../../core/state_store';
+import { saveWindowsNotifications, windowsNotificationsEnabled } from '../../../core/ui/notification_preferences';
 import { soundEffects } from '../../../ui/sound_effects';
 import { showToast } from '../../../hooks/useToast';
 import { EMOJI_PACKS, EmojiPack, getEmojiPack, saveEmojiPack } from '../../../core/emoji/emoji_preferences';
@@ -173,6 +174,7 @@ export const SettingsModal: React.FC<{ businessMode?: boolean }> = ({ businessMo
   const [language, setLanguageDraft] = useState(getLanguage);
   const [autoUpdates, setAutoUpdates] = useState(automaticUpdateChecks);
   const [betaUpdates, setBetaUpdates] = useState(betaUpdateChecks);
+  const [windowsNotifications, setWindowsNotifications] = useState(windowsNotificationsEnabled);
   const update = useAppUpdates();
   const updateBusy = ['downloading', 'installing'].includes(update.status);
   const [emojiPack, setEmojiPack] = useState<EmojiPack>(getEmojiPack);
@@ -317,6 +319,7 @@ export const SettingsModal: React.FC<{ businessMode?: boolean }> = ({ businessMo
     saveEmojiPack(emojiPack);
     saveTransferSpeedUnit(transferSpeedUnit);
     appUpdates.setPreferences(autoUpdates, betaUpdates);
+    saveWindowsNotifications(windowsNotifications);
     stateStore.savePrivacyPreferences({ homeRoomPresencePolling, turnFallbackEnabled });
     if (!turnFallbackEnabled) clearTurnFallbackCache();
     soundEffects.setEnabled(sfxEnabled);
@@ -631,6 +634,8 @@ export const SettingsModal: React.FC<{ businessMode?: boolean }> = ({ businessMo
                 onLanguageChange={setLanguageDraft}
                 automatic={autoUpdates}
                 includePrereleases={betaUpdates}
+                windowsNotifications={windowsNotifications}
+                onWindowsNotificationsChange={setWindowsNotifications}
                 onAutomaticChange={setAutoUpdates}
                 onPrereleasesChange={setBetaUpdates}
               />

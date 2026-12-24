@@ -24,6 +24,7 @@ import { verifyRoomInvite } from '../core/room/room_invite_validation.ts';
 import type { ChatMessage, PeerInfo, RoomSlotInfo } from '../core/types.ts';
 import { GroupRoomManager, type RoomCallbacks } from '../p2p/group_room.ts';
 import { soundEffects } from '../ui/sound_effects.ts';
+import { roomNotifications } from './room_notifications.ts';
 import { NativeVideoBridge } from '../video/native_video_bridge.ts';
 import { showToast } from '../hooks/useToast.ts';
 import { modalManager } from '../hooks/useModal.ts';
@@ -748,9 +749,9 @@ export class RoomService {
           roomAppsService.sendSync(peer.id);
           roomAppsService.requestSync(peer.id);
           const name = peer.username.trim();
-          if (!isInitial && name) {
-            soundEffects.playUserJoin();
-          }
+          if (!name) return;
+          if (!isInitial) soundEffects.playUserJoin();
+          roomNotifications.joined({ id: peer.id, name }, isInitial);
         },
         onPeerLeft: (_peerId, username) => {
           if (this.roomManager !== manager) return;
@@ -765,11 +766,18 @@ export class RoomService {
           const name = username.trim();
           if (!name) return;
           soundEffects.playUserLeave();
+          roomNotifications.left({ id: _peerId, name });
         },
-        onStreamStarted: () => soundEffects.playScreenShareStart(),
-        onStreamStopped: (peerId, _uname, isLocal) => {
+        onStreamStarted: (peerId, name, isLocal) => {
+          if (this.roomManager !== manager) return;
+          soundEffects.playScreenShareStart();
+          if (!isLocal) roomNotifications.streamStarted({ id: peerId, name });
+        },
+        onStreamStopped: (peerId, _uname, isLocal, stillStreaming) => {
+          if (this.roomManager !== manager) return;
           soundEffects.playScreenShareStop();
-          if (!isLocal) {
+          if (!isLocal && !stillStreaming) {
+            roomNotifications.streamStopped(peerId);
             this.watching.forgetStream(peerId);
             this.remoteControl.stopRemoteControlViewer(peerId);
             if (stateStore.subscribedStreams.has(peerId)) {
@@ -780,11 +788,13 @@ export class RoomService {
             }
           }
         },
-        onWatchStarted: () => {
-          soundEffects.playWatchStreamStart();
+        onWatchStarted: (_watcherPeerId, _name, _broadcasterPeerId, ongoing) => {
+          if (this.roomManager !== manager) return;
+          if (!ongoing) soundEffects.playWatchStreamStart();
           this.pointers.refreshStreamPointerPermissions();
         },
-        onWatchStopped: (watcherPeerId, _name, broadcasterPeerId) => {
+        onWatchStopped: (watcherPeerId, _name, broadcasterPeerId, streamEnded) => {
+          if (this.roomManager !== manager) return;
           if (broadcasterPeerId === 'local' || broadcasterPeerId === manager.getLocalPeerId())
             this.pointers.forgetWatcher(watcherPeerId);
           const owner = streamOwner(broadcasterPeerId);
@@ -799,7 +809,8 @@ export class RoomService {
               );
             else this.remoteControl.remoteControlHost.forgetPeer(watcherPeerId);
           }
-          soundEffects.playWatchStreamStop();
+          // The end of the transmission has its own cue.
+          if (!streamEnded) soundEffects.playWatchStreamStop();
         },
         onStatusChange: (status) => {
           if (this.roomManager !== manager || signal?.aborted) return;

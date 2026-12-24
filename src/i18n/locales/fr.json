@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "Drive d'entreprise",
   "business.drive.localComputer": "Cet ordinateur",
   "business.drive.saveHint": "Enregistré directement dans le dossier de cette salle sur le Drive de l'entreprise.",
-  "business.drive.saved": "Enregistré sur le Drive d'entreprise."
+  "business.drive.saved": "Enregistré sur le Drive d'entreprise.",
+  "notice.openChat": "Ouvrir le chat",
+  "notice.messageCount_one": "{{actor}} a envoyé {{count}} message",
+  "notice.messageCount_other": "{{actor}} a envoyé {{count}} messages",
+  "notice.messageCount_few": "{{actor}} a envoyé {{count}} messages",
+  "notice.messageCount_many": "{{actor}} a envoyé {{count}} messages",
+  "notice.joinCount_one": "{{count}} personne a rejoint la salle",
+  "notice.joinCount_other": "{{count}} personnes ont rejoint la salle",
+  "notice.joinCount_few": "{{count}} personnes ont rejoint la salle",
+  "notice.joinCount_many": "{{count}} personnes ont rejoint la salle",
+  "notice.leaveCount_one": "{{count}} personne a quitté la salle",
+  "notice.leaveCount_other": "{{count}} personnes ont quitté la salle",
+  "notice.leaveCount_few": "{{count}} personnes ont quitté la salle",
+  "notice.leaveCount_many": "{{count}} personnes ont quitté la salle",
+  "notifications.windowsTitle": "Notifications Windows",
+  "notifications.windowsDesc": "Signale les arrivées, les départs et les nouveaux messages du chat quand l'application est réduite ou en arrière-plan."
 }

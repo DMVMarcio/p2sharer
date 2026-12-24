@@ -143,7 +143,7 @@ export class RoomLocalMedia {
   /** Stops one transmission, or all of them; screen audio moves to the next screen share. */
   public stop(id?: string): void {
     this.host.clearDispatch();
-    const wasStreaming = this.entries.size > 0;
+    const wasStreaming = id ? this.entries.has(id) : this.entries.size > 0;
     this.revision++;
     const room = this.host.getRoom();
     const stopping = id ? [this.entries.get(id)] : [...this.entries.values()];
@@ -167,9 +167,10 @@ export class RoomLocalMedia {
     }
     this.stream = this.primaryScreen() || this.entries.values().next().value?.stream || null;
     this.publishManifest();
+    // Every started transmission is reported, so every ended one is too.
+    if (wasStreaming) this.host.onStreamStopped();
     if (wasStreaming && !this.stream) {
       if (room) this.host.announce(`${this.host.getUsername()} parou de transmitir`, 'stream-stop');
-      this.host.onStreamStopped();
       this.host.endWatches();
     }
     this.host.notifyStreamsUpdate();

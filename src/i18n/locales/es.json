@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "Drive de la empresa",
   "business.drive.localComputer": "Este equipo",
   "business.drive.saveHint": "Se guarda directamente en la carpeta de esta sala en el Drive de la empresa.",
-  "business.drive.saved": "Guardado en el Drive de la empresa."
+  "business.drive.saved": "Guardado en el Drive de la empresa.",
+  "notice.openChat": "Abrir chat",
+  "notice.messageCount_one": "{{actor}} envió {{count}} mensaje",
+  "notice.messageCount_other": "{{actor}} envió {{count}} mensajes",
+  "notice.messageCount_few": "{{actor}} envió {{count}} mensajes",
+  "notice.messageCount_many": "{{actor}} envió {{count}} mensajes",
+  "notice.joinCount_one": "{{count}} persona se unió a la sala",
+  "notice.joinCount_other": "{{count}} personas se unieron a la sala",
+  "notice.joinCount_few": "{{count}} personas se unieron a la sala",
+  "notice.joinCount_many": "{{count}} personas se unieron a la sala",
+  "notice.leaveCount_one": "{{count}} persona salió de la sala",
+  "notice.leaveCount_other": "{{count}} personas salieron de la sala",
+  "notice.leaveCount_few": "{{count}} personas salieron de la sala",
+  "notice.leaveCount_many": "{{count}} personas salieron de la sala",
+  "notifications.windowsTitle": "Notificaciones de Windows",
+  "notifications.windowsDesc": "Avisa quién entra o sale de la sala y los nuevos mensajes del chat mientras la app está minimizada o en segundo plano."
 }

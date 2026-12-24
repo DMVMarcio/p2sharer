@@ -25,8 +25,20 @@ export class RoomSession {
   /** Signing key each admitted peer was admitted with. */
   public readonly admittedPeers = new Map<string, string>();
   public readonly roles = new RoomRoleLedger(() => ({ epoch: this.authority?.epoch ?? null, snapshot: this.snapshot }));
+  /** When this client last became admitted (0 while it is not); separates newcomers from existing members. */
+  public admittedAt = 0;
+  private admitted = false;
+
   /** True once this client holds a valid admission (or role) in an authority room. */
-  public localAdmitted = false;
+  public get localAdmitted(): boolean {
+    return this.admitted;
+  }
+
+  public set localAdmitted(value: boolean) {
+    if (value !== this.admitted) this.admittedAt = value ? Date.now() : 0;
+    this.admitted = value;
+  }
+
   /** Joined someone else's room with a locally owned record; ownership is not persisted. */
   public guestInOwnedRoom = false;
   private readonly identity: RoomSessionIdentity;

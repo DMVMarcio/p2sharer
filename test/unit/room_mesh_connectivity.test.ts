@@ -263,6 +263,56 @@ test('a joiner treats the first peer roster as existing room membership', async 
   }
 });
 
+test('a settled joiner is told about newcomers that rosters already list', async (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const original = {
+    join: signalingManager.joinRoom,
+    leave: signalingManager.leaveRoom,
+    announce: signalingManager.reannounce,
+  };
+  const mock = mockRoom();
+  signalingManager.joinRoom = () => mock.room;
+  signalingManager.leaveRoom = async () => {};
+  signalingManager.reannounce = async () => {};
+  const notices: Array<{ name: string; initial: boolean }> = [];
+  const streams: string[] = [];
+  const manager = new GroupRoomManager('Alice', 'newcomer-test', '', false);
+  try {
+    await manager.join({
+      ...callbacks(),
+      onPeerJoined: (peer, initial) => notices.push({ name: peer.username, initial }),
+      onStreamStarted: (peerId) => streams.push(peerId),
+    });
+    const presence = mock.actions.get('presence')!.onMessage!;
+    const pex = mock.actions.get('peer_exchange')!.onMessage!;
+    const roster = (id: string, joinedAt: number) => ({
+      peers: [{ peerId: id, username: id, isCreator: false, joinedAt }],
+    });
+
+    // Alone in the room for a while: the first person to arrive is a newcomer, not a member.
+    context.mock.timers.setTime(1_060_000);
+    mock.room.onPeerJoin('first');
+    presence({ username: 'First', joinedAt: 1_059_000, isStreaming: false }, { peerId: 'first' });
+    pex(roster('first', 1_059_000), { peerId: 'first' });
+    assert.deepEqual(notices, [{ name: 'First', initial: false }]);
+
+    // Another member's periodic roster lists the next person before they connect here.
+    context.mock.timers.setTime(1_120_000);
+    pex(roster('second', 1_119_000), { peerId: 'first' });
+    mock.room.onPeerJoin('second');
+    presence({ username: 'Second', joinedAt: 1_119_000, isStreaming: true }, { peerId: 'second' });
+    assert.deepEqual(notices.at(-1), { name: 'Second', initial: false });
+    assert.deepEqual(streams, [], 'a transmission already live on arrival did not just start');
+    presence({ username: 'First', joinedAt: 1_059_000, isStreaming: true }, { peerId: 'first' });
+    assert.deepEqual(streams, ['first']);
+  } finally {
+    await manager.leave();
+    signalingManager.joinRoom = original.join;
+    signalingManager.leaveRoom = original.leave;
+    signalingManager.reannounce = original.announce;
+  }
+});
+
 test('creator and joiner both advertise so joiners can pair directly', async () => {
   const originalJoin = signalingManager.joinRoom;
   const originalLeave = signalingManager.leaveRoom;

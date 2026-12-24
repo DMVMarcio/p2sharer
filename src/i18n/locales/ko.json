@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "회사 드라이브",
   "business.drive.localComputer": "이 컴퓨터",
   "business.drive.saveHint": "회사 드라이브의 이 회의실 폴더에 바로 저장됩니다.",
-  "business.drive.saved": "회사 드라이브에 저장되었습니다."
+  "business.drive.saved": "회사 드라이브에 저장되었습니다.",
+  "notice.openChat": "채팅 열기",
+  "notice.messageCount_one": "{{actor}}님이 메시지 {{count}}개를 보냈습니다",
+  "notice.messageCount_other": "{{actor}}님이 메시지 {{count}}개를 보냈습니다",
+  "notice.messageCount_few": "{{actor}}님이 메시지 {{count}}개를 보냈습니다",
+  "notice.messageCount_many": "{{actor}}님이 메시지 {{count}}개를 보냈습니다",
+  "notice.joinCount_one": "{{count}}명이 방에 참여했습니다",
+  "notice.joinCount_other": "{{count}}명이 방에 참여했습니다",
+  "notice.joinCount_few": "{{count}}명이 방에 참여했습니다",
+  "notice.joinCount_many": "{{count}}명이 방에 참여했습니다",
+  "notice.leaveCount_one": "{{count}}명이 방에서 나갔습니다",
+  "notice.leaveCount_other": "{{count}}명이 방에서 나갔습니다",
+  "notice.leaveCount_few": "{{count}}명이 방에서 나갔습니다",
+  "notice.leaveCount_many": "{{count}}명이 방에서 나갔습니다",
+  "notifications.windowsTitle": "Windows 알림",
+  "notifications.windowsDesc": "앱이 최소화되었거나 백그라운드에 있을 때 방에 들어오거나 나가는 사람과 새 채팅 메시지를 알려 줍니다."
 }

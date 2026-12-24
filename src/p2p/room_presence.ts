@@ -5,6 +5,9 @@ import type { PeerTracker } from './peer_tracker.ts';
 import type { PeerExchangeItem } from './room_mesh.ts';
 import type { RoomSession } from './room_session.ts';
 
+/** After entering, peers take this long to connect; until then they count as already present. */
+const ENTRY_SETTLE_MS = 15_000;
+
 export interface PresencePacket {
   username: string;
   nicknameStyle?: unknown;
@@ -27,15 +30,15 @@ interface PresenceCallbacks {
   onStatusChange(status: string): void;
   onPeerJoined?(peer: PeerInfo, existedBeforeJoin: boolean): void;
   onStreamStarted?(peerId: string, username: string, isLocal: boolean): void;
-  onStreamStopped?(peerId: string, username: string, isLocal: boolean): void;
+  onStreamStopped?(peerId: string, username: string, isLocal: boolean, stillStreaming: boolean): void;
 }
 
 /** What presence handling needs from the room manager. */
 export interface RoomPresenceHost {
   readonly previewOnly: boolean;
   readonly isCreator: boolean;
-  /** True once the first join completed; stream notices before it would be stale. */
-  readonly initialJoinComplete: boolean;
+  /** When this client entered the room (admitted, if the room requires it); 0 while waiting. */
+  enteredAt(): number;
   readonly peerTracker: PeerTracker;
   readonly callbacks: PresenceCallbacks | null;
   readonly historyAction: ControlAction | null;
@@ -75,6 +78,7 @@ export class RoomPresence {
   public readonly existingAtJoinIds = new Set<string>();
   public readonly pendingJoinNotices = new Map<string, PeerInfo>();
   public initialRosterReceived = false;
+  private rosterReceivedAt = 0;
   private readonly session: RoomSession;
   private readonly host: RoomPresenceHost;
 
@@ -84,19 +88,41 @@ export class RoomPresence {
   }
 
   public reportPeerJoined(peer: PeerInfo): void {
-    if (!this.host.isCreator && !this.initialRosterReceived) {
+    if (this.host.isCreator) {
+      // The host receives no roster; an older entry met while still connecting was already here.
+      const enteredAt = this.host.enteredAt();
+      const settling = Date.now() - enteredAt < ENTRY_SETTLE_MS;
+      this.host.callbacks?.onPeerJoined?.(peer, settling && peer.joinedAt < enteredAt);
+      return;
+    }
+    if (!this.initialRosterReceived && !this.isNewcomer(peer.joinedAt)) {
       this.pendingJoinNotices.set(peer.id, peer);
       return;
     }
-    this.host.callbacks?.onPeerJoined?.(peer, !this.host.isCreator && this.existingAtJoinIds.has(peer.id));
+    this.host.callbacks?.onPeerJoined?.(peer, this.existingAtJoinIds.has(peer.id));
   }
 
-  /** Records who was already in the room from the first `peer_exchange` roster (join notices). */
+  /** True when a peer entered after this client had already settled in the room. */
+  private isNewcomer(joinedAt: number | undefined): boolean {
+    const enteredAt = this.host.enteredAt();
+    return enteredAt > 0 && Date.now() - enteredAt >= ENTRY_SETTLE_MS && joinedAt !== undefined && joinedAt > enteredAt;
+  }
+
+  /**
+   * Records who was already in the room from the `peer_exchange` rosters received while entering.
+   * Rosters repeat for the whole session and soon list newcomers, so later ones say nothing about it.
+   */
   public receiveRoster(peers: PeerExchangeItem[], senderId: string): void {
     if (!this.host.isCreator) {
-      this.existingAtJoinIds.add(senderId);
+      if (!this.initialRosterReceived) this.rosterReceivedAt = Date.now();
+      else if (Date.now() - this.rosterReceivedAt >= ENTRY_SETTLE_MS) return;
+      // The entry time is only known once the sender announced its presence.
+      const senderIsNew =
+        this.announcedPeerNames.has(senderId) && this.isNewcomer(this.host.peerTracker.getJoinedAt(senderId));
+      if (!senderIsNew) this.existingAtJoinIds.add(senderId);
       peers.forEach((peer) => {
-        if (typeof peer?.peerId === 'string' && peer.peerId.length <= 80) this.existingAtJoinIds.add(peer.peerId);
+        if (typeof peer?.peerId !== 'string' || peer.peerId.length > 80 || this.isNewcomer(peer.joinedAt)) return;
+        this.existingAtJoinIds.add(peer.peerId);
       });
       if (!this.initialRosterReceived) {
         this.initialRosterReceived = true;
@@ -148,8 +174,8 @@ export class RoomPresence {
       platform,
     );
 
+    const alreadyAnnounced = this.announcedPeerNames.has(peerId);
     if (suppliedName) {
-      const alreadyAnnounced = this.announcedPeerNames.has(peerId);
       this.announcedPeerNames.set(peerId, suppliedName);
       this.host.forgetIndirect(peerId);
       if (!alreadyAnnounced) {
@@ -189,14 +215,15 @@ export class RoomPresence {
     const wasStreaming = this.host.peerTracker.isStreaming(peerId);
     if (data.isStreaming) {
       this.host.peerTracker.setStreaming(peerId, true);
-      if (!wasStreaming && this.host.initialJoinComplete) {
+      // A first presence describes a transmission that was already live.
+      if (!wasStreaming && alreadyAnnounced) {
         this.host.callbacks?.onStreamStarted?.(peerId, newName, false);
       }
     } else if (data.isStreaming === false) {
       this.host.peerTracker.setStreaming(peerId, false);
       this.host.dropRemoteStream(peerId);
       if (wasStreaming) {
-        this.host.callbacks?.onStreamStopped?.(peerId, newName, false);
+        this.host.callbacks?.onStreamStopped?.(peerId, newName, false, false);
         this.host.endWatches(peerId);
       }
     }

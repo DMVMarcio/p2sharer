@@ -22,3 +22,10 @@
     ${EndIf}
   ${EndIf}
 !macroend
+
+; The application registers its notification name and icon here on first use.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    DeleteRegKey HKCU "Software\Classes\AppUserModelId\com.p2sharer.desktop"
+  ${EndIf}
+!macroend

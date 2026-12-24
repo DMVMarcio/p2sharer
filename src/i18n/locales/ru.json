@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "Диск компании",
   "business.drive.localComputer": "Этот компьютер",
   "business.drive.saveHint": "Сохраняется напрямую в папку этой комнаты на Диске компании.",
-  "business.drive.saved": "Сохранено на Диск компании."
+  "business.drive.saved": "Сохранено на Диск компании.",
+  "notice.openChat": "Открыть чат",
+  "notice.messageCount_one": "{{actor}}: отправлено {{count}} сообщение",
+  "notice.messageCount_other": "{{actor}}: отправлено {{count}} сообщения",
+  "notice.messageCount_few": "{{actor}}: отправлено {{count}} сообщения",
+  "notice.messageCount_many": "{{actor}}: отправлено {{count}} сообщений",
+  "notice.joinCount_one": "{{count}} человек присоединился к комнате",
+  "notice.joinCount_other": "{{count}} человека присоединились к комнате",
+  "notice.joinCount_few": "{{count}} человека присоединились к комнате",
+  "notice.joinCount_many": "{{count}} человек присоединились к комнате",
+  "notice.leaveCount_one": "{{count}} человек вышел из комнаты",
+  "notice.leaveCount_other": "{{count}} человека вышли из комнаты",
+  "notice.leaveCount_few": "{{count}} человека вышли из комнаты",
+  "notice.leaveCount_many": "{{count}} человек вышли из комнаты",
+  "notifications.windowsTitle": "Уведомления Windows",
+  "notifications.windowsDesc": "Сообщает, кто входит в комнату или выходит из неё, и о новых сообщениях, пока приложение свёрнуто или в фоне."
 }

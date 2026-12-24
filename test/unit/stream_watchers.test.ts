@@ -122,3 +122,33 @@ test('late peer announcement includes actual viewing subscriptions and revision'
   assert.deepEqual(presence.data.watching, ['host/screen']);
   assert.equal(presence.data.watchRevision, 1);
 });
+
+test('cues tell new activity from existing watches and report each transmission that ends', () => {
+  const { manager, actions } = fixture();
+  const events: string[] = [];
+  Object.assign(manager.callbacks, {
+    onWatchStarted: (id: string, _name: string, _owner: string, ongoing: boolean) =>
+      events.push(`watch:${id}:${ongoing}`),
+    onWatchStopped: (id: string, _name: string, _owner: string, ended: boolean) =>
+      events.push(`unwatch:${id}:${ended}`),
+    onStreamStarted: (id: string) => events.push(`start:${id}`),
+    onStreamStopped: (id: string, _name: string, _local: boolean, still: boolean) => events.push(`stop:${id}:${still}`),
+  });
+  const watch = actions.get('watch_status').onMessage;
+  const status = actions.get('stream_status').onMessage;
+  watch({ watching: ['host/screen'], revision: 3 }, { peerId: 'alice' });
+  watch({ watching: ['host/screen', 'host/camera'], revision: 4 }, { peerId: 'alice' });
+  watch({ watching: ['host/screen'], revision: 5 }, { peerId: 'alice' });
+  assert.deepEqual(events.splice(0), ['watch:alice:true', 'watch:alice:false', 'unwatch:alice:false']);
+
+  manager.presence.announcedPeerNames.set('host', 'host');
+  manager.peerTracker.setStreaming('host', true);
+  const third = descriptor('third');
+  status(
+    { isStreaming: true, streams: [descriptor('screen'), descriptor('camera'), third], revision: 1 },
+    { peerId: 'host' },
+  );
+  status({ isStreaming: true, streams: [descriptor('camera'), third], revision: 2 }, { peerId: 'host' });
+  status({ isStreaming: false, streams: [], revision: 3 }, { peerId: 'host' });
+  assert.deepEqual(events, ['start:host', 'unwatch:alice:true', 'stop:host:true', 'stop:host:false']);
+});

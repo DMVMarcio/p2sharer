@@ -140,9 +140,17 @@ export interface RoomCallbacks {
   onPeerJoined?: (peer: PeerInfo, isInitial: boolean) => void;
   onPeerLeft?: (peerId: string, username: string) => void;
   onStreamStarted?: (peerId: string, username: string, isLocal: boolean) => void;
-  onStreamStopped?: (peerId: string, username: string, isLocal: boolean) => void;
-  onWatchStarted?: (watcherPeerId: string, watcherName: string, broadcasterPeerId: string) => void;
-  onWatchStopped?: (watcherPeerId: string, watcherName: string, broadcasterPeerId: string) => void;
+  /** `stillStreaming` is true when the peer ended one transmission and keeps another. */
+  onStreamStopped?: (peerId: string, username: string, isLocal: boolean, stillStreaming: boolean) => void;
+  /** `ongoing`: the watch already existed when this client learned about it. */
+  onWatchStarted?: (watcherPeerId: string, watcherName: string, broadcasterPeerId: string, ongoing: boolean) => void;
+  /** `streamEnded`: the watch closed because the transmission itself ended. */
+  onWatchStopped?: (
+    watcherPeerId: string,
+    watcherName: string,
+    broadcasterPeerId: string,
+    streamEnded: boolean,
+  ) => void;
   onSenderConsumerChange?: (mediaId: string, consumerId: string, active: boolean) => void;
 }
 
@@ -287,7 +295,8 @@ export class GroupRoomManager {
         console.warn('[Chat] Failed to publish stream notice:', error),
       ),
     onStreamStarted: () => this.callbacks?.onStreamStarted?.('local', this.username, true),
-    onStreamStopped: () => this.callbacks?.onStreamStopped?.('local', this.username, true),
+    onStreamStopped: () =>
+      this.callbacks?.onStreamStopped?.('local', this.username, true, this.outgoing.entries.size > 0),
     sendManifest: (payload, mode) => {
       if (!this.streamStatusAction) return;
       if (mode === 'heartbeat') this.sendHeartbeatRoomAction(this.streamStatusAction, payload);
@@ -345,10 +354,10 @@ export class GroupRoomManager {
     sendWatchState: (payload) => {
       if (this.watchAction) this.sendRoomAction(this.watchAction, payload);
     },
-    onWatchStarted: (watcherId, name, broadcasterId) =>
-      this.callbacks?.onWatchStarted?.(watcherId, name, broadcasterId),
-    onWatchStopped: (watcherId, name, broadcasterId) =>
-      this.callbacks?.onWatchStopped?.(watcherId, name, broadcasterId),
+    onWatchStarted: (watcherId, name, broadcasterId, ongoing) =>
+      this.callbacks?.onWatchStarted?.(watcherId, name, broadcasterId, ongoing),
+    onWatchStopped: (watcherId, name, broadcasterId, streamEnded) =>
+      this.callbacks?.onWatchStopped?.(watcherId, name, broadcasterId, streamEnded),
     notifyStreamsUpdate: () => this.notifyStreamsUpdate(),
   });
   private mediaStats = new RoomMediaStatsController({
@@ -604,7 +613,6 @@ export class GroupRoomManager {
   private remoteControlAction: any = null;
   private appAction: any = null;
 
-  private initialJoinComplete: boolean = false;
   private callbacks: RoomCallbacks | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private lastStreamsHash: string = '';
@@ -790,9 +798,7 @@ export class GroupRoomManager {
       get isCreator() {
         return manager.isCreator;
       },
-      get initialJoinComplete() {
-        return manager.initialJoinComplete;
-      },
+      enteredAt: () => (this.session.authority ? this.session.admittedAt : this.myJoinedAt),
       get peerTracker() {
         return manager.peerTracker;
       },
@@ -2028,11 +2034,14 @@ export class GroupRoomManager {
         for (const entry of change.removed) this.streamWatch.cleanup(streamSlotKey(peerId, entry.id));
         const now = Date.now();
         this.peerTracker.setStreaming(peerId, data.streams.length > 0);
-        if (!wasStreaming && data.streams.length) this.callbacks?.onStreamStarted?.(peerId, senderName, false);
+        // A peer that has not announced itself yet is reporting transmissions that were already live.
+        const started = change.added.length > 0 || (!wasStreaming && data.streams.length > 0);
+        if (started && this.presence.announcedPeerNames.has(peerId))
+          this.callbacks?.onStreamStarted?.(peerId, senderName, false);
         if (wasStreaming && !data.streams.length) {
-          this.callbacks?.onStreamStopped?.(peerId, senderName, false);
+          this.callbacks?.onStreamStopped?.(peerId, senderName, false, false);
           this.streamWatch.cleanup(peerId);
-        }
+        } else if (change.removed.length) this.callbacks?.onStreamStopped?.(peerId, senderName, false, true);
         const { missingVideo, missingAudio } = change;
         if (data.streams.length && (missingVideo || missingAudio)) {
           if (now - (this.lastStreamRecoveryRequests.get(peerId) || 0) > 8000) {
@@ -2048,7 +2057,7 @@ export class GroupRoomManager {
 
       if (data.isStreaming) {
         this.peerTracker.setStreaming(peerId, true);
-        if (!wasStreaming) {
+        if (!wasStreaming && this.presence.announcedPeerNames.has(peerId)) {
           this.callbacks?.onStreamStarted?.(peerId, senderName, false);
         }
 
@@ -2086,7 +2095,7 @@ export class GroupRoomManager {
           this.incoming.streams.delete(peerId);
         }
         if (wasStreaming) {
-          this.callbacks?.onStreamStopped?.(peerId, senderName, false);
+          this.callbacks?.onStreamStopped?.(peerId, senderName, false, false);
           this.streamWatch.cleanup(peerId);
         }
       }
@@ -2668,7 +2677,6 @@ export class GroupRoomManager {
 
     // Initial broadcast and request history from room
     setTimeout(() => {
-      this.initialJoinComplete = true;
       if (this.historyAction) {
         this.sendRoomAction(this.historyAction, { request: true });
       }
@@ -3356,7 +3364,6 @@ export class GroupRoomManager {
     this.lastBroadcasterStreamIds.clear();
     this.lastStreamRecoveryRequests.clear();
     this.presence.clear();
-    this.initialJoinComplete = false;
     this.chatHistory = [];
     this.reservedChatOrder = 0;
     await this.fileTransfers.clearAll();

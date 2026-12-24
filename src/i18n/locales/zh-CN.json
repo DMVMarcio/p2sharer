@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "企业云盘",
   "business.drive.localComputer": "此电脑",
   "business.drive.saveHint": "直接保存到企业云盘中此房间的文件夹（继承房间隐私设置）。",
-  "business.drive.saved": "已保存到企业云盘。"
+  "business.drive.saved": "已保存到企业云盘。",
+  "notice.openChat": "打开聊天",
+  "notice.messageCount_one": "{{actor}} 发送了 {{count}} 条消息",
+  "notice.messageCount_other": "{{actor}} 发送了 {{count}} 条消息",
+  "notice.messageCount_few": "{{actor}} 发送了 {{count}} 条消息",
+  "notice.messageCount_many": "{{actor}} 发送了 {{count}} 条消息",
+  "notice.joinCount_one": "{{count}} 人加入了房间",
+  "notice.joinCount_other": "{{count}} 人加入了房间",
+  "notice.joinCount_few": "{{count}} 人加入了房间",
+  "notice.joinCount_many": "{{count}} 人加入了房间",
+  "notice.leaveCount_one": "{{count}} 人离开了房间",
+  "notice.leaveCount_other": "{{count}} 人离开了房间",
+  "notice.leaveCount_few": "{{count}} 人离开了房间",
+  "notice.leaveCount_many": "{{count}} 人离开了房间",
+  "notifications.windowsTitle": "Windows 通知",
+  "notifications.windowsDesc": "应用最小化或在后台时，提示谁加入或离开房间以及新的聊天消息。"
 }

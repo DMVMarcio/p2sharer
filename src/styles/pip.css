@@ -1884,6 +1884,22 @@
 .toast-message {
   min-width: 0;
 }
+.toast-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+.toast-title {
+  font-weight: 700;
+}
+.toast-title + .toast-message {
+  display: -webkit-box;
+  margin-top: -6px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
 .toast-actions {
   display: flex;
   flex-wrap: wrap;

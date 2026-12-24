@@ -66,6 +66,9 @@ windows-future = "0.3.2"
 webview2-com = "0.39.1"
 windows = { version = "0.58", features = [
     "implement",
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
     "Wdk_System_SystemServices",
     "Win32_Globalization",
     "Win32_NetworkManagement_IpHelper",

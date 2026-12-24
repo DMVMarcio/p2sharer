@@ -15,8 +15,10 @@ export interface RoomStreamWatchHost {
   remoteHasMedia(owner: string, mediaId: string): boolean;
   /** Broadcasts `watch_status` with this client's full watch snapshot. */
   sendWatchState(payload: { watching: string[]; revision: number }): void;
-  onWatchStarted(watcherId: string, watcherName: string, broadcasterId: string): void;
-  onWatchStopped(watcherId: string, watcherName: string, broadcasterId: string): void;
+  /** `ongoing` marks a watch that already existed when this client learned about it. */
+  onWatchStarted(watcherId: string, watcherName: string, broadcasterId: string, ongoing: boolean): void;
+  /** `streamEnded` marks a watch closed by the transmission itself ending. */
+  onWatchStopped(watcherId: string, watcherName: string, broadcasterId: string, streamEnded: boolean): void;
   notifyStreamsUpdate(): void;
 }
 
@@ -57,7 +59,7 @@ export class RoomStreamWatchController {
     this.localWatching.add(broadcasterId);
     this.host.getPeerTracker().addWatcher(broadcasterId, selfId, this.host.getUsername());
     this.publish();
-    this.host.onWatchStarted(selfId, this.host.getUsername(), owner);
+    this.host.onWatchStarted(selfId, this.host.getUsername(), owner, false);
     this.host.notifyStreamsUpdate();
   }
 
@@ -65,7 +67,7 @@ export class RoomStreamWatchController {
     if (!this.localWatching.delete(broadcasterId)) return;
     this.host.getPeerTracker().removeWatcher(broadcasterId, selfId);
     this.publish();
-    this.host.onWatchStopped(selfId, this.host.getUsername(), streamOwner(broadcasterId));
+    this.host.onWatchStopped(selfId, this.host.getUsername(), streamOwner(broadcasterId), false);
     this.host.notifyStreamsUpdate();
   }
 
@@ -88,11 +90,11 @@ export class RoomStreamWatchController {
     const isAlreadyWatching = tracker.getWatchers(broadcasterId).some((w) => w.peerId === watcherPeerId);
     if (data.isWatching && !isAlreadyWatching) {
       tracker.addWatcher(broadcasterId, watcherPeerId, watcherName);
-      this.host.onWatchStarted(watcherPeerId, watcherName, broadcasterId);
+      this.host.onWatchStarted(watcherPeerId, watcherName, broadcasterId, false);
       this.host.notifyStreamsUpdate();
     } else if (!data.isWatching && isAlreadyWatching) {
       tracker.removeWatcher(broadcasterId, watcherPeerId);
-      this.host.onWatchStopped(watcherPeerId, watcherName, broadcasterId);
+      this.host.onWatchStopped(watcherPeerId, watcherName, broadcasterId, false);
       this.host.notifyStreamsUpdate();
     }
   }
@@ -110,6 +112,9 @@ export class RoomStreamWatchController {
       (revision as number) < (this.remoteWatchRevisions.get(watcherId) ?? -1)
     )
       return;
+    // The first snapshot and repeats of a known one describe existing watches, not a new action.
+    const previousRevision = this.remoteWatchRevisions.get(watcherId);
+    const ongoing = previousRevision === undefined || previousRevision === revision;
     this.remoteWatchRevisions.set(watcherId, revision as number);
     const targets = new Set<string>(
       value.filter((key) => {
@@ -126,12 +131,12 @@ export class RoomStreamWatchController {
     for (const key of old)
       if (!targets.has(key)) {
         tracker.removeWatcher(key, watcherId);
-        this.host.onWatchStopped(watcherId, name, streamOwner(key));
+        this.host.onWatchStopped(watcherId, name, streamOwner(key), ongoing);
       }
     for (const key of targets)
       if (!old.has(key)) {
         tracker.addWatcher(key, watcherId, name);
-        this.host.onWatchStarted(watcherId, name, streamOwner(key));
+        this.host.onWatchStarted(watcherId, name, streamOwner(key), ongoing);
       }
     this.host.notifyStreamsUpdate();
   }
@@ -144,7 +149,7 @@ export class RoomStreamWatchController {
     for (const key of keys) {
       for (const watcher of tracker.getWatchers(key)) {
         tracker.removeWatcher(key, watcher.peerId);
-        this.host.onWatchStopped(watcher.peerId, watcher.username, streamOwner(target));
+        this.host.onWatchStopped(watcher.peerId, watcher.username, streamOwner(target), true);
       }
       if (this.localWatching.delete(key)) this.publish();
     }

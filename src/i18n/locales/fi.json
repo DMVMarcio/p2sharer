@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "Yrityksen Drive",
   "business.drive.localComputer": "Tämä tietokone",
   "business.drive.saveHint": "Tallennetaan suoraan tämän huoneen kansioon yrityksen Drivessa.",
-  "business.drive.saved": "Tallennettu yrityksen Driveen."
+  "business.drive.saved": "Tallennettu yrityksen Driveen.",
+  "notice.openChat": "Avaa chat",
+  "notice.messageCount_one": "{{actor}} lähetti {{count}} viestin",
+  "notice.messageCount_other": "{{actor}} lähetti {{count}} viestiä",
+  "notice.messageCount_few": "{{actor}} lähetti {{count}} viestiä",
+  "notice.messageCount_many": "{{actor}} lähetti {{count}} viestiä",
+  "notice.joinCount_one": "{{count}} henkilö liittyi huoneeseen",
+  "notice.joinCount_other": "{{count}} henkilöä liittyi huoneeseen",
+  "notice.joinCount_few": "{{count}} henkilöä liittyi huoneeseen",
+  "notice.joinCount_many": "{{count}} henkilöä liittyi huoneeseen",
+  "notice.leaveCount_one": "{{count}} henkilö lähti huoneesta",
+  "notice.leaveCount_other": "{{count}} henkilöä lähti huoneesta",
+  "notice.leaveCount_few": "{{count}} henkilöä lähti huoneesta",
+  "notice.leaveCount_many": "{{count}} henkilöä lähti huoneesta",
+  "notifications.windowsTitle": "Windows-ilmoitukset",
+  "notifications.windowsDesc": "Kertoo, kuka liittyy huoneeseen tai lähtee siitä, sekä uusista viesteistä, kun sovellus on pienennetty tai taustalla."
 }

@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "企業雲端硬碟",
   "business.drive.localComputer": "這台電腦",
   "business.drive.saveHint": "直接儲存到企業雲端硬碟中此房間的資料夾（繼承房間隱私設定）。",
-  "business.drive.saved": "已儲存到企業雲端硬碟。"
+  "business.drive.saved": "已儲存到企業雲端硬碟。",
+  "notice.openChat": "開啟聊天",
+  "notice.messageCount_one": "{{actor}} 傳送了 {{count}} 則訊息",
+  "notice.messageCount_other": "{{actor}} 傳送了 {{count}} 則訊息",
+  "notice.messageCount_few": "{{actor}} 傳送了 {{count}} 則訊息",
+  "notice.messageCount_many": "{{actor}} 傳送了 {{count}} 則訊息",
+  "notice.joinCount_one": "{{count}} 人加入了房間",
+  "notice.joinCount_other": "{{count}} 人加入了房間",
+  "notice.joinCount_few": "{{count}} 人加入了房間",
+  "notice.joinCount_many": "{{count}} 人加入了房間",
+  "notice.leaveCount_one": "{{count}} 人離開了房間",
+  "notice.leaveCount_other": "{{count}} 人離開了房間",
+  "notice.leaveCount_few": "{{count}} 人離開了房間",
+  "notice.leaveCount_many": "{{count}} 人離開了房間",
+  "notifications.windowsTitle": "Windows 通知",
+  "notifications.windowsDesc": "應用程式最小化或在背景時，提示誰加入或離開房間以及新的聊天訊息。"
 }

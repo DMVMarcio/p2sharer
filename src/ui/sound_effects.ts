@@ -1,8 +1,11 @@
 import { SOUND_EVENTS, renderSoundCue, type SoundEvent, type SoundPreferences } from '../core/ui/sound_cues.ts';
 export { SOUND_EVENTS, type SoundEvent, type SoundPreferences } from '../core/ui/sound_cues.ts';
 
+const REPEAT_GUARD_MS = 150;
+
 // Cached original waveforms share one Web Audio context and preserve per-event preferences.
 export class SoundEffectsManager {
+  private lastPlayedAt = new Map<SoundEvent, number>();
   private events: SoundPreferences = Object.fromEntries(SOUND_EVENTS.map((event) => [event, true])) as SoundPreferences;
   private audioCtx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -65,35 +68,71 @@ export class SoundEffectsManager {
     return this.volume;
   }
 
-  public getEventPreferences(): SoundPreferences { return { ...this.events }; }
+  public getEventPreferences(): SoundPreferences {
+    return { ...this.events };
+  }
 
   public setEventPreferences(preferences: SoundPreferences) {
     this.events = { ...preferences };
-    try { localStorage.setItem('p2sharer_sfx_events', JSON.stringify(this.events)); } catch {}
+    try {
+      localStorage.setItem('p2sharer_sfx_events', JSON.stringify(this.events));
+    } catch {}
   }
 
   public preview(event: SoundEvent, volume: number) {
     this.play(event, Math.max(0, Math.min(1, volume)));
   }
 
-  public playAppStart() { this.play('appStart'); }
-  public playAppStop() { this.play('appStop'); }
+  public playAppStart() {
+    this.play('appStart');
+  }
+  public playAppStop() {
+    this.play('appStop');
+  }
 
-  public playMessage() { this.play('message'); }
-  public playUserJoin() { this.play('userJoin'); }
-  public playUserLeave() { this.play('userLeave'); }
-  public playScreenShareStart() { this.play('screenShareStart'); }
-  public playScreenShareStop() { this.play('screenShareStop'); }
-  public playWatchStreamStart() { this.play('watchStreamStart'); }
-  public playWatchStreamStop() { this.play('watchStreamStop'); }
-  public playVoiceMute() { this.play('voiceMute'); }
-  public playVoiceUnmute() { this.play('voiceUnmute'); }
-  public playVoiceDeafen() { this.play('voiceDeafen'); }
-  public playVoiceUndeafen() { this.play('voiceUndeafen'); }
+  public playMessage() {
+    this.play('message');
+  }
+  public playUserJoin() {
+    this.play('userJoin');
+  }
+  public playUserLeave() {
+    this.play('userLeave');
+  }
+  public playScreenShareStart() {
+    this.play('screenShareStart');
+  }
+  public playScreenShareStop() {
+    this.play('screenShareStop');
+  }
+  public playWatchStreamStart() {
+    this.play('watchStreamStart');
+  }
+  public playWatchStreamStop() {
+    this.play('watchStreamStop');
+  }
+  public playVoiceMute() {
+    this.play('voiceMute');
+  }
+  public playVoiceUnmute() {
+    this.play('voiceUnmute');
+  }
+  public playVoiceDeafen() {
+    this.play('voiceDeafen');
+  }
+  public playVoiceUndeafen() {
+    this.play('voiceUndeafen');
+  }
 
   private play(event: SoundEvent, previewVolume?: number) {
     if (previewVolume === undefined && (!this.isEnabled || !this.events[event] || this.volume <= 0)) return;
     if (previewVolume !== undefined && previewVolume <= 0) return;
+    if (previewVolume === undefined) {
+      // Several people acting at once would stack identical cues into one much louder sound.
+      const now = performance.now();
+      if (now - (this.lastPlayedAt.get(event) ?? -Infinity) < REPEAT_GUARD_MS) return;
+      this.lastPlayedAt.set(event, now);
+    }
     try {
       const ctx = this.ensureAudioContext();
       if (!ctx || !this.masterGain) return;
@@ -113,7 +152,10 @@ export class SoundEffectsManager {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(previewGain ?? this.masterGain);
-      source.onended = () => { source.disconnect(); previewGain?.disconnect(); };
+      source.onended = () => {
+        source.disconnect();
+        previewGain?.disconnect();
+      };
       source.start();
     } catch (error) {
       console.warn(`[SFX] Could not play ${event}:`, error);
@@ -122,7 +164,8 @@ export class SoundEffectsManager {
 
   private ensureAudioContext(): AudioContext | null {
     if (!this.audioCtx) {
-      const AudioCtxClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtxClass =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtxClass) return null;
       this.audioCtx = new AudioCtxClass();
       this.masterGain = this.audioCtx.createGain();

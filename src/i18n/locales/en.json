@@ -2416,5 +2416,20 @@
   "business.drive.companyDrive": "Company Drive",
   "business.drive.localComputer": "This computer",
   "business.drive.saveHint": "Saves directly into this room folder in your company Drive (inheriting room privacy).",
-  "business.drive.saved": "Saved to company Drive."
+  "business.drive.saved": "Saved to company Drive.",
+  "notice.openChat": "Open chat",
+  "notice.messageCount_one": "{{actor}} sent {{count}} message",
+  "notice.messageCount_other": "{{actor}} sent {{count}} messages",
+  "notice.messageCount_few": "{{actor}} sent {{count}} messages",
+  "notice.messageCount_many": "{{actor}} sent {{count}} messages",
+  "notice.joinCount_one": "{{count}} person joined the room",
+  "notice.joinCount_other": "{{count}} people joined the room",
+  "notice.joinCount_few": "{{count}} people joined the room",
+  "notice.joinCount_many": "{{count}} people joined the room",
+  "notice.leaveCount_one": "{{count}} person left the room",
+  "notice.leaveCount_other": "{{count}} people left the room",
+  "notice.leaveCount_few": "{{count}} people left the room",
+  "notice.leaveCount_many": "{{count}} people left the room",
+  "notifications.windowsTitle": "Windows notifications",
+  "notifications.windowsDesc": "Shows who joins or leaves the room and new chat messages while the app is minimized or in the background."
 }
