@@ -1,4 +1,5 @@
 import {
+  ConnectionQuality,
   ConnectionState,
   DisconnectReason,
   LocalAudioTrack,
@@ -12,6 +13,7 @@ import {
   type RemoteTrack,
   type RemoteTrackPublication,
 } from 'livekit-client';
+import { logDiagnostic } from '../core/logger.ts';
 import { BUSINESS_ROOM_APP_TOPIC, BusinessRoomAppChannel } from './business_room_app_channel.ts';
 
 /** A video the transport renders itself, so it can match what it downloads to the size on screen. */
@@ -128,6 +130,8 @@ export class BusinessMediaTransport {
   private readonly participantVolumes = new Map<string, number>();
   private deafened = false;
   private settlingPresence = false;
+  private connectedAt = 0;
+  private reconnectingSince = 0;
   private outputDeviceId = 'default';
   private customScreenTracks: LocalTrack[] = [];
   private customScreenCleanup: (() => void) | null = null;
@@ -169,22 +173,50 @@ export class BusinessMediaTransport {
         this.participantVolumes.delete(participant.identity);
       })
       .on(RoomEvent.RoomMetadataChanged, (metadata) => listeners.onCaptureChanged(toCapture(metadata)))
-      .on(RoomEvent.Reconnecting, () => listeners.onReconnecting(true))
+      .on(RoomEvent.Reconnecting, () => {
+        this.reconnectingSince = performance.now();
+        logDiagnostic('WARN', 'business.room', 'Connection lost; reconnecting', { afterMs: this.connectedFor() });
+        listeners.onReconnecting(true);
+      })
       .on(RoomEvent.Reconnected, () => {
+        logDiagnostic('INFO', 'business.room', 'Connection restored', {
+          elapsedMs: Math.round(performance.now() - this.reconnectingSince),
+        });
         listeners.onReconnecting(false);
         this.emitParticipants();
       })
       .on(RoomEvent.Disconnected, (reason) => {
+        const expected = reason === DisconnectReason.CLIENT_INITIATED;
+        logDiagnostic(expected ? 'INFO' : 'WARN', 'business.room', 'Room disconnected', {
+          reason: reason === undefined ? 'unknown' : DisconnectReason[reason],
+          afterMs: this.connectedFor(),
+        });
         this.cleanupCustomMedia();
         for (const el of this.audioElements.keys()) el.remove();
         this.audioElements.clear();
         listeners.onDisconnected(toCause(reason));
       });
+    this.logMediaEvents();
   }
 
   async connect(endpointUrl: string, token: string): Promise<void> {
-    // Workspace rooms never connect computers directly: all media crosses the server relay.
-    await this.room.connect(endpointUrl, token, { rtcConfig: { iceTransportPolicy: 'relay' } });
+    const startedAt = performance.now();
+    try {
+      // Workspace rooms never connect computers directly: all media crosses the server relay.
+      await this.room.connect(endpointUrl, token, { rtcConfig: { iceTransportPolicy: 'relay' } });
+    } catch (error) {
+      logDiagnostic('ERROR', 'business.room', 'Could not connect to the room', {
+        elapsedMs: Math.round(performance.now() - startedAt),
+        error,
+      });
+      throw error;
+    }
+    this.connectedAt = performance.now();
+    logDiagnostic('INFO', 'business.room', 'Room connected', {
+      elapsedMs: Math.round(this.connectedAt - startedAt),
+      others: this.room.remoteParticipants.size,
+      maxVideoBitrateKbps: this.maxVideoBitrateKbps,
+    });
     this.listeners.onCaptureChanged(toCapture(this.room.metadata));
     this.emitParticipants();
   }
@@ -386,6 +418,38 @@ export class BusinessMediaTransport {
 
   sendAppEvent(event: unknown, target?: string): Promise<void> {
     return this.appChannel.send(event, target);
+  }
+
+  private connectedFor(): number | undefined {
+    return this.connectedAt ? Math.round(performance.now() - this.connectedAt) : undefined;
+  }
+
+  /** Participants are left unnamed; sources and reasons are enough to see which media failed. */
+  private logMediaEvents(): void {
+    const { room } = this;
+    room
+      .on(RoomEvent.LocalTrackPublished, ({ source, mimeType, dimensions }) =>
+        logDiagnostic('INFO', 'business.media', 'Published local media', { source, mimeType, dimensions }),
+      )
+      .on(RoomEvent.LocalTrackUnpublished, ({ source }) =>
+        logDiagnostic('INFO', 'business.media', 'Stopped local media', { source }),
+      )
+      .on(RoomEvent.TrackSubscribed, (_track, { source, mimeType }) =>
+        logDiagnostic('INFO', 'business.media', 'Receiving remote media', { source, mimeType }),
+      )
+      .on(RoomEvent.TrackSubscriptionFailed, (_trackSid, _participant, reason) =>
+        logDiagnostic('WARN', 'business.media', 'Could not receive remote media', { reason }),
+      )
+      .on(RoomEvent.MediaDevicesError, (error) =>
+        logDiagnostic('ERROR', 'business.media', 'Could not use a microphone, camera or screen', { error }),
+      )
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => {
+        if (!room.canPlaybackAudio) logDiagnostic('WARN', 'business.media', 'Audio playback is blocked');
+      })
+      .on(RoomEvent.ConnectionQualityChanged, (quality, participant) => {
+        if (participant.isLocal && (quality === ConnectionQuality.Poor || quality === ConnectionQuality.Lost))
+          logDiagnostic('WARN', 'business.room', 'Own connection degraded', { quality });
+      });
   }
 
   private cleanupCustomMedia(): void {

@@ -9,6 +9,7 @@ test('the production update bridge selects portable resources, preserves consent
   globalThis.portableUpdateBridgeFixture = {
     calls,
     async invoke(command, args) {
+      if (command === 'write_frontend_log') return;
       calls.push(command);
       if (command === 'check_app_update') return { portable, rid: 7, version: '2.0.0', currentVersion: '1.0.0' };
       if (command === 'download_portable_update') {

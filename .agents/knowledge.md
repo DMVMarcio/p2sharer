@@ -45,6 +45,7 @@ The Tauri v2 host combines native Windows integration with a React interface and
 - [Native Media Pipeline: Audio Loopback, Video Capture & Web Bridges](knowledge/native-media-pipeline.md)
 - [Native Hardware H264 Encoding, Settings, Validation and Transport Limits](knowledge/native-nvenc.md)
 - [Opt-in Sender/Receiver Media Diagnostics](../docs/media-diagnostics.md)
+- [Diagnostic Reports Sent From the App: Redaction, Storage and Retention](../docs/diagnostic-reports.md)
 - [Frontend Architecture, React Media Rendering & State Management](knowledge/frontend-ui-state.md)
 - [Multiple Screen/Camera Sessions and Viewer Compositions](knowledge/multiple-media-streams.md)
 - [P2P Message Authorization and Threat Model](knowledge/peer-security.md)

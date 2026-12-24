@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Send } from 'lucide-react';
 import { t } from '../../../i18n';
 import { useLocale } from '../../../hooks/useLocale';
+import { SendReportDialog } from './SendReportDialog';
 
 interface DiagnosticsSettingsPaneProps {
   logPath: string;
@@ -18,6 +20,7 @@ export const DiagnosticsSettingsPane: React.FC<DiagnosticsSettingsPaneProps> = (
   onOpenShortcut,
 }) => {
   useLocale();
+  const [reporting, setReporting] = useState(false);
 
   return (
     <div className="settings-tab-pane active" id="settings-pane-diagnostics">
@@ -66,6 +69,18 @@ export const DiagnosticsSettingsPane: React.FC<DiagnosticsSettingsPaneProps> = (
           <span>{t('message.64ac69ca075b')}</span>
         </button>
       </div>
+
+      <div className="settings-pane-header rendezvous-header">
+        <h3 className="settings-pane-title">{t('diagnosticReport.title')}</h3>
+        <p className="settings-pane-desc">{t('diagnosticReport.paneDesc')}</p>
+      </div>
+      <div className="network-diagnostics-actions">
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => setReporting(true)}>
+          <Send size={14} aria-hidden="true" />
+          <span>{t('diagnosticReport.open')}</span>
+        </button>
+      </div>
+      {reporting && <SendReportDialog onClose={() => setReporting(false)} />}
 
       <div className="settings-pane-header rendezvous-header">
         <h3 className="settings-pane-title">{t('diagnostics.shortcuts.title')}</h3>

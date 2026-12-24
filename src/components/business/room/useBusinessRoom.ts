@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { logDiagnostic } from '../../../core/logger';
 import { t } from '../../../i18n';
 import type { CustomScreenPickerPayload } from '../../../hooks/media/useScreenPicker';
 import { showToast } from '../../../hooks/useToast';
@@ -142,6 +143,7 @@ export function useBusinessRoom(
     } catch (error) {
       // Closing the screen picker is a choice, not a failure.
       if (device === 'screen' && error instanceof Error && error.name === 'NotAllowedError') return;
+      logDiagnostic('ERROR', 'business.media', 'Could not switch a device', { device, enabled, error });
       showToast(t('business.room.deviceError'), 4000, 'error');
     }
   }, []);
@@ -160,7 +162,8 @@ export function useBusinessRoom(
     setInputDeviceId(deviceId);
     try {
       await transportRef.current?.switchAudioInput(deviceId);
-    } catch {
+    } catch (error) {
+      logDiagnostic('WARN', 'business.media', 'Could not change the microphone', { error });
       showToast(t('business.room.deviceError'), 3500, 'error');
     }
   }, []);
@@ -169,7 +172,8 @@ export function useBusinessRoom(
     setOutputDeviceId(deviceId);
     try {
       await transportRef.current?.switchAudioOutput(deviceId);
-    } catch {
+    } catch (error) {
+      logDiagnostic('WARN', 'business.media', 'Could not change the audio output', { error });
       showToast(t('business.room.deviceError'), 3500, 'error');
     }
   }, []);
@@ -194,7 +198,8 @@ export function useBusinessRoom(
         void chatCtx.client.postRoomMessage(chatCtx.roomId, chatCtx.chatToken, { id, body: text }).catch(() => {});
       }
       return true;
-    } catch {
+    } catch (error) {
+      logDiagnostic('WARN', 'business.room', 'Could not send a chat message', { error });
       showToast(t('business.room.actionFailed'), 3500, 'error');
       return false;
     }

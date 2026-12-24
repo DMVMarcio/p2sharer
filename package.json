@@ -29,6 +29,7 @@
     "web:start": "pnpm --filter @p2sharer/server start",
     "server:dev": "pnpm --filter @p2sharer/server dev",
     "test:web": "pnpm --filter @p2sharer/server test",
+    "reports": "node apps/server/reports.mjs",
     "memory:snapshot": "node tools/memory-snapshot.mjs"
   },
   "dependencies": {

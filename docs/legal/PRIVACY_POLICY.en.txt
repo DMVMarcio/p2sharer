@@ -1,6 +1,6 @@
 PRIVACY POLICY
 P2Sharer — https://p2sharer.com
-Last updated: November 21, 2026
+Last updated: December 24, 2026
 
 P2Sharer is built so that what you share in a room goes directly to the other
 participants. This policy explains what stays on your device, what other people and
@@ -61,24 +61,32 @@ need to work, under their own privacy policies:
   Store or Edge Add-ons when you install extensions.
 - GitHub, for downloads and for update checks in the Windows app.
 
-5. WINDOWS APP PERMISSIONS
+5. DIAGNOSTIC REPORTS
+The app never sends diagnostics on its own. If you choose to send a diagnostic report,
+our server receives recent app logs, basic details about your computer and the
+description you write. Nicknames, room codes, network addresses, private servers and
+personal folders are replaced on your computer first, and your IP address is not stored
+with the report. Only the P2Sharer team can read it, to investigate the problem, and it
+is deleted automatically after about 30 days.
+
+6. WINDOWS APP PERMISSIONS
 Your screen, audio and camera are captured only after you start sharing. Remote control,
 virtual gamepads and the virtual network require your explicit consent, and
 administrator features also ask for Windows confirmation. The app checks GitHub for
 updates automatically; you can turn this off in settings, and updates are installed only
 when you choose.
 
-6. YOUR CHOICES
+7. YOUR CHOICES
 You can edit your profile, remove saved rooms, clear shared browser data, revoke remote
 control at any time, disable the automatic TURN fallback relay, and change discovery
 services in settings. Clearing this site's data in your browser or uninstalling the app
 removes everything stored locally.
 
-7. CHILDREN
+8. CHILDREN
 P2Sharer is not directed at children under 13, and we do not knowingly receive their
 personal data.
 
-8. CHANGES AND CONTACT
+9. CHANGES AND CONTACT
 We will update this page whenever the way P2Sharer handles data changes. For questions,
 open an issue on GitHub. Report security concerns privately through GitHub security
 advisories.

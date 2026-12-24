@@ -32,6 +32,7 @@ import { useModal } from '../../hooks/useModal';
 import { useSortableGrid } from '../../hooks/ui/useSortableGrid';
 import { showToast } from '../../hooks/useToast';
 import type { BusinessDisconnectCause } from '../../services/business_media_transport';
+import { setPrivateReportTerms } from '../../services/diagnostic_reports';
 import {
   applyNativeBusinessBrand,
   BusinessApiError,
@@ -309,6 +310,15 @@ export const BusinessDesktopShell: React.FC<{ config: BusinessWorkspaceConfig }>
     if (!user) return;
     void loadWorkspaceData(false);
   }, [user, loadWorkspaceData]);
+
+  useEffect(() => {
+    setPrivateReportTerms('business-workspace', [
+      ...(user ? [user.name, user.email] : []),
+      ...rooms.flatMap((room) => [room.title, room.slug]),
+      ...meetings.flatMap((meeting) => [meeting.title, meeting.joinCode]),
+      ...(activeSession ? [activeSession.roomTitle, activeSession.joined.room.slug] : []),
+    ]);
+  }, [user, rooms, meetings, activeSession]);
 
   // Real-time SSE with exponential backoff auto-reconnect
   useEffect(() => {

@@ -7,6 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 static LOG_FILE: Mutex<Option<File>> = Mutex::new(None);
 static LOG_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
 const MAX_SESSION_LOGS: usize = 8;
+/// Starts the header line that says which edition of the app wrote a log.
+pub(crate) const WORKSPACE_HEADER: &str = "Workspace: ";
+pub(crate) const STANDARD_WORKSPACE: &str = "standard";
 struct NativeLogger;
 static NATIVE_LOGGER: NativeLogger = NativeLogger;
 
@@ -38,7 +41,7 @@ impl log::Log for NativeLogger {
     }
 }
 
-fn timestamped_log_started_at(path: &Path, prefix: &str, suffix: &str) -> Option<u128> {
+pub(crate) fn timestamped_log_started_at(path: &Path, prefix: &str, suffix: &str) -> Option<u128> {
     let name = path.file_name()?.to_str()?;
     let stem = name.strip_prefix(prefix)?.strip_suffix(suffix)?;
     let (started_at, pid) = stem.split_once('-')?;
@@ -107,6 +110,21 @@ pub fn get_log_dir() -> PathBuf {
     base.join("p2sharer").join("logs")
 }
 
+/// Tells apart the logs of each company workspace on this computer without writing the company's name.
+pub(crate) fn workspace_label() -> String {
+    use sha2::{Digest, Sha256};
+    crate::business_workspace::load_workspace_config().map_or_else(
+        || STANDARD_WORKSPACE.to_string(),
+        |config| {
+            let hash = Sha256::digest(config.org_slug.trim().to_ascii_lowercase());
+            format!(
+                "business-{:02x}{:02x}{:02x}{:02x}",
+                hash[0], hash[1], hash[2], hash[3]
+            )
+        },
+    )
+}
+
 fn write_log_header(file: &mut File, path: &Path, event: &str) -> std::io::Result<()> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let header = format!(
@@ -115,6 +133,7 @@ fn write_log_header(file: &mut File, path: &Path, event: &str) -> std::io::Resul
          {}: {}\r\n\
          OS: Windows (Architecture: {})\r\n\
          App Version: {} (debug={})\r\n\
+         {}{}\r\n\
          Log File: {}\r\n\
          ================================================================================\r\n\r\n",
         name,
@@ -123,6 +142,8 @@ fn write_log_header(file: &mut File, path: &Path, event: &str) -> std::io::Resul
         std::env::consts::ARCH,
         env!("CARGO_PKG_VERSION"),
         cfg!(debug_assertions),
+        WORKSPACE_HEADER,
+        workspace_label(),
         path.to_string_lossy()
     );
     file.write_all(header.as_bytes())?;

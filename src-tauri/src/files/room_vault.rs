@@ -7,37 +7,52 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 #[cfg(windows)]
 use std::fs::{File, OpenOptions};
 #[cfg(windows)]
-use std::path::Path;
-#[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
+#[cfg(windows)]
+use std::path::Path;
 #[cfg(windows)]
 use std::time::Duration;
 
 #[cfg(windows)]
+use windows::core::PCWSTR;
+#[cfg(windows)]
 use windows::Win32::Foundation::{LocalFree, HLOCAL};
 #[cfg(windows)]
 use windows::Win32::Security::Cryptography::{
-    CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN,
+    CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
 };
-#[cfg(windows)]
-use windows::core::PCWSTR;
 
 fn room_path(app: &tauri::AppHandle, room_id: &str) -> Result<PathBuf, String> {
     if room_id.len() != 32 || !room_id.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("Invalid room identifier".into());
     }
-    let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("rooms");
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("rooms");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join(format!("{}.vault", room_id.to_ascii_lowercase())))
 }
 
 #[cfg(windows)]
 fn protect(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let input = CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_ptr() as *mut u8 };
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: bytes.len() as u32,
+        pbData: bytes.as_ptr() as *mut u8,
+    };
     let mut output = CRYPT_INTEGER_BLOB::default();
     unsafe {
-        CryptProtectData(&input, PCWSTR::null(), None, None, None,
-            CRYPTPROTECT_UI_FORBIDDEN, &mut output).map_err(|e| e.to_string())?;
+        CryptProtectData(
+            &input,
+            PCWSTR::null(),
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+        .map_err(|e| e.to_string())?;
         let result = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
         LocalFree(HLOCAL(output.pbData as *mut _));
         Ok(result)
@@ -49,11 +64,22 @@ fn unprotect(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.is_empty() {
         return Err("Ciphertext is empty".into());
     }
-    let input = CRYPT_INTEGER_BLOB { cbData: bytes.len() as u32, pbData: bytes.as_ptr() as *mut u8 };
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: bytes.len() as u32,
+        pbData: bytes.as_ptr() as *mut u8,
+    };
     let mut output = CRYPT_INTEGER_BLOB::default();
     unsafe {
-        CryptUnprotectData(&input, None, None, None, None,
-            CRYPTPROTECT_UI_FORBIDDEN, &mut output).map_err(|e| e.to_string())?;
+        CryptUnprotectData(
+            &input,
+            None,
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+        .map_err(|e| e.to_string())?;
         let result = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
         LocalFree(HLOCAL(output.pbData as *mut _));
         Ok(result)
@@ -62,25 +88,46 @@ fn unprotect(bytes: &[u8]) -> Result<Vec<u8>, String> {
 
 #[cfg(windows)]
 fn invite_version(record: &serde_json::Value) -> Result<(String, u64, u64), String> {
-    let invite = record.get("invite").and_then(|value| value.as_str())
+    let invite = record
+        .get("invite")
+        .and_then(|value| value.as_str())
         .ok_or("Missing room invitation")?;
     let (prefix, payload) = invite.split_once('.').ok_or("Invalid room invitation")?;
-    if prefix != "p2s3" && prefix != "p2s4" && prefix != "p2s5" { return Err("Invalid room invitation version".into()); }
+    if prefix != "p2s3" && prefix != "p2s4" && prefix != "p2s5" {
+        return Err("Invalid room invitation version".into());
+    }
     let decoded = URL_SAFE_NO_PAD.decode(payload).map_err(|e| e.to_string())?;
     let fields: serde_json::Value = serde_json::from_slice(&decoded).map_err(|e| e.to_string())?;
     let fields = fields.as_array().ok_or("Invalid room invitation payload")?;
-    let root = fields.get(1).and_then(|value| value.as_str()).ok_or("Missing creator key")?.to_owned();
-    if prefix == "p2s3" { return Ok((root, 0, 0)); }
-    let epoch = fields.get(3).and_then(|value| value.as_u64()).ok_or("Invalid authority epoch")?;
-    let revision = fields.get(4).and_then(|value| value.as_u64()).ok_or("Invalid invitation revision")?;
+    let root = fields
+        .get(1)
+        .and_then(|value| value.as_str())
+        .ok_or("Missing creator key")?
+        .to_owned();
+    if prefix == "p2s3" {
+        return Ok((root, 0, 0));
+    }
+    let epoch = fields
+        .get(3)
+        .and_then(|value| value.as_u64())
+        .ok_or("Invalid authority epoch")?;
+    let revision = fields
+        .get(4)
+        .and_then(|value| value.as_u64())
+        .ok_or("Invalid invitation revision")?;
     Ok((root, epoch, revision))
 }
 
 #[cfg(windows)]
-fn retain_newer_invite(incoming: &mut serde_json::Value, current: &serde_json::Value) -> Result<(), String> {
+fn retain_newer_invite(
+    incoming: &mut serde_json::Value,
+    current: &serde_json::Value,
+) -> Result<(), String> {
     let (incoming_key, incoming_epoch, incoming_revision) = invite_version(incoming)?;
     let (current_key, current_epoch, current_revision) = invite_version(current)?;
-    if incoming_key != current_key { return Err("Room creator key changed".into()); }
+    if incoming_key != current_key {
+        return Err("Room creator key changed".into());
+    }
     let incoming_rank = (incoming_epoch, incoming_revision);
     let current_rank = (current_epoch, current_revision);
     if incoming_rank == current_rank && incoming.get("invite") != current.get("invite") {
@@ -100,7 +147,13 @@ fn retain_newer_invite(incoming: &mut serde_json::Value, current: &serde_json::V
 fn lock_room_file(path: &Path) -> Result<File, String> {
     let lock_path = path.with_extension("lock");
     for _ in 0..100 {
-        match OpenOptions::new().create(true).read(true).write(true).share_mode(0).open(&lock_path) {
+        match OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .open(&lock_path)
+        {
             Ok(file) => return Ok(file),
             Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
                 std::thread::sleep(Duration::from_millis(20));
@@ -115,7 +168,9 @@ pub const DEFAULT_MAX_DISPOSABLE_ROOMS: usize = 30;
 
 #[cfg(windows)]
 pub fn prune_disposable_vault_records(dir: &Path, max_disposable: usize) -> Result<usize, String> {
-    if !dir.exists() { return Ok(0); }
+    if !dir.exists() {
+        return Ok(0);
+    }
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) => return Err(e.to_string()),
@@ -132,7 +187,10 @@ pub fn prune_disposable_vault_records(dir: &Path, max_disposable: usize) -> Resu
         if path.extension().and_then(|e| e.to_str()) != Some("vault") {
             continue;
         }
-        let mtime = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+        let mtime = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
         if let Ok(ciphertext) = fs::read(&path) {
             if let Ok(plaintext) = unprotect(&ciphertext) {
                 if let Ok(json) = serde_json::from_slice::<serde_json::Value>(&plaintext) {
@@ -173,14 +231,24 @@ pub fn prune_disposable_vault_records(dir: &Path, max_disposable: usize) -> Resu
 }
 
 #[cfg(windows)]
+fn log_vault(message: &str) {
+    crate::logger::log_msg("WARN", "rooms.vault", message);
+}
+
+#[cfg(windows)]
 pub fn read_room_records_from_dir(dir: &Path) -> Result<Vec<String>, String> {
-    if !dir.exists() { return Ok(Vec::new()); }
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
     let _ = prune_disposable_vault_records(dir, DEFAULT_MAX_DISPOSABLE_ROOMS);
     let mut records = Vec::new();
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) => {
-            eprintln!("[ROOM_VAULT] Failed to read rooms directory {:?}: {}", dir, error);
+            log_vault(&format!(
+                "Failed to read rooms directory {:?}: {}",
+                dir, error
+            ));
             return Ok(records);
         }
     };
@@ -188,35 +256,40 @@ pub fn read_room_records_from_dir(dir: &Path) -> Result<Vec<String>, String> {
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) => {
-                eprintln!("[ROOM_VAULT] Failed to inspect entry in {:?}: {}", dir, error);
+                log_vault(&format!("Failed to inspect entry in {:?}: {}", dir, error));
                 continue;
             }
         };
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("vault") { continue; }
+        if path.extension().and_then(|e| e.to_str()) != Some("vault") {
+            continue;
+        }
         let _lock = match lock_room_file(&path) {
             Ok(lock) => lock,
             Err(error) => {
-                eprintln!("[ROOM_VAULT] Could not lock {:?}: {}", path, error);
+                log_vault(&format!("Could not lock {:?}: {}", path, error));
                 continue;
             }
         };
         let ciphertext = match fs::read(&path) {
             Ok(bytes) => bytes,
             Err(error) => {
-                eprintln!("[ROOM_VAULT] Failed to read {:?}: {}", path, error);
+                log_vault(&format!("Failed to read {:?}: {}", path, error));
                 continue;
             }
         };
         if ciphertext.is_empty() {
-            eprintln!("[ROOM_VAULT] Empty vault file quarantined: {:?}", path);
+            log_vault(&format!("Empty vault file quarantined: {:?}", path));
             let _ = fs::rename(&path, path.with_extension("vault.corrupt"));
             continue;
         }
         let plaintext = match unprotect(&ciphertext) {
             Ok(bytes) => bytes,
             Err(error) => {
-                eprintln!("[ROOM_VAULT] Failed to decrypt {:?}: {}, quarantining", path, error);
+                log_vault(&format!(
+                    "Failed to decrypt {:?}: {}, quarantining",
+                    path, error
+                ));
                 let _ = fs::rename(&path, path.with_extension("vault.corrupt"));
                 continue;
             }
@@ -224,7 +297,10 @@ pub fn read_room_records_from_dir(dir: &Path) -> Result<Vec<String>, String> {
         match String::from_utf8(plaintext) {
             Ok(content) => records.push(content),
             Err(error) => {
-                eprintln!("[ROOM_VAULT] Failed to decode UTF-8 from {:?}: {}, quarantining", path, error);
+                log_vault(&format!(
+                    "Failed to decode UTF-8 from {:?}: {}, quarantining",
+                    path, error
+                ));
                 let _ = fs::rename(&path, path.with_extension("vault.corrupt"));
             }
         }
@@ -233,14 +309,21 @@ pub fn read_room_records_from_dir(dir: &Path) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
-pub async fn save_room_record(app: tauri::AppHandle, room_id: String, data: String) -> Result<(), String> {
-    if data.len() > 131_072 { return Err("Room record is too large".into()); }
+pub async fn save_room_record(
+    app: tauri::AppHandle,
+    room_id: String,
+    data: String,
+) -> Result<(), String> {
+    if data.len() > 131_072 {
+        return Err("Room record is too large".into());
+    }
     let path = room_path(&app, &room_id)?;
     #[cfg(windows)]
     {
         tauri::async_runtime::spawn_blocking(move || {
             let _lock = lock_room_file(&path)?;
-            let mut incoming: serde_json::Value = serde_json::from_str(&data).map_err(|e| e.to_string())?;
+            let mut incoming: serde_json::Value =
+                serde_json::from_str(&data).map_err(|e| e.to_string())?;
             if path.exists() {
                 if let Ok(previous) = fs::read(&path) {
                     if !previous.is_empty() {
@@ -259,22 +342,39 @@ pub async fn save_room_record(app: tauri::AppHandle, room_id: String, data: Stri
                 let _ = prune_disposable_vault_records(parent, DEFAULT_MAX_DISPOSABLE_ROOMS);
             }
             Ok(())
-        }).await.map_err(|e| e.to_string())?
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
     #[cfg(not(windows))]
-    { let _ = path; Err("Protected room storage requires Windows".into()) }
+    {
+        let _ = path;
+        Err("Protected room storage requires Windows".into())
+    }
 }
 
 #[tauri::command]
 pub async fn list_room_records(app: tauri::AppHandle) -> Result<Vec<String>, String> {
-    let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("rooms");
-    if !dir.exists() { return Ok(Vec::new()); }
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("rooms");
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
-        { read_room_records_from_dir(&dir) }
+        {
+            read_room_records_from_dir(&dir)
+        }
         #[cfg(not(windows))]
-        { Err("Protected room storage requires Windows".into()) }
-    }).await.map_err(|e| e.to_string())?
+        {
+            Err("Protected room storage requires Windows".into())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -283,13 +383,21 @@ pub async fn delete_room_record(app: tauri::AppHandle, room_id: String) -> Resul
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
         let _lock = lock_room_file(&path)?;
-        if path.exists() { fs::remove_file(&path).map_err(|e| e.to_string())?; }
+        if path.exists() {
+            fs::remove_file(&path).map_err(|e| e.to_string())?;
+        }
         let corrupt_path = path.with_extension("vault.corrupt");
-        if corrupt_path.exists() { let _ = fs::remove_file(corrupt_path); }
+        if corrupt_path.exists() {
+            let _ = fs::remove_file(corrupt_path);
+        }
         let lock_path = path.with_extension("lock");
-        if lock_path.exists() { let _ = fs::remove_file(lock_path); }
+        if lock_path.exists() {
+            let _ = fs::remove_file(lock_path);
+        }
         Ok(())
-    }).await.map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(all(test, windows))]
@@ -297,7 +405,8 @@ mod tests {
     use super::*;
 
     fn record(revision: u64, name: &str) -> serde_json::Value {
-        let payload = serde_json::json!(["room", "creator", name, 0, revision, [], [], "signature"]);
+        let payload =
+            serde_json::json!(["room", "creator", name, 0, revision, [], [], "signature"]);
         serde_json::json!({
             "invite": format!("p2s4.{}", URL_SAFE_NO_PAD.encode(payload.to_string())),
             "name": name,
@@ -320,7 +429,13 @@ mod tests {
 
     #[test]
     fn read_room_records_quarantines_corrupted_and_empty_vault_files() {
-        let temp_dir = std::env::temp_dir().join(format!("p2s_test_vault_{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "p2s_test_vault_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
         fs::create_dir_all(&temp_dir).unwrap();
 
         let valid_data = br#"{"valid": true}"#;
@@ -340,33 +455,52 @@ mod tests {
         assert_eq!(records[0], r#"{"valid": true}"#);
 
         assert!(!empty_file.exists());
-        assert!(temp_dir.join("00000000000000000000000000000000.vault.corrupt").exists());
+        assert!(temp_dir
+            .join("00000000000000000000000000000000.vault.corrupt")
+            .exists());
 
         assert!(!corrupt_file.exists());
-        assert!(temp_dir.join("ffffffffffffffffffffffffffffffff.vault.corrupt").exists());
+        assert!(temp_dir
+            .join("ffffffffffffffffffffffffffffffff.vault.corrupt")
+            .exists());
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
 
     #[test]
     fn prune_disposable_vault_records_retains_recent_and_preserves_saved_and_owned() {
-        let temp_dir = std::env::temp_dir().join(format!("p2s_test_prune_{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "p2s_test_prune_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
         fs::create_dir_all(&temp_dir).unwrap();
 
         // 1 saved room
-        let saved_cipher = protect(br#"{"saved": true, "owned": false, "name": "Saved Room"}"#).unwrap();
+        let saved_cipher =
+            protect(br#"{"saved": true, "owned": false, "name": "Saved Room"}"#).unwrap();
         let saved_file = temp_dir.join("saved1.vault");
         fs::write(&saved_file, &saved_cipher).unwrap();
 
         // 1 owned room
-        let owned_cipher = protect(br#"{"saved": false, "owned": true, "name": "Owned Room"}"#).unwrap();
+        let owned_cipher =
+            protect(br#"{"saved": false, "owned": true, "name": "Owned Room"}"#).unwrap();
         let owned_file = temp_dir.join("owned1.vault");
         fs::write(&owned_file, &owned_cipher).unwrap();
 
         // 4 disposable rooms written sequentially
         let mut disp_files = Vec::new();
         for i in 0..4 {
-            let disp_cipher = protect(format!(r#"{{"saved": false, "owned": false, "name": "Disp {}"}}"#, i).as_bytes()).unwrap();
+            let disp_cipher = protect(
+                format!(
+                    r#"{{"saved": false, "owned": false, "name": "Disp {}"}}"#,
+                    i
+                )
+                .as_bytes(),
+            )
+            .unwrap();
             let disp_file = temp_dir.join(format!("disp_{}.vault", i));
             fs::write(&disp_file, &disp_cipher).unwrap();
             disp_files.push(disp_file);

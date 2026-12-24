@@ -1,6 +1,6 @@
 POLÍTICA DE PRIVACIDADE
 P2Sharer — https://p2sharer.com
-Última atualização: 21 de novembro de 2026
+Última atualização: 24 de dezembro de 2026
 
 O P2Sharer foi feito para que o que você compartilha em uma sala vá direto para os
 outros participantes. Esta política explica o que fica no seu dispositivo, o que outras
@@ -64,25 +64,33 @@ necessários para funcionar, conforme suas próprias políticas de privacidade:
   Store ou os Complementos do Edge ao instalar extensões.
 - GitHub, para downloads e verificação de atualizações no aplicativo para Windows.
 
-5. PERMISSÕES DO APLICATIVO PARA WINDOWS
+5. RELATÓRIOS DE DIAGNÓSTICO
+O app nunca envia diagnósticos sozinho. Se você escolher enviar um relatório de
+diagnóstico, nosso servidor recebe os logs recentes do app, dados básicos do seu
+computador e a descrição que você escrever. Apelidos, códigos de sala, endereços de rede,
+servidores privados e pastas pessoais são trocados antes, no seu computador, e seu
+endereço IP não é guardado com o relatório. Só a equipe do P2Sharer pode lê-lo, para
+investigar o problema, e ele é apagado automaticamente depois de cerca de 30 dias.
+
+6. PERMISSÕES DO APLICATIVO PARA WINDOWS
 Sua tela, áudio e câmera só são capturados depois que você começa a compartilhar.
 Controle remoto, gamepads virtuais e a rede virtual exigem seu consentimento explícito,
 e recursos de administrador também pedem confirmação do Windows. O aplicativo verifica
 atualizações no GitHub automaticamente; você pode desativar isso nas configurações, e as
 atualizações só são instaladas quando você escolhe.
 
-6. SUAS ESCOLHAS
+7. SUAS ESCOLHAS
 Você pode editar seu perfil, remover salas salvas, limpar os dados do navegador
 compartilhado, revogar o controle remoto a qualquer momento, desativar o relay TURN
 automático de fallback e alterar os serviços de descoberta nas configurações. Limpar os
 dados deste site no navegador ou desinstalar o aplicativo remove tudo o que está
 armazenado localmente.
 
-7. CRIANÇAS
+8. CRIANÇAS
 O P2Sharer não é direcionado a crianças menores de 13 anos, e não recebemos
 intencionalmente dados pessoais delas.
 
-8. ALTERAÇÕES E CONTATO
+9. ALTERAÇÕES E CONTATO
 Atualizaremos esta página sempre que a forma como o P2Sharer trata dados mudar. Para
 dúvidas, abra uma issue no GitHub. Relate questões de segurança de forma privada pelos
 alertas de segurança do GitHub.

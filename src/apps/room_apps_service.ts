@@ -1,3 +1,4 @@
+import { logDiagnostic } from '../core/logger.ts';
 import { t } from '../i18n/index.ts';
 import { getRoomApp, isRoomAppKind } from './registry.ts';
 import type { RoomAppModel } from './models.ts';
@@ -302,11 +303,19 @@ export class RoomAppsService {
     });
     this.instances.set(instance.id, instance);
     this.models.set(instance.id, model);
+    logDiagnostic('INFO', 'apps', 'App added to the room', {
+      kind: instance.kind,
+      own: instance.createdBy === this.localActor,
+      personal: Boolean(instance.personal),
+      open: this.instances.size,
+    });
     this.notify();
     return true;
   }
 
   private removeInstance(id: string): void {
+    const kind = this.instances.get(id)?.kind;
+    if (kind) logDiagnostic('INFO', 'apps', 'App removed from the room', { kind, open: this.instances.size - 1 });
     if (!this.instances.get(id)?.personal) this.closed.add(id);
     this.instances.delete(id);
     this.participants.delete(id);

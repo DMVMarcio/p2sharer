@@ -28,6 +28,8 @@ Files load in this order: `.env`, `.env.local`, `.env.<mode>`, `.env.<mode>.loca
 | `API_ALLOWED_ORIGINS` | Optional replacement HTTP origin allowlist; defaults include configured site/API and Tauri origins |
 | `BROKER_ALLOWED_ORIGINS` | Optional replacement WebSocket origin allowlist; defaults include configured site/API and Tauri origins |
 | `BROKER_TRUST_PROXY` | `0` by default; use `1` only behind a trusted proxy that overwrites `X-Forwarded-For` |
+| `DIAGNOSTIC_REPORTS_DIR` | Optional folder for received [diagnostic reports](diagnostic-reports.md); defaults to the ignored `apps/server/reports-data/` |
+| `DIAGNOSTIC_ADMIN_TOKEN` | Optional server-only token (24+ characters) that enables reading reports remotely |
 | `TURN_SHARED_SECRET` | Optional server-only Coturn `static-auth-secret` for issuing ephemeral fallback credentials |
 | `TURN_URLS` | Optional comma-separated `turn:` / `turns:` URLs; derived from `VITE_PUBLIC_API_URL` port `3478` (UDP/TCP) when blank |
 | `TURN_CREDENTIAL_TTL` | Ephemeral TURN credential lifetime in seconds (`60`–`86400`; default `21600`) |
@@ -140,12 +142,14 @@ passphrase so the workflow can use it noninteractively.
 | `GET /api/health` | Health response |
 | `GET /api/config` | Public runtime metadata, official release-page URL and `turnFallback` availability |
 | `GET /api/turn` | Short-lived HMAC-SHA1 TURN fallback credentials (requires `X-P2Sharer-Client: 1`; rate-limited per IP) |
+| `POST /api/diagnostics` | Stores a [diagnostic report](diagnostic-reports.md) for 30 days and returns its code (requires `X-P2Sharer-Client: 1`; rate-limited per IP) |
+| `GET /api/admin/diagnostics`, `GET` / `DELETE /api/admin/diagnostics/<code>` | List, read or delete reports with the administrator token; absent when no token is configured |
 | `GET /api/download` | Redirect to official Windows releases |
 | `GET /api/downloads` | Latest stable release's available installer, MSI and portable downloads |
 
 Download links on the landing page and web app header open `/download`; the app header uses a new tab to preserve the current room. The page offers two steps: enabled system buttons, then a flat package list with direct download actions. Unavailable systems and packages remain disabled. The page uses `/api/downloads`. The backend coalesces GitHub requests, caches successful results for five minutes and only advertises official, published assets that actually exist. macOS and Linux remain unavailable until packaging support is added. Temporary GitHub failures return an error with a retry option rather than fabricated download URLs.
 
-The HTTP API does not accept room messages, profile data, invitations or file uploads. Room admission, signatures, public multi-transport discovery and WebRTC media/data channels remain shared with the desktop application. The first-party MQTT broker provides rendezvous signaling; it is not an account service or room database. When `TURN_SHARED_SECRET` is configured, `/api/turn` issues time-limited Coturn credentials so participants behind strict NAT or without IPv6 can fall back automatically to the first-party TURN relay unless they disable fallback in settings or configure a custom TURN server. Custom discovery services and content sources must permit browser requests and comply with HTTPS/CORS rules.
+The HTTP API does not accept room messages, profile data, invitations or file uploads; the only content it stores is a diagnostic report its sender chose to send. Room admission, signatures, public multi-transport discovery and WebRTC media/data channels remain shared with the desktop application. The first-party MQTT broker provides rendezvous signaling; it is not an account service or room database. When `TURN_SHARED_SECRET` is configured, `/api/turn` issues time-limited Coturn credentials so participants behind strict NAT or without IPv6 can fall back automatically to the first-party TURN relay unless they disable fallback in settings or configure a custom TURN server. Custom discovery services and content sources must permit browser requests and comply with HTTPS/CORS rules.
 
 The production host restricts methods, rejects traversal and hidden-file requests, sets a content security policy and serves only the web distribution directory. Only hashed build assets receive immutable caching. App HTML and API responses are not cached. `/app` and `/app/` load the same entry; unknown asset/API paths return errors instead of HTML.
 

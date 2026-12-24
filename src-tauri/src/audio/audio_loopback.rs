@@ -1221,6 +1221,18 @@ pub fn start_audio_capture(app: AppHandle, config: Option<AudioConfig>) -> Resul
         target_sub_keys: vec![],
         sample_rate: 48000,
     });
+    // Counts only: the names of open apps are nobody else's business.
+    crate::logger::log_msg(
+        "INFO",
+        "audio.loopback",
+        &format!(
+            "Capture requested mode={} processes={} apps={} entries={}",
+            cfg.mode,
+            cfg.target_pids.len(),
+            cfg.target_names.len(),
+            cfg.target_sub_keys.len()
+        ),
+    );
 
     let stop_flag = Arc::new(AtomicBool::new(true));
     let stop_clone = stop_flag.clone();
@@ -1242,6 +1254,7 @@ pub fn stop_audio_capture() -> Result<bool, String> {
     if let Ok(mut guard) = CURRENT_STOP_FLAG.lock() {
         if let Some(flag) = guard.take() {
             flag.store(false, Ordering::SeqCst);
+            crate::logger::log_msg("INFO", "audio.loopback", "Capture stopped");
         }
     }
     Ok(true)

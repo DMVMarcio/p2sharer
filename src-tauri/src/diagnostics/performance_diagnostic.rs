@@ -299,7 +299,7 @@ fn compute_cpu_metrics(
 }
 
 #[cfg(windows)]
-fn probe_gpu_adapters() -> Vec<GpuAdapterInfo> {
+pub(crate) fn probe_gpu_adapters() -> Vec<GpuAdapterInfo> {
     use windows_capture_api::Win32::Graphics::Dxgi::{
         CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE,
     };
@@ -340,7 +340,7 @@ fn probe_gpu_adapters() -> Vec<GpuAdapterInfo> {
 }
 
 #[cfg(not(windows))]
-fn probe_gpu_adapters() -> Vec<GpuAdapterInfo> {
+pub(crate) fn probe_gpu_adapters() -> Vec<GpuAdapterInfo> {
     Vec::new()
 }
 

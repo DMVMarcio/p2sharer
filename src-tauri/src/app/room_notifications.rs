@@ -120,7 +120,11 @@ mod desktop {
             )
         };
         if status.is_err() {
-            eprintln!("[Notifications] Could not register {name}: {status:?}");
+            crate::logger::log_msg(
+                "WARN",
+                "notifications",
+                &format!("Could not register {name}: {status:?}"),
+            );
         }
     }
 

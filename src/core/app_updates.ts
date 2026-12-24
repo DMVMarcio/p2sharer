@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.ts';
+import { logDiagnostic } from './logger.ts';
 import type { DownloadEvent } from '@tauri-apps/plugin-updater';
 
 export interface AvailableUpdate {
@@ -26,12 +27,18 @@ const preferenceKey = 'p2sharer_auto_updates';
 const previewPreferenceKey = 'p2sharer_beta_updates';
 export const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 export function betaUpdateChecks(): boolean {
-  try { return globalThis.localStorage?.getItem(previewPreferenceKey) === 'true'; }
-  catch { return false; }
+  try {
+    return globalThis.localStorage?.getItem(previewPreferenceKey) === 'true';
+  } catch {
+    return false;
+  }
 }
 export function automaticUpdateChecks(): boolean {
-  try { return globalThis.localStorage?.getItem(preferenceKey) !== 'false'; }
-  catch { return true; }
+  try {
+    return globalThis.localStorage?.getItem(preferenceKey) !== 'false';
+  } catch {
+    return true;
+  }
 }
 
 /** Owns a single updater resource; React consumes immutable snapshots. */
@@ -42,8 +49,17 @@ export class AppUpdateController {
     cancelInstall?: () => Promise<void>;
     restart: () => Promise<void>;
   };
-  private state: UpdateState = { status: 'idle', version: null, notes: '', progress: null,
-    error: null, automatic: automaticUpdateChecks(), includePrereleases: betaUpdateChecks(), returnToStable: false, dialogOpen: false };
+  private state: UpdateState = {
+    status: 'idle',
+    version: null,
+    notes: '',
+    progress: null,
+    error: null,
+    automatic: automaticUpdateChecks(),
+    includePrereleases: betaUpdateChecks(),
+    returnToStable: false,
+    dialogOpen: false,
+  };
   private listeners = new Set<() => void>();
   private update: AvailableUpdate | null = null;
   private busy = false;
@@ -57,16 +73,20 @@ export class AppUpdateController {
     prepareInstall: () => Promise<void>;
     cancelInstall?: () => Promise<void>;
     restart: () => Promise<void>;
-  }) { this.dependencies = dependencies; }
+  }) {
+    this.dependencies = dependencies;
+  }
 
   getSnapshot = (): UpdateState => this.state;
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+    return () => {
+      this.listeners.delete(listener);
+    };
   };
   private set(patch: Partial<UpdateState>) {
     this.state = { ...this.state, ...patch };
-    this.listeners.forEach(listener => listener());
+    this.listeners.forEach((listener) => listener());
   }
   setAutomatic(enabled: boolean) {
     this.setPreferences(enabled, this.state.includePrereleases);
@@ -98,8 +118,12 @@ export class AppUpdateController {
       else void this.check(false, channelChanged);
     }
   }
-  open = () => { this.set({ dialogOpen: true }); };
-  close = () => { if (!this.busy) this.set({ dialogOpen: false }); };
+  open = () => {
+    this.set({ dialogOpen: true });
+  };
+  close = () => {
+    if (!this.busy) this.set({ dialogOpen: false });
+  };
 
   async check(manual = false, preferenceChange = false, onStartup = false): Promise<void> {
     if (manual) this.open();
@@ -111,7 +135,10 @@ export class AppUpdateController {
     this.set({ status: 'checking', error: null });
     try {
       const result = await this.dependencies.check(this.state.includePrereleases);
-      if (channel !== this.channelGeneration || (!manual && !preferenceChange && generation !== this.automaticGeneration && !this.state.automatic)) {
+      if (
+        channel !== this.channelGeneration ||
+        (!manual && !preferenceChange && generation !== this.automaticGeneration && !this.state.automatic)
+      ) {
         await result?.close();
         this.set({ status: this.update ? 'available' : 'idle' });
         return;
@@ -124,15 +151,24 @@ export class AppUpdateController {
         return;
       }
       this.update = result;
-      this.set({ status: result ? 'available' : 'current', version: result?.version ?? null,
-        notes: result?.body ?? '', progress: null,
-        returnToStable: !this.state.includePrereleases && !!result?.currentVersion?.split('+')[0].includes('-') });
+      logDiagnostic('INFO', 'updates', 'Update check finished', {
+        available: result?.version ?? 'none',
+        beta: this.state.includePrereleases,
+      });
+      this.set({
+        status: result ? 'available' : 'current',
+        version: result?.version ?? null,
+        notes: result?.body ?? '',
+        progress: null,
+        returnToStable: !this.state.includePrereleases && !!result?.currentVersion?.split('+')[0].includes('-'),
+      });
       if (onStartup && result) {
         this.open();
       }
-    } catch {
+    } catch (error) {
+      logDiagnostic('WARN', 'updates', 'Update check failed', { beta: this.state.includePrereleases, error });
       if (channel === this.channelGeneration) {
-        this.set({ status: 'error', error: t("message.94a3bbaf45de") });
+        this.set({ status: 'error', error: t('message.94a3bbaf45de') });
       }
     } finally {
       this.busy = false;
@@ -150,30 +186,45 @@ export class AppUpdateController {
     let total: number | undefined;
     this.set({ status: 'downloading', error: null, progress: null });
     try {
-      await this.update.download(event => {
-        if (event.event === 'Started') { total = event.data.contentLength; downloaded = 0; }
+      await this.update.download((event) => {
+        if (event.event === 'Started') {
+          total = event.data.contentLength;
+          downloaded = 0;
+        }
         if (event.event === 'Progress') downloaded += event.data.chunkLength;
-        this.set({ progress: total ? Math.min(100, Math.floor(downloaded / total * 100)) : null });
+        this.set({ progress: total ? Math.min(100, Math.floor((downloaded / total) * 100)) : null });
       });
+      logDiagnostic('INFO', 'updates', 'Update downloaded', { version: this.update.version, bytes: downloaded });
       this.set({ status: 'ready', progress: 100 });
-    } catch {
-      this.set({ status: 'error', progress: null,
-        error: t("message.39190aefd928") });
-    } finally { this.busy = false; }
+    } catch (error) {
+      logDiagnostic('ERROR', 'updates', 'Update download failed', {
+        version: this.update?.version,
+        bytes: downloaded,
+        total,
+        error,
+      });
+      this.set({ status: 'error', progress: null, error: t('message.39190aefd928') });
+    } finally {
+      this.busy = false;
+    }
   }
 
   async install(): Promise<void> {
     if (this.busy || !this.update || this.state.status !== 'ready') return;
     this.busy = true;
     this.set({ status: 'installing', error: null });
+    logDiagnostic('INFO', 'updates', 'Installing update', { version: this.update.version });
     try {
       await this.dependencies.prepareInstall();
       await this.update.install();
       await this.dependencies.restart();
-    } catch {
+    } catch (error) {
+      logDiagnostic('ERROR', 'updates', 'Update installation failed', { version: this.update?.version, error });
       // Keep the verified download available for another installation attempt.
       await this.dependencies.cancelInstall?.().catch(() => {});
-      this.set({ status: 'ready', error: t("message.0d3fe36ea8ce") });
-    } finally { this.busy = false; }
+      this.set({ status: 'ready', error: t('message.0d3fe36ea8ce') });
+    } finally {
+      this.busy = false;
+    }
   }
 }

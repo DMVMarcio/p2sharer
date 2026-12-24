@@ -6,7 +6,7 @@ import { usePageMetadata } from './pageMetadata';
 import { REPOSITORY_URL } from './SiteFooter';
 
 /** Date of the latest substantive policy revision. */
-const UPDATED = new Date(2026, 10, 21);
+const UPDATED = new Date(2026, 11, 24);
 
 const SUMMARY = [
   { icon: UserX, text: 'privacyPolicy.summary1' },
@@ -20,6 +20,7 @@ const SECTIONS = [
   { id: 'participants', title: 'privacyPolicy.peersTitle', text: 'privacyPolicy.peersText' },
   { id: 'servers', title: 'privacyPolicy.serversTitle', text: 'privacyPolicy.serversText' },
   { id: 'third-parties', title: 'privacyPolicy.thirdTitle', text: 'privacyPolicy.thirdText', items: ['privacyPolicy.third1', 'privacyPolicy.third2', 'privacyPolicy.third3', 'privacyPolicy.third4', 'privacyPolicy.third5'] },
+  { id: 'diagnostics', title: 'diagnosticReport.title', text: 'privacyPolicy.reportsText' },
   { id: 'windows', title: 'privacyPolicy.desktopTitle', text: 'privacyPolicy.desktopText' },
   { id: 'choices', title: 'privacyPolicy.choicesTitle', text: 'privacyPolicy.choicesText' },
   { id: 'children', title: 'privacyPolicy.childrenTitle', text: 'privacyPolicy.childrenText' },

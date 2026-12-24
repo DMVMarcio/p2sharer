@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { logDiagnostic } from '../core/logger.ts';
 
 export interface BusinessWorkspaceConfig {
   version: number;
@@ -78,6 +79,41 @@ export class BusinessApiError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+// Everything else in a path is an identifier: a room code, a company name, a person's invitation.
+const ROUTE_WORDS = new Set(
+  (
+    'api v1 auth login logout sso desktop start poll portal me rooms meetings live-presence notifications read-all ' +
+    'tenant resolve realtime stream invitations accept decline join session messages apps state drive documents admissions moderation capture'
+  ).split(' '),
+);
+
+/** The route of a request without the identifiers and the query it carries, safe to write to a log. */
+export function routeShape(path: string): string {
+  return path
+    .split('?')[0]
+    .split('/')
+    .map((part) => (!part || ROUTE_WORDS.has(part) ? part : ':id'))
+    .join('/');
+}
+
+const REPEATED_FAILURE_MS = 60_000;
+const lastFailures = new Map<string, number>();
+
+/** Polling repeats the same failure every few seconds; one line a minute tells the same story. */
+function logRequestFailure(method: string, path: string, startedAt: number, details: Record<string, unknown>): void {
+  const route = routeShape(path);
+  const key = `${method} ${route} ${details.status ?? 'network'}`;
+  const now = performance.now();
+  if (now - (lastFailures.get(key) ?? -Infinity) < REPEATED_FAILURE_MS) return;
+  lastFailures.set(key, now);
+  logDiagnostic('WARN', 'business.api', 'Workspace request failed', {
+    method,
+    route,
+    ...details,
+    elapsedMs: Math.round(now - startedAt),
+  });
 }
 
 export interface BusinessRoomPublicInfo {
@@ -184,11 +220,15 @@ export async function resolveBusinessBranding(config: BusinessWorkspaceConfig): 
     ssoEnabled: false,
   };
 
+  const startedAt = performance.now();
   try {
     const host = new URL(config.tenantUrl).host;
     const base = config.apiBaseUrl.replace(/\/$/, '');
     const res = await fetch(`${base}/api/v1/tenant/resolve?host=${encodeURIComponent(host)}`);
-    if (!res.ok) return fallback;
+    if (!res.ok) {
+      logRequestFailure('GET', '/api/v1/tenant/resolve', startedAt, { status: res.status });
+      return fallback;
+    }
     const json = (await res.json()) as {
       data?: {
         matched?: boolean;
@@ -221,7 +261,10 @@ export async function resolveBusinessBranding(config: BusinessWorkspaceConfig): 
       themeMode: b.themeMode || 'dark',
       ssoEnabled: d.ssoEnabled === true,
     };
-  } catch {
+  } catch (error) {
+    logRequestFailure('GET', '/api/v1/tenant/resolve', startedAt, {
+      error: error instanceof Error ? error.message : String(error),
+    });
     return fallback;
   }
 }
@@ -277,6 +320,8 @@ export class BusinessDesktopClient {
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const token = getStoredDesktopToken();
+    const method = init?.method ?? 'GET';
+    const startedAt = performance.now();
     const res = await fetch(`${this.baseUrl}${path}`, {
       ...init,
       headers: {
@@ -286,6 +331,9 @@ export class BusinessDesktopClient {
         ...(this.orgId ? { 'X-Org-Id': this.orgId } : {}),
         ...(init?.headers ?? {}),
       },
+    }).catch((error: unknown) => {
+      logRequestFailure(method, path, startedAt, { error: error instanceof Error ? error.message : String(error) });
+      throw error;
     });
     const raw = (await res.json().catch(() => ({}))) as {
       data?: T;
@@ -294,6 +342,7 @@ export class BusinessDesktopClient {
       error?: { message?: string };
     } & T;
     if (!res.ok) {
+      logRequestFailure(method, path, startedAt, { status: res.status, code: raw.code });
       throw new BusinessApiError(raw.error?.message || raw.message || `HTTP ${res.status}`, res.status, raw.code);
     }
     return (raw.data !== undefined ? raw.data : raw) as T;
@@ -536,6 +585,16 @@ export function connectBusinessRealtime(
   let es: EventSource | null = null;
   let retryMs = 1500;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let live = false;
+  let failures = 0;
+
+  const opened = () => {
+    retryMs = 1500;
+    if (!live) logDiagnostic('INFO', 'business.realtime', 'Live updates connected', { failedAttempts: failures });
+    live = true;
+    failures = 0;
+    onStatus('connected');
+  };
 
   const events = [
     'branding.updated',
@@ -554,15 +613,8 @@ export function connectBusinessRealtime(
     const url = `${apiBaseUrl.replace(/\/$/, '')}/api/v1/realtime/stream?token=${encodeURIComponent(token)}`;
     es = new EventSource(url);
 
-    es.addEventListener('connected', () => {
-      retryMs = 1500;
-      onStatus('connected');
-    });
-
-    es.onopen = () => {
-      retryMs = 1500;
-      onStatus('connected');
-    };
+    es.addEventListener('connected', opened);
+    es.onopen = opened;
 
     for (const evName of events) {
       es.addEventListener(evName, () => onEvent(evName));
@@ -572,6 +624,11 @@ export function connectBusinessRealtime(
       es?.close();
       es = null;
       if (disposed) return;
+      failures += 1;
+      // The browser never says why; the first failure and every tenth are enough to see how long it lasted.
+      if (failures % 10 === 1)
+        logDiagnostic('WARN', 'business.realtime', 'Live updates interrupted', { wasLive: live, failures });
+      live = false;
       onStatus('reconnecting');
       retryTimer = setTimeout(() => {
         retryMs = Math.min(15_000, Math.round(retryMs * 1.8));

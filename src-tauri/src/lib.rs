@@ -137,6 +137,12 @@ pub mod upnp;
 pub mod network_diagnostic;
 #[path = "diagnostics/performance_diagnostic.rs"]
 pub mod performance_diagnostic;
+#[path = "diagnostics/report_redaction.rs"]
+mod report_redaction;
+#[path = "diagnostics/diagnostic_report.rs"]
+mod diagnostic_report;
+#[path = "diagnostics/system_summary.rs"]
+mod system_summary;
 #[path = "integrations/twitch_auth.rs"]
 pub mod twitch_auth;
 #[path = "virtual_network/virtual_network_policy.rs"]
@@ -190,6 +196,12 @@ fn shutdown_native_subsystems() {
     let _ = stop_audio_capture();
     chat_clipboard::sweep_chat_clipboard();
     let _ = room_notifications::clear();
+    // A session log without this line ended in a crash or was killed.
+    static ENDED: std::sync::Once = std::sync::Once::new();
+    ENDED.call_once(|| {
+        logger::log_msg("INFO", "system", "Session ended");
+        logger::flush_log();
+    });
 }
 
 #[tauri::command]
@@ -247,6 +259,7 @@ pub fn run() {
 
     business_workspace::configure_isolated_webview_data_dir();
     logger::init_logger();
+    system_summary::log_in_background();
     media_diagnostics::init();
     capture_backends::warm_up();
     ensure_ws_server_running();
@@ -276,7 +289,7 @@ pub fn run() {
             #[cfg(windows)]
             let was_maximized = match window_placement::install(&main) {
                 Ok(maximized) => maximized,
-                Err(error) => { eprintln!("[Window] Could not restore placement: {error}"); false }
+                Err(error) => { logger::log_msg("WARN", "window", &format!("Could not restore placement: {error}")); false }
             };
             main.show()?;
             #[cfg(windows)]
@@ -440,6 +453,7 @@ pub fn run() {
             open_log_folder,
             open_latest_log,
             clear_log_file,
+            diagnostic_report::send_diagnostic_report,
             open_pip_window,
             close_pip_window,
             set_pip_always_on_top,

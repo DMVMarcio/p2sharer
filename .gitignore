@@ -41,6 +41,7 @@ __pycache__/
 *.pyc
 .venv/
 relatorios/
+/apps/server/reports-data/
 DEBUG_PERFORMANCE_*.md
 /repository-audits/
 /deploy/

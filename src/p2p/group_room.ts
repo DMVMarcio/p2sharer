@@ -1431,9 +1431,7 @@ export class GroupRoomManager {
     this.callbacks = callbacks;
     callbacks.onStatusChange('Conectando...');
     console.log(
-      `[P2P] Joining room ${this.roomId} (Password Protected: ${Boolean(this.session.password)}) as ${
-        this.username
-      } (Self ID: ${selfId})`,
+      `[P2P] Joining room ${this.roomId} (Password Protected: ${Boolean(this.session.password)}) (Self ID: ${selfId})`,
     );
 
     const parsedInviteForTurn = this.session.invite ? parseRoomInvite(this.session.invite) : null;
